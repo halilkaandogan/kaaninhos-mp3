@@ -2,7 +2,7 @@ global.File = class File { };
 
 const { app, BrowserWindow, ipcMain, screen, globalShortcut } = require('electron');
 const path = require('path');
-const ytSearch = require('yt-search');
+const https = require('https');
 const { exec, spawn } = require('child_process');
 const fs = require('fs');
 const PlaylistImporter = require('./src/js/playlistImporter');
@@ -41,12 +41,28 @@ function getExecutablePath() {
   return 'yt-dlp';
 }
 
+function computeAutoScale(display) {
+  const workArea = display && display.workAreaSize ? display.workAreaSize : { width: 1920, height: 1080 };
+  const heightRatio = (workArea.height * 0.68) / 545;
+  const widthRatio = (workArea.width * 0.85) / 635;
+  const rawScale = Math.min(1, heightRatio, widthRatio);
+  return Math.max(0.65, Math.round(rawScale * 20) / 20);
+}
+
+let uiScale = 1;
+let currentBaseW = 340;
+let currentBaseH = 545;
+
 function createWindow() {
+  uiScale = computeAutoScale(screen.getPrimaryDisplay());
+  currentBaseW = 340;
+  currentBaseH = 545;
+
   const win = new BrowserWindow({
-    width: 340,
-    height: 575,
-    minWidth: 290,
-    minHeight: 340,
+    width: Math.round(currentBaseW * uiScale),
+    height: Math.round(currentBaseH * uiScale),
+    minWidth: Math.round(210 * uiScale),
+    minHeight: Math.round(246 * uiScale),
     frame: false,
     transparent: true,
     resizable: false,
@@ -54,20 +70,55 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false,
-      webSecurity: false
+      webSecurity: false,
+      zoomFactor: uiScale
     }
   });
 
   win.loadFile('index.html');
 
+  win.webContents.on('dom-ready', () => {
+    win.webContents.setZoomFactor(uiScale);
+  });
+
+  win.webContents.on('did-finish-load', () => {
+    win.webContents.setZoomFactor(uiScale);
+  });
+
+  screen.on('display-metrics-changed', () => {
+    if (win.isDestroyed()) return;
+    const [cx, cy] = win.getPosition();
+    const nextScale = computeAutoScale(screen.getDisplayNearestPoint({ x: cx, y: cy }));
+    uiScale = nextScale;
+    win.webContents.setZoomFactor(uiScale);
+    win.setResizable(true);
+    win.setMinimumSize(Math.round(210 * uiScale), Math.round(246 * uiScale));
+    const targetW = Math.max(Math.round(210 * uiScale), Math.round(currentBaseW * uiScale));
+    const targetH = Math.max(Math.round(246 * uiScale), Math.round(currentBaseH * uiScale));
+    win.setBounds({
+      x: cx,
+      y: cy,
+      width: targetW,
+      height: targetH
+    });
+    win.setResizable(false);
+  });
+
+  ipcMain.on('get-ui-scale', (event) => {
+    event.returnValue = uiScale;
+  });
+
   ipcMain.on('minimize-app', () => {
     win.minimize();
   });
 
-  ipcMain.on('resize-window', (event, width, height, centerOnCurrent = false) => {
+  ipcMain.on('resize-window', (event, width, height, centerOnCurrent = false, isPhysicalSize = false) => {
     win.setResizable(true);
-    const targetW = Math.max(290, width);
-    const targetH = Math.max(340, height);
+    const scaleFactor = isPhysicalSize ? 1 : uiScale;
+    const targetW = Math.max(Math.round(210 * uiScale), Math.round(width * scaleFactor));
+    const targetH = Math.max(Math.round(246 * uiScale), Math.round(height * scaleFactor));
+    currentBaseW = isPhysicalSize ? Math.round(targetW / uiScale) : width;
+    currentBaseH = isPhysicalSize ? Math.round(targetH / uiScale) : height;
     const [currentX, currentY] = win.getPosition();
     const [currentW, currentH] = win.getSize();
 
@@ -193,16 +244,121 @@ ipcMain.handle('get-local-cover', async (event, filePath) => {
   return extractLocalCover(filePath);
 });
 
+function formatDurationSec(sec) {
+  const total = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+function searchYouTubeDirect(query, limit = 15) {
+  return new Promise((resolve, reject) => {
+    const searchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query) + '&hl=en&gl=US';
+    const req = https.get(searchUrl, {
+      maxHeaderSize: 131072,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Accept': 'text/html'
+      }
+    }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        reject(new Error('HTTP ' + res.statusCode));
+        return;
+      }
+      let data = '';
+      res.on('data', chunk => { data += chunk; });
+      res.on('end', () => {
+        try {
+          const match = data.match(/var ytInitialData = (\{.*?\});<\/script>/) || data.match(/window\["ytInitialData"\] = (\{.*?\});/);
+          if (!match) {
+            reject(new Error('ytInitialData not found'));
+            return;
+          }
+          const json = JSON.parse(match[1]);
+          const contents = json?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
+          const videos = [];
+          for (const section of contents) {
+            const items = section?.itemSectionRenderer?.contents || [];
+            for (const item of items) {
+              const v = item.videoRenderer;
+              if (!v || !v.videoId) continue;
+              const title = v.title?.runs?.map(r => r.text).join('') || v.title?.simpleText || '';
+              const timestamp = v.lengthText?.simpleText || '';
+              const channel = v.ownerText?.runs?.map(r => r.text).join('') || '';
+              const viewText = v.viewCountText?.simpleText || v.shortViewCountText?.simpleText || '';
+              const views = parseInt(String(viewText).replace(/[^0-9]/g, ''), 10) || 0;
+              const thumbs = v.thumbnail?.thumbnails || [];
+              const thumbnail = thumbs.length ? thumbs[thumbs.length - 1].url : 'https://i.ytimg.com/vi/' + v.videoId + '/hqdefault.jpg';
+              videos.push({
+                title,
+                timestamp,
+                channel,
+                views,
+                videoId: v.videoId,
+                thumbnail,
+                url: 'https://www.youtube.com/watch?v=' + v.videoId
+              });
+              if (videos.length >= limit) break;
+            }
+            if (videos.length >= limit) break;
+          }
+          resolve(videos);
+        } catch (err) {
+          reject(err);
+        }
+      });
+    });
+    req.on('error', reject);
+    req.setTimeout(10000, () => {
+      req.destroy(new Error('Timeout'));
+    });
+  });
+}
+
+function searchYouTubeViaYtDlp(query, limit = 15) {
+  return new Promise((resolve) => {
+    const ytDlpPath = getExecutablePath();
+    const args = ['--flat-playlist', '--dump-json', '--no-warnings', 'ytsearch' + limit + ':' + query];
+    const child = spawn(ytDlpPath, args, { windowsHide: true });
+    let stdout = '';
+    child.stdout.on('data', d => { stdout += d.toString(); });
+    child.on('close', () => {
+      const videos = [];
+      const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
+      for (const line of lines) {
+        try {
+          const info = JSON.parse(line);
+          if (!info.id) continue;
+          videos.push({
+            title: info.title || info.fulltitle || 'Unknown',
+            timestamp: info.duration ? formatDurationSec(info.duration) : '',
+            videoId: info.id,
+            thumbnail: info.thumbnail || info.thumbnails?.[0]?.url || 'https://i.ytimg.com/vi/' + info.id + '/hqdefault.jpg',
+            url: 'https://www.youtube.com/watch?v=' + info.id
+          });
+        } catch (e) { }
+      }
+      resolve(videos);
+    });
+    child.on('error', () => resolve([]));
+  });
+}
+
+async function searchYouTubeVideos(query, limit = 15) {
+  try {
+    const videos = await searchYouTubeDirect(query, limit);
+    if (videos && videos.length > 0) return videos;
+  } catch (e) { }
+  return await searchYouTubeViaYtDlp(query, limit);
+}
+
 ipcMain.handle('yt-search-list', async (event, query) => {
   try {
-    const r = await ytSearch(query);
-    return r.videos.slice(0, 15).map(v => ({
-      title: v.title,
-      timestamp: v.timestamp,
-      videoId: v.videoId,
-      thumbnail: v.thumbnail,
-      url: v.url
-    }));
+    return await searchYouTubeVideos(query, 15);
   } catch (e) {
     return [];
   }
@@ -306,14 +462,7 @@ ipcMain.handle('import-youtube-tracks', async (event, url) => {
 ipcMain.handle('import-match-spotify', async (event, spotifyTrack) => {
   try {
     const matched = await importer.matchSpotifyTrackToYouTube(spotifyTrack, async (q) => {
-      const r = await ytSearch(q);
-      return r.videos.slice(0, 10).map(v => ({
-        title: v.title,
-        timestamp: v.timestamp,
-        videoId: v.videoId,
-        thumbnail: v.thumbnail,
-        url: v.url
-      }));
+      return await searchYouTubeVideos(q, 10);
     });
     return { success: !!matched, track: matched };
   } catch (e) {
