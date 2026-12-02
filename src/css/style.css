@@ -168,7 +168,7 @@ body {
 
 .header {
     margin-top: 32px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
 }
 
 .pill-title {
@@ -211,7 +211,7 @@ body {
 }
 
 .visual-area {
-    margin-bottom: 12px;
+    margin-bottom: 8px;
     -webkit-app-region: no-drag;
     position: relative;
 }
@@ -548,7 +548,7 @@ input[type=range]::-webkit-slider-thumb {
     
     align-items: center;
     width: 100%;
-    margin: 12px 0;
+    margin: 8px 0;
     position: relative;
     padding: 0 10px;
     
@@ -635,7 +635,7 @@ input[type=range]::-webkit-slider-thumb {
 .utility-row {
     display: flex;
     align-items: center;
-    margin-bottom: 14px;
+    margin-bottom: 8px;
     gap: 10px;
 }
 
@@ -661,7 +661,7 @@ input[type=range]::-webkit-slider-thumb {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
     gap: 6px;
-    margin-top: 24px;
+    margin-top: 22px;
     margin-bottom: 0;
 }
 
