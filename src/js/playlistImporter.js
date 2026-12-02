@@ -235,60 +235,97 @@ class PlaylistImporter {
         return parts[0] || 0;
     }
 
-    async matchSpotifyTrackToYouTube(track, ytSearchFn) {
-        const spotifyDurationSec = track.durationMs ? Math.round(track.durationMs / 1000) : 0;
-        const tolerance = 6;
-
-        const baseQuery = `${track.title} ${track.artist}`.trim();
-
-        const searches = [
-            baseQuery,
-            `${baseQuery} audio`,
-            `${baseQuery} lyrics`
+    _isUnwantedVersion(videoTitle, spotifyTitle) {
+        const vLower = (videoTitle || '').toLowerCase();
+        const sLower = (spotifyTitle || '').toLowerCase();
+        const blockedWords = [
+            'remix', 'slowed', 'sped up', 'speed up', 'nightcore',
+            '8d', 'bass boosted', 'cover', 'karaoke', 'instrumental',
+            'live', 'concert', 'konser', 'reaction', 'edit audio',
+            'tiktok', 'acoustic', 'akustik', 'mashup', 'remake', 'parody'
         ];
-
-        let bestMatch = null;
-        let bestDiff = Infinity;
-
-        for (let i = 0; i < searches.length; i++) {
-            const results = await this.searchYouTube(searches[i], ytSearchFn);
-            if (!results || results.length === 0) continue;
-
-            for (const v of results) {
-                const videoDuration = this.parseTimestamp(v.timestamp);
-
-                if (spotifyDurationSec > 0) {
-                    const diff = Math.abs(videoDuration - spotifyDurationSec);
-                    if (diff <= tolerance) {
-                        return {
-                            title: track.title + (track.artist ? ` - ${track.artist}` : ''),
-                            url: v.url || `https://www.youtube.com/watch?v=${v.videoId}`,
-                            thumbnail: v.thumbnail || '',
-                            type: 'youtube'
-                        };
-                    }
-                    if (diff < bestDiff) {
-                        bestDiff = diff;
-                        bestMatch = v;
-                    }
-                } else {
-                    return {
-                        title: track.title + (track.artist ? ` - ${track.artist}` : ''),
-                        url: v.url || `https://www.youtube.com/watch?v=${v.videoId}`,
-                        thumbnail: v.thumbnail || '',
-                        type: 'youtube'
-                    };
-                }
+        for (const word of blockedWords) {
+            if (vLower.includes(word) && !sLower.includes(word)) {
+                return true;
             }
+        }
+        return false;
+    }
 
-            if (spotifyDurationSec > 0 && bestMatch && bestDiff <= tolerance) break;
+    _scoreCandidate(v, idx, track, spotifyDurationSec) {
+        const vLower = (v.title || '').toLowerCase();
+        const chLower = (v.channel || '').toLowerCase();
+        const artistFirst = (track.artist || '').split(',')[0].trim().toLowerCase();
+        const titleLower = (track.title || '').trim().toLowerCase();
+
+        let score = (10 - idx) * 12;
+
+        if (titleLower && vLower.includes(titleLower)) score += 30;
+        if (artistFirst && (vLower.includes(artistFirst) || chLower.includes(artistFirst))) score += 35;
+        if (vLower.includes('official') || chLower.includes('topic') || chLower.includes('vevo')) score += 20;
+
+        if (typeof v.views === 'number' && v.views > 0) {
+            score += Math.min(40, Math.log10(v.views) * 4.5);
         }
 
-        if (bestMatch) {
+        const dur = this.parseTimestamp(v.timestamp);
+        if (spotifyDurationSec > 0 && dur > 0) {
+            if (dur < Math.max(30, spotifyDurationSec * 0.5) || dur > Math.max(spotifyDurationSec * 2.4, spotifyDurationSec + 180)) {
+                score -= 100;
+            }
+        }
+
+        return score;
+    }
+
+    _pickCleanBest(results, track, spotifyDurationSec) {
+        if (!results || results.length === 0) return null;
+        const clean = results.filter(v => !this._isUnwantedVersion(v.title, track.title));
+        const pool = clean.length > 0 ? clean : results;
+
+        let best = pool[0];
+        let bestScore = -Infinity;
+        for (let i = 0; i < pool.length; i++) {
+            const s = this._scoreCandidate(pool[i], i, track, spotifyDurationSec);
+            if (s > bestScore) {
+                bestScore = s;
+                best = pool[i];
+            }
+        }
+        return best;
+    }
+
+    async matchSpotifyTrackToYouTube(track, ytSearchFn) {
+        const spotifyDurationSec = track.durationMs ? Math.round(track.durationMs / 1000) : 0;
+        const baseQuery = `${track.title} ${track.artist}`.trim();
+
+        const mainResults = await this.searchYouTube(baseQuery, ytSearchFn);
+        let chosen = this._pickCleanBest(mainResults, track, spotifyDurationSec);
+
+        if (chosen && spotifyDurationSec > 0) {
+            const chosenDur = this.parseTimestamp(chosen.timestamp);
+            if (chosenDur > spotifyDurationSec + 75 || this._isUnwantedVersion(chosen.title, track.title)) {
+                const lyricsResults = await this.searchYouTube(`${baseQuery} lyrics`, ytSearchFn);
+                const lyricsPick = this._pickCleanBest(lyricsResults, track, spotifyDurationSec);
+                if (lyricsPick && !this._isUnwantedVersion(lyricsPick.title, track.title)) {
+                    const lyricsDur = this.parseTimestamp(lyricsPick.timestamp);
+                    if (lyricsDur > 0 && lyricsDur <= spotifyDurationSec + 45 && lyricsDur >= Math.max(30, spotifyDurationSec - 30)) {
+                        chosen = lyricsPick;
+                    }
+                }
+            }
+        }
+
+        if (!chosen) {
+            const fallbackResults = await this.searchYouTube(`${baseQuery} lyrics`, ytSearchFn);
+            chosen = this._pickCleanBest(fallbackResults, track, spotifyDurationSec);
+        }
+
+        if (chosen) {
             return {
                 title: track.title + (track.artist ? ` - ${track.artist}` : ''),
-                url: bestMatch.url || `https://www.youtube.com/watch?v=${bestMatch.videoId}`,
-                thumbnail: bestMatch.thumbnail || '',
+                url: chosen.url || `https://www.youtube.com/watch?v=${chosen.videoId}`,
+                thumbnail: chosen.thumbnail || '',
                 type: 'youtube'
             };
         }
