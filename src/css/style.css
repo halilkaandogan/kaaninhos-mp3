@@ -88,8 +88,8 @@ body {
     border: 4px solid var(--border-color);
     border-radius: 30px;
     width: 320px;
-    height: 550px;
-    padding: 20px;
+    height: 520px;
+    padding: 18px 20px;
     position: relative;
     -webkit-app-region: drag;
     display: flex;
@@ -99,13 +99,12 @@ body {
     transition: background-color 0.3s, border-color 0.3s;
     z-index: 20;
     flex-shrink: 0 !important;
-    padding-bottom: 20px;
 }
 
 .playlist-sidebar {
     width: 0;
-    height: 500px;
-    margin-top: 20px;
+    height: 470px;
+    margin-top: 25px;
     margin-left: -4px;
     background-color: var(--light-bg);
     border: 4px solid var(--border-color);
@@ -168,8 +167,8 @@ body {
 }
 
 .header {
-    margin-top: 35px;
-    margin-bottom: 15px;
+    margin-top: 32px;
+    margin-bottom: 14px;
 }
 
 .pill-title {
@@ -212,7 +211,7 @@ body {
 }
 
 .visual-area {
-    margin-bottom: 10px;
+    margin-bottom: 12px;
     -webkit-app-region: no-drag;
     position: relative;
 }
@@ -499,7 +498,7 @@ body {
 
 .controls-area {
     -webkit-app-region: no-drag;
-    padding-top: 5px;
+    padding-top: 2px;
 }
 
 input[type=range] {
@@ -549,7 +548,7 @@ input[type=range]::-webkit-slider-thumb {
     
     align-items: center;
     width: 100%;
-    margin: 10px 0;
+    margin: 12px 0;
     position: relative;
     padding: 0 10px;
     
@@ -636,7 +635,7 @@ input[type=range]::-webkit-slider-thumb {
 .utility-row {
     display: flex;
     align-items: center;
-    margin-bottom: 10px;
+    margin-bottom: 14px;
     gap: 10px;
 }
 
@@ -662,8 +661,8 @@ input[type=range]::-webkit-slider-thumb {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
     gap: 6px;
-    margin-bottom: 5px;
-    
+    margin-top: 24px;
+    margin-bottom: 0;
 }
 
 .fx-btn {
@@ -767,13 +766,13 @@ body.pip-mode .pip-player-container {
 }
 
 .pip-header {
-    height: 28px;
+    height: clamp(22px, 8cqi, 28px);
     background: transparent;
     border-bottom: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 6px 12px 2px 12px;
+    padding: clamp(4px, 2cqi, 6px) clamp(8px, 3.5cqi, 12px) 2px clamp(8px, 3.5cqi, 12px);
     -webkit-app-region: drag;
     flex-shrink: 0;
     position: relative;
@@ -883,7 +882,7 @@ body.pip-mode .pip-player-container {
     align-items: center;
     justify-content: center;
     width: 100%;
-    padding: 0 8px;
+    padding: 0 clamp(4px, 2cqi, 8px);
     box-sizing: border-box;
     transform: none;
     opacity: 1;
@@ -893,7 +892,7 @@ body.pip-mode .pip-player-container {
     flex: 1 1 0;
     display: flex;
     align-items: center;
-    gap: clamp(5px, 2cqi, 8px);
+    gap: clamp(2px, 1.8cqi, 8px);
 }
 
 .pip-controls-left {
@@ -910,8 +909,8 @@ body.pip-mode .pip-player-container {
 }
 
 .pip-main-play-btn {
-    width: clamp(44px, 14cqi, 52px);
-    height: clamp(44px, 14cqi, 52px);
+    width: clamp(30px, 14cqi, 52px);
+    height: clamp(30px, 14cqi, 52px);
     border-radius: 50%;
     background: #ffffff;
     color: #121212;
@@ -922,12 +921,12 @@ body.pip-mode .pip-player-container {
     justify-content: center;
     transition: transform 0.15s ease, background 0.15s ease;
     flex-shrink: 0;
-    margin: 0 clamp(4px, 1.5cqi, 8px);
+    margin: 0 clamp(2px, 1.5cqi, 8px);
 }
 
 .pip-main-play-btn svg {
-    width: clamp(18px, 6cqi, 22px);
-    height: clamp(18px, 6cqi, 22px);
+    width: clamp(13px, 6cqi, 22px);
+    height: clamp(13px, 6cqi, 22px);
 }
 
 .pip-main-play-btn:hover {
@@ -944,7 +943,7 @@ body.pip-mode .pip-player-container {
     border: none;
     color: #ffffff;
     cursor: pointer;
-    padding: clamp(3px, 1.2cqi, 5px);
+    padding: clamp(2px, 1cqi, 5px);
     opacity: 0.85;
     transition: opacity 0.15s, transform 0.15s, color 0.15s;
     display: flex;
@@ -955,8 +954,8 @@ body.pip-mode .pip-player-container {
 }
 
 .pip-ctrl-btn svg {
-    width: clamp(14px, 4.5cqi, 17px);
-    height: clamp(14px, 4.5cqi, 17px);
+    width: clamp(10px, 4.5cqi, 17px);
+    height: clamp(10px, 4.5cqi, 17px);
 }
 
 .pip-ctrl-btn:hover {
@@ -971,12 +970,12 @@ body.pip-mode .pip-player-container {
 
 .pip-fx-trigger {
     font-family: inherit;
-    font-size: clamp(8px, 2.5cqi, 9.5px);
+    font-size: clamp(6.5px, 2.5cqi, 9.5px);
     font-weight: bold;
     background: rgba(255, 255, 255, 0.18);
     border-radius: 4px;
-    padding: 3px 5px;
-    height: 20px;
+    padding: clamp(2px, 0.9cqi, 3px) clamp(3px, 1.4cqi, 5px);
+    height: clamp(16px, 6cqi, 20px);
 }
 
 .pip-fx-trigger:hover,
@@ -1190,11 +1189,11 @@ body.pip-mode .pip-player-container {
 }
 
 .pip-bottom-bar {
-    padding: 6px 12px 10px 12px;
+    padding: clamp(4px, 1.8cqi, 6px) clamp(8px, 3.5cqi, 12px) clamp(6px, 2.5cqi, 10px) clamp(8px, 3.5cqi, 12px);
     background: transparent;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
     flex-shrink: 0;
     justify-content: center;
     position: relative;
@@ -1205,8 +1204,8 @@ body.pip-mode .pip-player-container {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 32px;
-    gap: 8px;
+    min-height: clamp(24px, 9cqi, 32px);
+    gap: 6px;
 }
 
 .pip-song-meta {
@@ -1219,7 +1218,7 @@ body.pip-mode .pip-player-container {
 }
 
 .pip-song-title {
-    font-size: clamp(9.5px, 3.1cqi, 12px);
+    font-size: clamp(7.5px, 3.1cqi, 12px);
     color: #ffffff;
     font-weight: bold;
     text-align: left;
@@ -1234,7 +1233,7 @@ body.pip-mode .pip-player-container {
 
 
 .pip-song-artist {
-    font-size: clamp(7.5px, 2.4cqi, 9.5px);
+    font-size: clamp(6.5px, 2.4cqi, 9.5px);
     color: #929292;
     text-align: left;
     overflow: hidden;
@@ -1254,6 +1253,11 @@ body.pip-mode .pip-player-container {
     justify-content: center;
     flex-shrink: 0;
     transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.pip-fav-btn svg {
+    width: clamp(16px, 6.5cqi, 22px);
+    height: clamp(16px, 6.5cqi, 22px);
 }
 
 .pip-fav-btn:hover {

@@ -505,13 +505,13 @@ el.listToggle.onclick = () => {
     clearTimeout(playlistResizeTimeout);
     isPlaylistOpen = !isPlaylistOpen;
     if (isPlaylistOpen) {
-        ipcRenderer.send('resize-window', 635, 575);
+        ipcRenderer.send('resize-window', 635, 545);
         el.playlistSidebar.classList.add('active');
     } else {
         el.playlistSidebar.classList.remove('active');
         playlistResizeTimeout = setTimeout(() => {
             if (!isPlaylistOpen) {
-                ipcRenderer.send('resize-window', 340, 575);
+                ipcRenderer.send('resize-window', 340, 545);
             }
         }, 300);
     }
@@ -982,7 +982,7 @@ function renderQueue() {
 let isPipMode = false;
 let isPipMuted = false;
 let pipPrevVol = 50;
-let isPipExpandedSize = false;
+let pipSizePreset = 0;
 
 function updatePipPlayIcon(isPlaying) {
     if (!el.pipPlayIcon) return;
@@ -1060,7 +1060,7 @@ function enterPipMode() {
     isPipMode = true;
     window.isPipActive = true;
     if (window.pauseGameLoop) window.pauseGameLoop();
-    isPipExpandedSize = false;
+    pipSizePreset = 0;
     clearTimeout(playlistResizeTimeout);
     if (isPlaylistOpen) {
         isPlaylistOpen = false;
@@ -1077,6 +1077,7 @@ function enterPipMode() {
         el.pipVolSlider.value = el.vol.value;
         el.pipVolSlider.style.setProperty('--pip-vol-pct', el.vol.value + '%');
     }
+    pipSizePreset = 0;
     ipcRenderer.send('resize-window', 290, 340, true);
     ipcRenderer.send('set-always-on-top', true);
 }
@@ -1092,7 +1093,7 @@ function exitPipMode() {
     if (el.pipPlayerContainer) el.pipPlayerContainer.style.display = 'none';
     if (el.playerContainer) el.playerContainer.style.display = 'flex';
     ipcRenderer.send('set-always-on-top', false);
-    ipcRenderer.send('resize-window', 340, 575, true); 
+    ipcRenderer.send('resize-window', 340, 545, true); 
 }
 
 if (el.pipToggleBtn) el.pipToggleBtn.onclick = enterPipMode;
@@ -1123,10 +1124,13 @@ if (el.pipResizeGrip) {
             if (Math.abs(deltaX) > 2 || Math.abs(deltaY) > 2) {
                 hasMoved = true;
             }
-            const delta = Math.max(deltaX, deltaY);
-            const newW = Math.round(Math.min(360, Math.max(290, startW + delta)));
+            const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+            const uiScale = ipcRenderer.sendSync('get-ui-scale') || 1;
+            const minPipW = Math.round(210 * uiScale);
+            const maxPipW = Math.round(380 * uiScale);
+            const newW = Math.round(Math.min(maxPipW, Math.max(minPipW, startW + delta)));
             const newH = Math.round(newW * (340 / 290));
-            ipcRenderer.send('resize-window', newW, newH, false);
+            ipcRenderer.send('resize-window', newW, newH, false, true);
         };
 
         const onMouseUp = () => {
@@ -1136,9 +1140,11 @@ if (el.pipResizeGrip) {
             window.removeEventListener('mouseup', onMouseUp);
 
             if (!hasMoved) {
-                isPipExpandedSize = !isPipExpandedSize;
-                if (isPipExpandedSize) {
+                pipSizePreset = (pipSizePreset + 1) % 3;
+                if (pipSizePreset === 1) {
                     ipcRenderer.send('resize-window', 360, 422, true);
+                } else if (pipSizePreset === 2) {
+                    ipcRenderer.send('resize-window', 220, 258, true);
                 } else {
                     ipcRenderer.send('resize-window', 290, 340, true);
                 }
