@@ -1004,34 +1004,54 @@ async function syncPipTrackInfo(track) {
             }
         } catch (e) { }
     }
+    const isSpotifyCover = (url) => url && (
+        url.includes('spotifycdn.com') ||
+        url.includes('scdn.co') ||
+        url.startsWith('data:')
+    );
+
     let coverUrl = track.thumbnail;
-    if (track.url && (track.url.includes('youtube.com') || track.url.includes('youtu.be'))) {
-        const regExp = /^.*(youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
-        const match = track.url.match(regExp);
-        if (match && match[2].length === 11) {
-            coverUrl = `https://i.ytimg.com/vi/${match[2]}/hq720.jpg`;
+    if (!isSpotifyCover(coverUrl)) {
+        if (track.url && (track.url.includes('youtube.com') || track.url.includes('youtu.be'))) {
+            const regExp = /^.*(youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
+            const match = track.url.match(regExp);
+            if (match && match[2].length === 11) {
+                coverUrl = `https://i.ytimg.com/vi/${match[2]}/hq720.jpg`;
+            }
+        }
+        if (coverUrl && (coverUrl.includes('hqdefault.jpg') || coverUrl.includes('mqdefault.jpg'))) {
+            coverUrl = coverUrl.replace(/hqdefault\.jpg|mqdefault\.jpg/, 'hq720.jpg');
         }
     }
-    if (coverUrl && (coverUrl.includes('hqdefault.jpg') || coverUrl.includes('mqdefault.jpg'))) {
-        coverUrl = coverUrl.replace(/hqdefault\.jpg|mqdefault\.jpg/, 'hq720.jpg');
-    }
     if (!coverUrl) coverUrl = track.thumbnail || 'assets/icon.png';
+
+    const fallbackYtThumb = (imgEl) => {
+        if (!imgEl || !imgEl.src) return;
+        if (imgEl.src.includes('hq720.jpg')) {
+            imgEl.src = imgEl.src.replace('hq720.jpg', 'hqdefault.jpg');
+        } else if (imgEl.src.includes('hqdefault.jpg')) {
+            imgEl.src = imgEl.src.replace('hqdefault.jpg', 'mqdefault.jpg');
+        } else if (imgEl.src.includes('maxresdefault.jpg')) {
+            imgEl.src = imgEl.src.replace('maxresdefault.jpg', 'hqdefault.jpg');
+        }
+    };
+
     if (el.pipCoverImg) {
-        el.pipCoverImg.onerror = () => {
-            if (el.pipCoverImg.src.includes('hq720.jpg')) {
-                el.pipCoverImg.src = el.pipCoverImg.src.replace('hq720.jpg', 'maxresdefault.jpg');
-            } else if (el.pipCoverImg.src.includes('maxresdefault.jpg')) {
-                el.pipCoverImg.src = el.pipCoverImg.src.replace('maxresdefault.jpg', 'mqdefault.jpg');
+        el.pipCoverImg.onload = () => {
+            if (el.pipCoverImg.naturalWidth === 120 && el.pipCoverImg.naturalHeight === 90) {
+                fallbackYtThumb(el.pipCoverImg);
             }
         };
+        el.pipCoverImg.onerror = () => fallbackYtThumb(el.pipCoverImg);
         el.pipCoverImg.src = coverUrl;
     }
     if (el.pipAmbientGlow) {
-        el.pipAmbientGlow.onerror = () => {
-            if (el.pipAmbientGlow.src.includes('hq720.jpg')) {
-                el.pipAmbientGlow.src = el.pipAmbientGlow.src.replace('hq720.jpg', 'mqdefault.jpg');
+        el.pipAmbientGlow.onload = () => {
+            if (el.pipAmbientGlow.naturalWidth === 120 && el.pipAmbientGlow.naturalHeight === 90) {
+                fallbackYtThumb(el.pipAmbientGlow);
             }
         };
+        el.pipAmbientGlow.onerror = () => fallbackYtThumb(el.pipAmbientGlow);
         el.pipAmbientGlow.src = coverUrl;
     }
     if (el.pipSongTitle) {
