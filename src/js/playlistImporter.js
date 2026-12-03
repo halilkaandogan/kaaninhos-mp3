@@ -61,7 +61,8 @@ class PlaylistImporter {
                         tracks = entity.trackList.map(t => ({
                             title: t.title || t.name,
                             artist: t.subtitle || (t.artists ? t.artists.map(a => a.name).join(', ') : ''),
-                            durationMs: t.duration || 0
+                            durationMs: t.duration || 0,
+                            spotifyId: t.uri ? t.uri.split(':').pop() : ''
                         }));
                     }
                 }
@@ -295,11 +296,26 @@ class PlaylistImporter {
         return best;
     }
 
+    async fetchSpotifyTrackCover(spotifyId) {
+        if (!spotifyId) return '';
+        try {
+            const raw = await this.fetchPage(`https://open.spotify.com/oembed?url=https://open.spotify.com/track/${spotifyId}`);
+            const json = JSON.parse(raw);
+            if (json && json.thumbnail_url) {
+                return json.thumbnail_url.replace('ab67616d00001e02', 'ab67616d0000b273');
+            }
+        } catch (e) { }
+        return '';
+    }
+
     async matchSpotifyTrackToYouTube(track, ytSearchFn) {
         const spotifyDurationSec = track.durationMs ? Math.round(track.durationMs / 1000) : 0;
         const baseQuery = `${track.title} ${track.artist}`.trim();
 
-        const mainResults = await this.searchYouTube(baseQuery, ytSearchFn);
+        const [mainResults, spotifyCover] = await Promise.all([
+            this.searchYouTube(baseQuery, ytSearchFn),
+            this.fetchSpotifyTrackCover(track.spotifyId)
+        ]);
         let chosen = this._pickCleanBest(mainResults, track, spotifyDurationSec);
 
         if (chosen && spotifyDurationSec > 0) {
@@ -325,7 +341,7 @@ class PlaylistImporter {
             return {
                 title: track.title + (track.artist ? ` - ${track.artist}` : ''),
                 url: chosen.url || `https://www.youtube.com/watch?v=${chosen.videoId}`,
-                thumbnail: chosen.thumbnail || '',
+                thumbnail: spotifyCover || chosen.thumbnail || '',
                 type: 'youtube'
             };
         }
