@@ -24,7 +24,7 @@ class PlaylistManager {
             try {
                 const fileData = fs.readFileSync(this.jsonPath, 'utf8');
                 const parsed = JSON.parse(fileData);
-                this.playlists = parsed.playlists || [{ id: 'default', name: 'My Playlist', tracks: [] }];
+                this.playlists = Array.isArray(parsed.playlists) && parsed.playlists.length ? parsed.playlists : [{ id: 'default', name: 'My Playlist', tracks: [] }];
                 this.activeId = parsed.activeId || this.playlists[0].id;
                 loaded = true;
             } catch (e) {
@@ -34,9 +34,14 @@ class PlaylistManager {
         
         // File not found or broken -> try localStorage (this is also the migration from old versions)
         if (!loaded) {
+            // Bad JSON in localStorage must not crash the app, so we parse it safely.
+            const safeParse = (key) => {
+                try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+            };
             const stored = localStorage.getItem('myPlaylists');
-            if (stored) {
-                const parsed = JSON.parse(stored);
+            const storedParsed = safeParse('myPlaylists');
+            if (stored && storedParsed) {
+                const parsed = storedParsed;
                 // Very old format: it was only an array of tracks
                 if (Array.isArray(parsed)) {
                     this.playlists = [{ id: 'default', name: 'My Playlist', tracks: parsed }];
@@ -45,7 +50,7 @@ class PlaylistManager {
                 }
             } else {
                 // Oldest format: key 'myPlaylist' (single list)
-                const oldList = JSON.parse(localStorage.getItem('myPlaylist'));
+                const oldList = safeParse('myPlaylist');
                 if (oldList && Array.isArray(oldList)) {
                     this.playlists = [{ id: 'default', name: 'My Playlist', tracks: oldList }];
                 } else {
@@ -129,7 +134,11 @@ class PlaylistManager {
         localStorage.setItem('myPlaylists', JSON.stringify({ playlists: this.playlists }));
         localStorage.setItem('activePlaylistId', this.activeId);
         try {
-            fs.writeFileSync(this.jsonPath, JSON.stringify({ playlists: this.playlists, activeId: this.activeId }), 'utf8');
+            // Write to a temp file first, then rename. If the app crashes while saving,
+            // playlists.json is not broken.
+            const tmpPath = this.jsonPath + '.tmp';
+            fs.writeFileSync(tmpPath, JSON.stringify({ playlists: this.playlists, activeId: this.activeId }), 'utf8');
+            fs.renameSync(tmpPath, this.jsonPath);
         } catch (e) {
             console.error("Error saving playlists.json", e);
         }
