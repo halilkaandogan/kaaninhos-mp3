@@ -6,11 +6,9 @@
 // Spotify does not give audio, so every Spotify song is matched with a YouTube video.
 // Used by: main.js (ipcMain handlers). The renderer asks main.js, main.js uses this class.
 
-const { exec, spawn } = require('child_process');
+const { execFile } = require('child_process');
 const https = require('https');
 const http = require('http');
-const path = require('path');
-const fs = require('fs');
 
 class PlaylistImporter {
     // getYtDlpPath = a function from main.js that returns the path of yt-dlp.exe
@@ -28,8 +26,11 @@ class PlaylistImporter {
 
     // Simple GET request. Returns the page text (html/json) as a Promise.
     // Follows redirects (3xx). Timeout = 15 seconds. Fake browser User-Agent so sites do not block us.
-    fetchPage(url) {
+    fetchPage(url, redirectCount = 0) {
         return new Promise((resolve, reject) => {
+            // Stop redirect loops (max 5) and allow only http(s) links.
+            if (redirectCount > 5) { reject(new Error('Too many redirects')); return; }
+            if (!/^https?:\/\//i.test(url)) { reject(new Error('Invalid URL')); return; }
             const client = url.startsWith('https') ? https : http;
             const req = client.get(url, {
                 headers: {
@@ -40,11 +41,15 @@ class PlaylistImporter {
             }, (res) => {
                 // redirect -> call again with the new address
                 if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-                    this.fetchPage(res.headers.location).then(resolve).catch(reject);
+                    this.fetchPage(new URL(res.headers.location, url).href, redirectCount + 1).then(resolve).catch(reject);
                     return;
                 }
                 let data = '';
-                res.on('data', chunk => data += chunk);
+                res.on('data', chunk => {
+                    data += chunk;
+                    // Do not keep pages bigger than 10 MB in memory.
+                    if (data.length > 10 * 1024 * 1024) req.destroy(new Error('Response too large'));
+                });
                 res.on('end', () => resolve(data));
             });
             req.on('error', reject);
@@ -158,80 +163,17 @@ class PlaylistImporter {
         return (parseInt(m[1] || 0) * 3600) + (parseInt(m[2] || 0) * 60) + parseInt(m[3] || 0);
     }
 
-    // Read a YouTube playlist with yt-dlp and send each song LIVE (streaming).
-    // So the UI can show songs one by one while yt-dlp is still working (good for big playlists).
-    //   onTrack(track) = called for every song
-    //   onDone(code)   = called when yt-dlp is finished (code 0 = ok)
-    //   onError(err)   = called if yt-dlp cannot start (for example yt-dlp.exe is missing)
-    // Returns the child process, so the caller can kill it (cancel import).
-    streamYouTubeTracks(url, onTrack, onDone, onError) {
-        const ytDlp = this.getYtDlpPath();
-        // --flat-playlist = do not open every video (fast), --dump-json = print one JSON per video line
-        const args = ['--flat-playlist', '--dump-json', '--no-warnings', url];
-        const child = spawn(ytDlp, args, { windowsHide: true });
-        let buffer = ''; // data can come in broken pieces, so we keep the unfinished line here
-
-        child.stdout.on('data', (chunk) => {
-            buffer += chunk.toString();
-            const lines = buffer.split(/\r?\n/);
-            buffer = lines.pop(); // last part may be half line, keep it for next time
-            for (const line of lines) {
-                const trimmed = line.trim();
-                if (!trimmed) continue;
-                try {
-                    const info = JSON.parse(trimmed);
-                    const track = {
-                        title: info.title || info.fulltitle || 'Unknown',
-                        url: `https://www.youtube.com/watch?v=${info.id}`,
-                        thumbnail: info.thumbnail || info.thumbnails?.[0]?.url || '',
-                        videoId: info.id,
-                        type: 'youtube',
-                        durationSec: info.duration || 0,
-                        playlistTitle: info.playlist_title || info.playlist || '',
-                        playlistCount: info.playlist_count || info.n_entries || 0
-                    };
-                    onTrack(track);
-                } catch (e) { } // bad line, skip it
-            }
-        });
-
-        child.stderr.on('data', () => {}); // ignore yt-dlp error text
-
-        child.on('error', (err) => {
-            if (onError) onError(err);
-        });
-
-        child.on('close', (code) => {
-            // maybe the last line did not end with a new line, so read it now
-            if (buffer.trim()) {
-                try {
-                    const info = JSON.parse(buffer.trim());
-                    onTrack({
-                        title: info.title || info.fulltitle || 'Unknown',
-                        url: `https://www.youtube.com/watch?v=${info.id}`,
-                        thumbnail: info.thumbnail || info.thumbnails?.[0]?.url || '',
-                        videoId: info.id,
-                        type: 'youtube',
-                        durationSec: info.duration || 0
-                    });
-                } catch (e) { }
-            }
-            if (onDone) onDone(code);
-        });
-
-        return child;
-    }
-
-    // Same job as streamYouTubeTracks, but NOT live: waits for yt-dlp to finish, then returns ALL tracks.
+    // Read a YouTube playlist with yt-dlp. Waits for yt-dlp to finish, then returns ALL tracks.
     // maxBuffer 50MB = for very big playlists.
     // progressCb(current, total) is called but only after yt-dlp finished (so it is not real progress).
     // Rejects with an error if yt-dlp fails.
     async extractYouTubeTracks(url, progressCb) {
         const ytDlp = this.getYtDlpPath();
-        const command = `"${ytDlp}" --flat-playlist --dump-json --no-warnings "${url}"`;
+        // execFile has no shell, so the URL cannot run extra commands (command injection).
+        const args = ['--flat-playlist', '--dump-json', '--no-warnings', '--', url];
 
         return new Promise((resolve, reject) => {
-            const child = exec(command, { maxBuffer: 1024 * 1024 * 50 }, (error, stdout) => {
+            const child = execFile(ytDlp, args, { maxBuffer: 1024 * 1024 * 50, windowsHide: true }, (error, stdout) => {
                 if (error) {
                     reject(new Error('yt-dlp playlist extraction failed'));
                     return;
