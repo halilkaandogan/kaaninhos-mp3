@@ -16,10 +16,22 @@
 //
 // Track object (used everywhere):
 //   { title, url, thumbnail, type: 'youtube' | 'local' }   (url = YouTube link or local file path)
-const { ipcRenderer, webFrame } = require('electron');
+const { ipcRenderer } = require('electron');
 const path = require('path');
 
 // Load our own modules with full paths (they are in src/js/).
+// Make text safe before we put it in innerHTML.
+// Track titles come from the internet (YouTube/Spotify). A title with <img onerror=...> could run code,
+// and this app has nodeIntegration on, so that code could control the computer.
+function escapeHtml(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 const AudioManager = require(path.join(__dirname, 'src', 'js', 'audioManager.js'));
 const PlaylistManager = require(path.join(__dirname, 'src', 'js', 'playlist.js'));
 
@@ -341,7 +353,7 @@ function renderPlaylistsGrid() {
             <button class="card-action-btn edit" title="Rename">✏️</button>
             <button class="card-action-btn delete" title="Delete">❌</button>
             <div class="playlist-card-icon" style="pointer-events: none;">🎵</div>
-            <div class="playlist-card-title" style="pointer-events: none;">${p.name}</div>
+            <div class="playlist-card-title" style="pointer-events: none;">${escapeHtml(p.name)}</div>
             <div style="font-size: 8px; color: #888; margin-top: 2px; pointer-events: none;">${p.tracks.length} tracks</div>
         `;
 
@@ -458,7 +470,7 @@ function renderPlaylistDetail() {
 
         div.innerHTML = `
             <div style="flex-grow:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color: ${isCurrent ? '#6c5ce7' : 'inherit'}; font-weight: ${isCurrent ? 'bold' : 'normal'};">
-                ${indicator}${index + 1}. ${track.title}
+                ${indicator}${index + 1}. ${escapeHtml(track.title)}
             </div>
             <div style="display: flex; gap: 2px; align-items: center;">
                 <button class="add-queue-btn" style="background: transparent; border: none; cursor: pointer; font-size: 11px; padding: 2px;" title="Add to Queue">➕</button>
@@ -728,7 +740,7 @@ function openAddTrackModal(trackData) {
     playlistMgr.getAllPlaylists().forEach(p => {
         const card = document.createElement('div');
         card.className = 'playlist-card';
-        card.innerHTML = `<div class="playlist-card-icon">🎵</div><div class="playlist-card-title">${p.name}</div>`;
+        card.innerHTML = `<div class="playlist-card-icon">🎵</div><div class="playlist-card-title">${escapeHtml(p.name)}</div>`;
         card.onclick = () => {
             const exists = p.tracks.some(t => t.url === pendingTrackToAdd.url);
             if (!exists) {
@@ -795,8 +807,8 @@ el.ytSearchBtn.onclick = async () => {
             const isFav = playlistMgr.getAllPlaylists().some(p => p.tracks.some(t => t.url === v.url));
             
             div.innerHTML = `
-                <img src="${v.thumbnail}" referrerpolicy="no-referrer" class="yt-thumb" style="width:40px; height:30px; object-fit:cover; border-radius:4px;">
-                <div style="flex-grow: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 4px;"><div style="margin-bottom:2px;">${v.title.substring(0, 30)}...</div><div style="color:#888;">${v.timestamp}</div></div>
+                <img src="${escapeHtml(v.thumbnail)}" referrerpolicy="no-referrer" class="yt-thumb" style="width:40px; height:30px; object-fit:cover; border-radius:4px;">
+                <div style="flex-grow: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 4px;"><div style="margin-bottom:2px;">${escapeHtml(v.title.substring(0, 30))}...</div><div style="color:#888;">${escapeHtml(v.timestamp)}</div></div>
                 <div style="display: flex; gap: 2px; align-items: center;">
                     <button class="heart-btn add-queue-btn-yt" style="font-size: 11px; padding: 2px;" title="Add to Queue">➕</button>
                     <button class="heart-btn add-fav-btn ${isFav ? 'active' : ''}" style="font-size: 13px; padding: 2px;">❤</button>
@@ -1041,7 +1053,7 @@ function renderQueue() {
         div.style.alignItems = 'center';
         div.innerHTML = `
             <div style="flex-grow:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color: #6c5ce7; font-weight: bold; padding: 4px 0;">
-                ▶️ ${currentTrackData.title}
+                ▶️ ${escapeHtml(currentTrackData.title)}
             </div>
         `;
         el.queueList.appendChild(div);
@@ -1061,7 +1073,7 @@ function renderQueue() {
         
         div.innerHTML = `
             <div style="flex-grow:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color: inherit; font-weight: normal; padding: 4px 0;">
-                ${index + 1}. ${track.title}
+                ${index + 1}. ${escapeHtml(track.title)}
             </div>
             <button class="delete-btn" style="background:transparent; color:white; border:none; padding:4px 6px; font-size:11px; opacity:0.7; cursor:pointer;" title="Remove">❌</button>
         `;
@@ -1567,7 +1579,6 @@ function openImportModal() {
 function closeImportModal() {
     el.importModal.classList.add('hidden');
     importCancelled = true;
-    ipcRenderer.invoke('import-youtube-cancel');
 }
 
 el.importCloseBtn.onclick = closeImportModal;
@@ -1588,7 +1599,6 @@ el.importDoneBtn.onclick = () => {
 
 el.importCancelBtn.onclick = () => {
     importCancelled = true;
-    ipcRenderer.invoke('import-youtube-cancel');
     el.importCancelBtn.style.display = 'none';
 };
 
@@ -1598,7 +1608,7 @@ function importLogAdd(text, status) {
     item.className = 'import-log-item';
     const label = status === 'ok' ? '✓' : (status === 'fail' ? '✗' : '⊘');
     const cls = status === 'ok' ? 'import-log-ok' : (status === 'fail' ? 'import-log-fail' : 'import-log-skip');
-    item.innerHTML = '<span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + text + '</span><span class="' + cls + '">' + label + '</span>';
+    item.innerHTML = '<span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(text) + '</span><span class="' + cls + '">' + label + '</span>';
     el.importLog.appendChild(item);
     el.importLog.scrollTop = el.importLog.scrollHeight;
 }
@@ -1644,7 +1654,6 @@ el.importStartBtn.onclick = async () => {
 // make a new playlist, and add the songs one by one (45 ms delay so the progress bar can be seen).
 // Duplicates are skipped (playlist.add returns false).
 // NOTE: main.js does not send 'title' for this call, so the playlist name is always 'YT Music' (max 12 chars).
-// (main.js also has a streaming version, 'import-youtube-stream-start', but this file does not use it now.)
 async function importYouTubePlaylist(url) {
     el.importProgressLabel.innerText = 'Fetching YouTube playlist...';
     el.importProgressFill.style.width = '10%';
