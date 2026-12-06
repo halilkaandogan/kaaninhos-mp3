@@ -18,7 +18,7 @@ global.File = class File { };
 const { app, BrowserWindow, ipcMain, screen, globalShortcut } = require('electron');
 const path = require('path');
 const https = require('https');
-const { exec, spawn } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const fs = require('fs');
 // Playlist import logic (YouTube/Spotify). It is in src/js/. Created later as 'importer'.
 const PlaylistImporter = require('./src/js/playlistImporter');
@@ -56,6 +56,28 @@ function addToCache(videoUrl, streamUrl) {
   }
   streamCache[videoUrl] = { url: streamUrl, time: Date.now() };
 }
+
+// Check that a value is a safe http(s) URL string.
+// Without this check, a bad URL could be used as a yt-dlp option or in a shell command.
+function isSafeHttpUrl(value) {
+  if (typeof value !== 'string' || value.length > 2048) return false;
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch (e) {
+    return false;
+  }
+}
+
+// Only allow real YouTube links for the stream request.
+function isYouTubeUrl(value) {
+  if (!isSafeHttpUrl(value)) return false;
+  const host = new URL(value).hostname.toLowerCase();
+  return host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com');
+}
+
+// Only read cover art from audio files, never from any random file.
+const COVER_EXTENSIONS = ['.mp3', '.m4a', '.mp4', '.aac'];
 
 // Find where yt-dlp is. Order (first one that exists wins):
 //   1) userData folder (the copy that can auto-update)  2) packaged app resources folder
@@ -120,6 +142,11 @@ function createWindow() {
     }
   });
 
+  // The window must never open other pages or go to another address.
+  // With nodeIntegration on, a remote page would get full access to the computer.
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+
   // Load the UI file (index.html in the project root).
   win.loadFile('index.html');
 
@@ -171,6 +198,9 @@ function createWindow() {
   // The new size has a minimum. After that the window is moved if it goes outside the screen.
   // The code makes the window resizable only for a moment, because setBounds does not work well when resizable is false.
   ipcMain.on('resize-window', (event, width, height, centerOnCurrent = false, isPhysicalSize = false) => {
+    // Ignore bad numbers and very big sizes.
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return;
+    if (width <= 0 || height <= 0 || width > 5000 || height > 5000) return;
     win.setResizable(true);
     const scaleFactor = isPhysicalSize ? 1 : uiScale;
     const targetW = Math.max(Math.round(210 * uiScale), Math.round(width * scaleFactor));
@@ -212,7 +242,7 @@ function createWindow() {
 
   // 'set-always-on-top' = Mini Player stays above other windows. 'screen-saver' level = also above most games.
   ipcMain.on('set-always-on-top', (event, flag) => {
-    win.setAlwaysOnTop(flag, 'screen-saver');
+    win.setAlwaysOnTop(flag === true, 'screen-saver');
   });
 
   // 'get-user-data-path' = sync call. Used by playlist.js to know where to save playlists.json.
@@ -264,14 +294,19 @@ function createWindow() {
 // Returns a data URL string ("data:image/jpeg;base64,...") or null if no cover.
 // It is a simple way, so it may fail for some files (then the UI shows no cover).
 function extractLocalCover(filePath) {
+  let fd = null;
   try {
+    // Only accept a string path with an audio file extension.
+    if (typeof filePath !== 'string' || !COVER_EXTENSIONS.includes(path.extname(filePath).toLowerCase())) return null;
     if (!fs.existsSync(filePath)) return null;
     const stat = fs.statSync(filePath);
-    const fd = fs.openSync(filePath, 'r');
+    if (!stat.isFile()) return null;
+    fd = fs.openSync(filePath, 'r');
     const readLength = Math.min(1024 * 1024 * 4, stat.size);
     const buf = Buffer.alloc(readLength);
     fs.readSync(fd, buf, 0, readLength, 0);
     fs.closeSync(fd);
+    fd = null;
 
     // MP3 way: find the APIC frame, read its size, then find the start of the image (JPEG or PNG signature).
     const apicIdx = buf.indexOf('APIC');
@@ -311,7 +346,10 @@ function extractLocalCover(filePath) {
         }
       }
     }
-  } catch (e) { }
+  } catch (e) {
+    // Close the file if an error happened before closeSync (stops a file handle leak).
+    if (fd !== null) { try { fs.closeSync(fd); } catch (err) { } }
+  }
   return null;
 }
 
@@ -353,7 +391,11 @@ function searchYouTubeDirect(query, limit = 15) {
         return;
       }
       let data = '';
-      res.on('data', chunk => { data += chunk; });
+      res.on('data', chunk => {
+        data += chunk;
+        // Stop if the page is too big (more than 5 MB) to save memory.
+        if (data.length > 5 * 1024 * 1024) req.destroy(new Error('Response too large'));
+      });
       res.on('end', () => {
         try {
           // find the big JSON in the page (two different formats)
@@ -412,10 +454,14 @@ function searchYouTubeViaYtDlp(query, limit = 15) {
   return new Promise((resolve) => {
     const ytDlpPath = getExecutablePath();
     const args = ['--flat-playlist', '--dump-json', '--no-warnings', 'ytsearch' + limit + ':' + query];
+    // (spawn does not use a shell, so the query cannot run commands.)
     const child = spawn(ytDlpPath, args, { windowsHide: true });
+    // Stop yt-dlp if it takes more than 20 seconds, so the search does not hang forever.
+    const killTimer = setTimeout(() => { try { child.kill(); } catch (e) { } }, 20000);
     let stdout = '';
     child.stdout.on('data', d => { stdout += d.toString(); });
     child.on('close', () => {
+      clearTimeout(killTimer);
       const videos = [];
       const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
       for (const line of lines) {
@@ -433,12 +479,14 @@ function searchYouTubeViaYtDlp(query, limit = 15) {
       }
       resolve(videos);
     });
-    child.on('error', () => resolve([]));
+    child.on('error', () => { clearTimeout(killTimer); resolve([]); });
   });
 }
 
 // Search YouTube. Try the direct way first. If it fails or gives nothing, use yt-dlp.
 async function searchYouTubeVideos(query, limit = 15) {
+  // Query must be a normal, short string.
+  if (typeof query !== 'string' || !query.trim() || query.length > 200) return [];
   try {
     const videos = await searchYouTubeDirect(query, limit);
     if (videos && videos.length > 0) return videos;
@@ -461,6 +509,10 @@ ipcMain.handle('yt-search-list', async (event, query) => {
 // Returns { success: true, url } or { success: false, error }.
 // NOTE: the error texts are in Turkish and can be shown to the user.
 ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) => {
+  // Only YouTube links are allowed.
+  if (!isYouTubeUrl(videoUrl)) {
+    return { success: false, error: "Geçersiz link." };
+  }
   const now = Date.now();
   if (!forceRefresh && streamCache[videoUrl] && now - streamCache[videoUrl].time < CACHE_EXPIRY) {
     return { success: true, url: streamCache[videoUrl].url };
@@ -470,10 +522,12 @@ ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) =>
   }
 
   const ytDlpExecutable = getExecutablePath();
-  const command = `"${ytDlpExecutable}" -f bestaudio -g "${videoUrl}"`;
+  // execFile does not use a shell, so the URL cannot run extra commands (command injection).
+  // '--' tells yt-dlp that the next value is a URL, not an option.
+  const args = ['-f', 'bestaudio', '-g', '--no-playlist', '--', videoUrl];
 
   return new Promise((resolve) => {
-    exec(command, (error, stdout, stderr) => {
+    execFile(ytDlpExecutable, args, { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) {
         resolve({ success: false, error: "Dönüştürme hatası!" });
         return;
@@ -494,57 +548,15 @@ ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) =>
 // 'importer' does the work. getExecutablePath is given so it can find yt-dlp.
 const importer = new PlaylistImporter(getExecutablePath);
 
-// The yt-dlp process of the running YouTube import. Only one import at the same time (a new one kills the old one).
-let activeYtStreamChild = null;
-
-// Start a YouTube playlist import with streaming. Tracks come one by one.
-// Messages sent back to the renderer:
-//   'import-youtube-track' (track)   'import-youtube-done' ({ code })   'import-youtube-error' ({ message })
-// We check isDestroyed() so we do not send a message to a closed window.
-ipcMain.handle('import-youtube-stream-start', (event, url) => {
-  if (activeYtStreamChild) {
-    try { activeYtStreamChild.kill(); } catch (e) { }
-    activeYtStreamChild = null;
-  }
-  activeYtStreamChild = importer.streamYouTubeTracks(
-    url,
-    (track) => {
-      if (!event.sender.isDestroyed()) {
-        event.sender.send('import-youtube-track', track);
-      }
-    },
-    (code) => {
-      activeYtStreamChild = null;
-      if (!event.sender.isDestroyed()) {
-        event.sender.send('import-youtube-done', { code });
-      }
-    },
-    (err) => {
-      activeYtStreamChild = null;
-      if (!event.sender.isDestroyed()) {
-        event.sender.send('import-youtube-error', { message: err.message });
-      }
-    }
-  );
-  return { started: true };
-});
-
-// Cancel the running YouTube import (kill the yt-dlp process).
-ipcMain.handle('import-youtube-cancel', () => {
-  if (activeYtStreamChild) {
-    try { activeYtStreamChild.kill(); } catch (e) { }
-    activeYtStreamChild = null;
-  }
-  return { cancelled: true };
-});
-
 // Check the link type: returns 'spotify' | 'youtube' | null.
 ipcMain.handle('import-detect-platform', async (event, url) => {
+  if (typeof url !== 'string') return null;
   return importer.detectPlatform(url);
 });
 
 // Read Spotify playlist songs (names only, no audio). Returns { success, tracks, title }.
 ipcMain.handle('import-spotify-tracks', async (event, url) => {
+  if (!isSafeHttpUrl(url)) return { success: false, error: 'Invalid URL' };
   try {
     const result = await importer.extractSpotifyTracks(url);
     if (Array.isArray(result)) {
@@ -558,6 +570,7 @@ ipcMain.handle('import-spotify-tracks', async (event, url) => {
 
 // Read a YouTube playlist, not streaming: waits until all songs are ready. Returns { success, tracks }.
 ipcMain.handle('import-youtube-tracks', async (event, url) => {
+  if (!isSafeHttpUrl(url)) return { success: false, error: 'Invalid URL' };
   try {
     const tracks = await importer.extractYouTubeTracks(url);
     return { success: true, tracks };
@@ -569,6 +582,7 @@ ipcMain.handle('import-youtube-tracks', async (event, url) => {
 // Match ONE Spotify song to a YouTube video (renderer calls this for every song in a loop).
 // Uses searchYouTubeVideos (max 10 results) for the search. Returns { success, track } (track = null if not found).
 ipcMain.handle('import-match-spotify', async (event, spotifyTrack) => {
+  if (!spotifyTrack || typeof spotifyTrack !== 'object') return { success: false, error: 'Invalid track' };
   try {
     const matched = await importer.matchSpotifyTrackToYouTube(spotifyTrack, async (q) => {
       return await searchYouTubeVideos(q, 10);
