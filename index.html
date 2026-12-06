@@ -13,6 +13,9 @@
 
 <head>
     <meta charset="UTF-8">
+    <!-- Content Security Policy: only our own scripts can run (no inline script, no remote script).
+         This blocks most XSS attacks. Images/audio can come from https, local files and data/blob. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' https: data: blob: file:; media-src 'self' https: blob: file:; font-src 'self' data: file:; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>kaaninho's mp3</title>
     <!-- CSS file. Path is relative to index.html (src/css/style.css). -->
     <link rel="stylesheet" href="src/css/style.css">
