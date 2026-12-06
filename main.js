@@ -1,21 +1,46 @@
+// main.js
+// MAIN PROCESS of the Electron app (runs in Node.js, not in the browser).
+// Jobs of this file:
+//   1) make the app window (frameless + transparent, size is auto scaled)
+//   2) global keyboard shortcuts (work even when another app/game is open)
+//   3) talk with the renderer (renderer.js) using IPC (ipcMain.on / ipcMain.handle)
+//   4) search YouTube and get the audio stream link with yt-dlp
+//   5) read cover images from local mp3 files
+//   6) import playlists (uses src/js/playlistImporter.js)
+//   7) keep yt-dlp updated (one check per day)
+// The renderer side is: index.html + renderer.js + audioManager.js + playlist.js + game.js
+//
+// Empty fake File class. Some libraries look for a global File, and it can be missing
+// in the Node version of Electron. This stops errors at start.
 global.File = class File { };
 
+// ---- Imports ----
 const { app, BrowserWindow, ipcMain, screen, globalShortcut } = require('electron');
 const path = require('path');
 const https = require('https');
 const { exec, spawn } = require('child_process');
 const fs = require('fs');
+// Playlist import logic (YouTube/Spotify). It is in src/js/. Created later as 'importer'.
 const PlaylistImporter = require('./src/js/playlistImporter');
 
+// ---- yt-dlp setup ----
+// yt-dlp = the tool that gives us the audio link from YouTube. File name depends on the OS.
 const isWin = process.platform === 'win32';
 const YT_DLP_NAME = isWin ? 'yt-dlp.exe' : 'yt-dlp';
+// userData = Electron folder for app data (playlists.json is saved here too, see playlist.js).
+// We copy yt-dlp here, so it can update itself (the install folder is often read-only).
 const USER_DATA_PATH = app.getPath('userData');
 const YT_DLP_TARGET_PATH = path.join(USER_DATA_PATH, YT_DLP_NAME);
 
+// ---- Stream link cache ----
+// YouTube audio links expire. We keep them in memory for 1 hour, so the same song starts fast.
+// Format: streamCache[videoUrl] = { url: directAudioUrl, time: savedTimeMs }
 const streamCache = {};
+// CACHE_EXPIRY = 1 hour in milliseconds. MAX_CACHE_SIZE = max 20 songs in the cache.
 const CACHE_EXPIRY = 3600000;
 const MAX_CACHE_SIZE = 20;
 
+// Save a stream link to the cache. If the cache is full (20), delete the OLDEST one first.
 function addToCache(videoUrl, streamUrl) {
   const keys = Object.keys(streamCache);
   if (keys.length >= MAX_CACHE_SIZE) {
@@ -32,6 +57,10 @@ function addToCache(videoUrl, streamUrl) {
   streamCache[videoUrl] = { url: streamUrl, time: Date.now() };
 }
 
+// Find where yt-dlp is. Order (first one that exists wins):
+//   1) userData folder (the copy that can auto-update)  2) packaged app resources folder
+//   3) next to main.js (dev mode)  4) just 'yt-dlp' from the system PATH
+// Also used as getYtDlpPath for PlaylistImporter.
 function getExecutablePath() {
   if (fs.existsSync(YT_DLP_TARGET_PATH)) return YT_DLP_TARGET_PATH;
   const packagedPath = path.join(process.resourcesPath, YT_DLP_NAME);
@@ -41,6 +70,11 @@ function getExecutablePath() {
   return 'yt-dlp';
 }
 
+// ---- Window size scale ----
+// Find a scale number for small screens, so the window fits. Max 1 (never bigger than normal),
+// min 0.65, rounded to steps of 0.05. 545 = normal window height.
+// 635 = I think this is the widest layout width (with the side panels open).
+// If you change the base window size in the app, update these two numbers too.
 function computeAutoScale(display) {
   const workArea = display && display.workAreaSize ? display.workAreaSize : { width: 1920, height: 1080 };
   const heightRatio = (workArea.height * 0.68) / 545;
@@ -49,15 +83,21 @@ function computeAutoScale(display) {
   return Math.max(0.65, Math.round(rawScale * 20) / 20);
 }
 
+// uiScale = current scale. currentBaseW/H = window size WITHOUT scale (base size, 340x545 at start).
+// resize-window handler below keeps them updated.
 let uiScale = 1;
 let currentBaseW = 340;
 let currentBaseH = 545;
 
+// Make the main window. Called when the app is ready (and on macOS 'activate').
 function createWindow() {
   uiScale = computeAutoScale(screen.getPrimaryDisplay());
   currentBaseW = 340;
   currentBaseH = 545;
 
+  // frame:false + transparent:true = no Windows title bar, the app draws its own (round/pixel style).
+  // resizable:false = user cannot drag the edges. The app resizes itself with 'resize-window'.
+  // min size is also multiplied by uiScale.
   const win = new BrowserWindow({
     width: Math.round(currentBaseW * uiScale),
     height: Math.round(currentBaseH * uiScale),
@@ -67,6 +107,11 @@ function createWindow() {
     transparent: true,
     resizable: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
+    // nodeIntegration:true + contextIsolation:false = renderer files can use require() directly
+    // (this is why playlist.js can use fs and ipcRenderer).
+    // webSecurity:false = allows loading audio streams from other domains (YouTube links).
+    // WARNING: these 3 settings are not safe if the app ever loads remote web pages. Now it loads only local files.
+    // zoomFactor = whole UI is zoomed by uiScale, so CSS pixels stay the same on small screens.
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false,
@@ -75,8 +120,10 @@ function createWindow() {
     }
   });
 
+  // Load the UI file (index.html in the project root).
   win.loadFile('index.html');
 
+  // Set the zoom again after load, because Electron can reset it.
   win.webContents.on('dom-ready', () => {
     win.webContents.setZoomFactor(uiScale);
   });
@@ -85,6 +132,8 @@ function createWindow() {
     win.webContents.setZoomFactor(uiScale);
   });
 
+  // When the screen changes (resolution, moved to other monitor, DPI change):
+  // calculate the scale again for the monitor near the window, then resize and keep the same position.
   screen.on('display-metrics-changed', () => {
     if (win.isDestroyed()) return;
     const [cx, cy] = win.getPosition();
@@ -104,14 +153,23 @@ function createWindow() {
     win.setResizable(false);
   });
 
+  // ---- IPC from the renderer ----
+  // 'get-ui-scale' = sync call, renderer waits for the answer (event.returnValue).
   ipcMain.on('get-ui-scale', (event) => {
     event.returnValue = uiScale;
   });
 
+  // 'minimize-app' = minimize button in the custom title bar.
   ipcMain.on('minimize-app', () => {
     win.minimize();
   });
 
+  // 'resize-window' = renderer asks to change the window size (for example Mini Player or opening panels).
+  //   width, height = base size (without scale)
+  //   centerOnCurrent = true -> grow/shrink from the center, not from the top-left corner
+  //   isPhysicalSize = true -> width/height are real pixels, so do NOT multiply by uiScale
+  // The new size has a minimum. After that the window is moved if it goes outside the screen.
+  // The code makes the window resizable only for a moment, because setBounds does not work well when resizable is false.
   ipcMain.on('resize-window', (event, width, height, centerOnCurrent = false, isPhysicalSize = false) => {
     win.setResizable(true);
     const scaleFactor = isPhysicalSize ? 1 : uiScale;
@@ -130,6 +188,7 @@ function createWindow() {
       newY = Math.round(currentY - (targetH - currentH) / 2);
     }
 
+    // Keep the window inside the work area of the nearest monitor (not under the taskbar).
     const display = screen.getDisplayNearestPoint({ x: currentX, y: currentY });
     if (display && display.workArea) {
       const { x: minX, y: minY, width: dispW, height: dispH } = display.workArea;
@@ -151,14 +210,20 @@ function createWindow() {
     win.setResizable(false);
   });
 
+  // 'set-always-on-top' = Mini Player stays above other windows. 'screen-saver' level = also above most games.
   ipcMain.on('set-always-on-top', (event, flag) => {
     win.setAlwaysOnTop(flag, 'screen-saver');
   });
 
+  // 'get-user-data-path' = sync call. Used by playlist.js to know where to save playlists.json.
   ipcMain.on('get-user-data-path', (event) => {
     event.returnValue = USER_DATA_PATH;
   });
 
+  // ---- Global shortcuts (work when the app is not focused) ----
+  // Main process cannot control the music, so it sends a message to the renderer.
+  // Renderer listens these events: global-shortcut-next / -prev / -play-pause / -vol-up / -vol-down
+  // Keys: Alt+Right = next, Alt+Left = previous, Alt+P = play/pause
   globalShortcut.register('Alt+Right', () => {
     if (!win.isDestroyed()) win.webContents.send('global-shortcut-next');
   });
@@ -171,6 +236,8 @@ function createWindow() {
     if (!win.isDestroyed()) win.webContents.send('global-shortcut-play-pause');
   });
 
+  // Volume up: different keyboards write '+' in different ways, so we register more than one key.
+  // try/catch because register can throw for some key names.
   const volUpKeys = ['Alt+=', 'Alt+Plus', 'Alt+numadd'];
   volUpKeys.forEach(key => {
     try {
@@ -180,6 +247,7 @@ function createWindow() {
     } catch (e) { }
   });
 
+  // Volume down: Alt + minus (normal key or numpad).
   const volDownKeys = ['Alt+-', 'Alt+numsub'];
   volDownKeys.forEach(key => {
     try {
@@ -190,6 +258,11 @@ function createWindow() {
   });
 }
 
+// Read the album cover from a LOCAL audio file, without any library.
+// Reads only the first 4 MB of the file and searches the cover by hand:
+//   MP3 (ID3 tag): frame 'APIC'    |    M4A/MP4: atom 'covr'
+// Returns a data URL string ("data:image/jpeg;base64,...") or null if no cover.
+// It is a simple way, so it may fail for some files (then the UI shows no cover).
 function extractLocalCover(filePath) {
   try {
     if (!fs.existsSync(filePath)) return null;
@@ -200,6 +273,7 @@ function extractLocalCover(filePath) {
     fs.readSync(fd, buf, 0, readLength, 0);
     fs.closeSync(fd);
 
+    // MP3 way: find the APIC frame, read its size, then find the start of the image (JPEG or PNG signature).
     const apicIdx = buf.indexOf('APIC');
     if (apicIdx !== -1 && apicIdx + 10 < buf.length) {
       let frameSize = buf.readUInt32BE(apicIdx + 4);
@@ -223,6 +297,7 @@ function extractLocalCover(filePath) {
       }
     }
 
+    // M4A way: find 'covr' atom, then the 'data' atom inside it. The image starts 12 bytes after 'data'.
     const covrIdx = buf.indexOf('covr');
     if (covrIdx !== -1 && covrIdx + 24 < buf.length) {
       const dataIdx = buf.indexOf('data', covrIdx);
@@ -240,10 +315,12 @@ function extractLocalCover(filePath) {
   return null;
 }
 
+// IPC: renderer sends a file path, gets the cover (data URL) or null.
 ipcMain.handle('get-local-cover', async (event, filePath) => {
   return extractLocalCover(filePath);
 });
 
+// Seconds -> text. 75 -> '1:15', 3725 -> '1:02:05'. Used for yt-dlp search results.
 function formatDurationSec(sec) {
   const total = Math.max(0, Math.round(Number(sec) || 0));
   const h = Math.floor(total / 3600);
@@ -253,6 +330,12 @@ function formatDurationSec(sec) {
   return m + ':' + String(s).padStart(2, '0');
 }
 
+// ---- YouTube search ----
+// Way 1 (fast): download the YouTube search page and read the JSON 'ytInitialData' inside it.
+// WARNING: this is scraping. If YouTube changes the page, it will reject (not found) and
+// searchYouTubeVideos() will use yt-dlp as a backup.
+// Returns [{ title, timestamp, channel, views, videoId, thumbnail, url }], max "limit" videos.
+// timestamp = text like "3:45". views = number. Timeout = 10 seconds.
 function searchYouTubeDirect(query, limit = 15) {
   return new Promise((resolve, reject) => {
     const searchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query) + '&hl=en&gl=US';
@@ -273,12 +356,14 @@ function searchYouTubeDirect(query, limit = 15) {
       res.on('data', chunk => { data += chunk; });
       res.on('end', () => {
         try {
+          // find the big JSON in the page (two different formats)
           const match = data.match(/var ytInitialData = (\{.*?\});<\/script>/) || data.match(/window\["ytInitialData"\] = (\{.*?\});/);
           if (!match) {
             reject(new Error('ytInitialData not found'));
             return;
           }
           const json = JSON.parse(match[1]);
+          // go through the result sections, take only normal videos (videoRenderer), skip ads/shorts/playlists
           const contents = json?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
           const videos = [];
           for (const section of contents) {
@@ -319,6 +404,10 @@ function searchYouTubeDirect(query, limit = 15) {
   });
 }
 
+// Way 2 (backup, slower): ask yt-dlp for a search ('ytsearchN:query').
+// Note: this result has NO 'channel' and NO 'views' fields.
+// (the scoring in playlistImporter.js uses them, so Spotify matching is a little worse with this backup.)
+// Never rejects: on error it returns an empty array.
 function searchYouTubeViaYtDlp(query, limit = 15) {
   return new Promise((resolve) => {
     const ytDlpPath = getExecutablePath();
@@ -348,6 +437,7 @@ function searchYouTubeViaYtDlp(query, limit = 15) {
   });
 }
 
+// Search YouTube. Try the direct way first. If it fails or gives nothing, use yt-dlp.
 async function searchYouTubeVideos(query, limit = 15) {
   try {
     const videos = await searchYouTubeDirect(query, limit);
@@ -356,6 +446,7 @@ async function searchYouTubeVideos(query, limit = 15) {
   return await searchYouTubeViaYtDlp(query, limit);
 }
 
+// IPC: renderer search box -> list of 15 videos. Returns [] on error.
 ipcMain.handle('yt-search-list', async (event, query) => {
   try {
     return await searchYouTubeVideos(query, 15);
@@ -364,6 +455,11 @@ ipcMain.handle('yt-search-list', async (event, query) => {
   }
 });
 
+// IPC: get the real audio URL of a YouTube video, so audioManager can play it.
+//   forceRefresh = true -> ignore the cache (used when an old link stopped working)
+// 'yt-dlp -f bestaudio -g' prints the direct link of the best audio. We take the last line that starts with http.
+// Returns { success: true, url } or { success: false, error }.
+// NOTE: the error texts are in Turkish and can be shown to the user.
 ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) => {
   const now = Date.now();
   if (!forceRefresh && streamCache[videoUrl] && now - streamCache[videoUrl].time < CACHE_EXPIRY) {
@@ -394,10 +490,17 @@ ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) =>
   });
 });
 
+// ---- Playlist import (IPC) ----
+// 'importer' does the work. getExecutablePath is given so it can find yt-dlp.
 const importer = new PlaylistImporter(getExecutablePath);
 
+// The yt-dlp process of the running YouTube import. Only one import at the same time (a new one kills the old one).
 let activeYtStreamChild = null;
 
+// Start a YouTube playlist import with streaming. Tracks come one by one.
+// Messages sent back to the renderer:
+//   'import-youtube-track' (track)   'import-youtube-done' ({ code })   'import-youtube-error' ({ message })
+// We check isDestroyed() so we do not send a message to a closed window.
 ipcMain.handle('import-youtube-stream-start', (event, url) => {
   if (activeYtStreamChild) {
     try { activeYtStreamChild.kill(); } catch (e) { }
@@ -426,6 +529,7 @@ ipcMain.handle('import-youtube-stream-start', (event, url) => {
   return { started: true };
 });
 
+// Cancel the running YouTube import (kill the yt-dlp process).
 ipcMain.handle('import-youtube-cancel', () => {
   if (activeYtStreamChild) {
     try { activeYtStreamChild.kill(); } catch (e) { }
@@ -434,10 +538,12 @@ ipcMain.handle('import-youtube-cancel', () => {
   return { cancelled: true };
 });
 
+// Check the link type: returns 'spotify' | 'youtube' | null.
 ipcMain.handle('import-detect-platform', async (event, url) => {
   return importer.detectPlatform(url);
 });
 
+// Read Spotify playlist songs (names only, no audio). Returns { success, tracks, title }.
 ipcMain.handle('import-spotify-tracks', async (event, url) => {
   try {
     const result = await importer.extractSpotifyTracks(url);
@@ -450,6 +556,7 @@ ipcMain.handle('import-spotify-tracks', async (event, url) => {
   }
 });
 
+// Read a YouTube playlist, not streaming: waits until all songs are ready. Returns { success, tracks }.
 ipcMain.handle('import-youtube-tracks', async (event, url) => {
   try {
     const tracks = await importer.extractYouTubeTracks(url);
@@ -459,6 +566,8 @@ ipcMain.handle('import-youtube-tracks', async (event, url) => {
   }
 });
 
+// Match ONE Spotify song to a YouTube video (renderer calls this for every song in a loop).
+// Uses searchYouTubeVideos (max 10 results) for the search. Returns { success, track } (track = null if not found).
 ipcMain.handle('import-match-spotify', async (event, spotifyTrack) => {
   try {
     const matched = await importer.matchSpotifyTrackToYouTube(spotifyTrack, async (q) => {
@@ -470,33 +579,43 @@ ipcMain.handle('import-match-spotify', async (event, spotifyTrack) => {
   }
 });
 
+// ---- App start ----
+// When Electron is ready: make the window, then prepare yt-dlp.
 app.whenReady().then(() => {
   createWindow();
 
   try {
+    // Where the original yt-dlp file is: resources folder (built app) or project folder (dev).
     const sourcePath = app.isPackaged
       ? path.join(process.resourcesPath, YT_DLP_NAME)
       : path.join(__dirname, YT_DLP_NAME);
 
+    // First start: copy yt-dlp to the userData folder (so it can be updated there).
     if (!fs.existsSync(YT_DLP_TARGET_PATH)) {
       if (fs.existsSync(sourcePath)) {
         fs.copyFileSync(sourcePath, YT_DLP_TARGET_PATH);
       }
     }
 
+    // Use the userData copy if it exists, if not use the original.
     const execPath = fs.existsSync(YT_DLP_TARGET_PATH) ? YT_DLP_TARGET_PATH : (fs.existsSync(sourcePath) ? sourcePath : null);
     if (execPath) {
+      // Auto update of yt-dlp (it breaks often when YouTube changes, so we update it).
+      // Only once every 24 hours (time is saved in last_update_check.json).
       const updateCheckFile = path.join(USER_DATA_PATH, 'last_update_check.json');
       let shouldCheck = true;
       try {
         if (fs.existsSync(updateCheckFile)) {
           const data = JSON.parse(fs.readFileSync(updateCheckFile, 'utf8'));
+          // 86400000 ms = 24 hours
           if (Date.now() - data.lastCheck < 86400000) {
             shouldCheck = false;
           }
         }
       } catch (e) { }
 
+      // Run 'yt-dlp -U' 20 seconds after start, in the background (detached), so the app start is not slow.
+      // The time is saved BEFORE the update, so a failed update does not run every start.
       if (shouldCheck) {
         setTimeout(() => {
           try {
@@ -515,6 +634,7 @@ app.whenReady().then(() => {
   } catch (err) {
   }
 
+  // macOS: click on the dock icon and there is no window -> make a new one.
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
@@ -522,12 +642,14 @@ app.whenReady().then(() => {
   });
 });
 
+// Close the app when all windows are closed (but not on macOS, apps stay open there).
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
   }
 });
 
+// Remove all global shortcuts when the app closes (important, or they can stay blocked).
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
 });

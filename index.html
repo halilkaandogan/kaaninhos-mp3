@@ -1,15 +1,29 @@
 <!DOCTYPE html>
+<!--
+  index.html = the page of the app. main.js loads it with win.loadFile('index.html').
+  This file is ONLY the structure (HTML). Looks = src/css/style.css, logic = src/js/renderer.js (+ game.js).
+  renderer.js finds the elements by their id (document.getElementById), so if you rename an id here, change it in renderer.js too.
+  Big parts of the page (top to bottom):
+    1) main player (.player-container)      2) Mini Player (#pip-player-container, hidden at start)
+    3) side panel: playlists + queue         4) popups (modals): prompt, confirm, add to playlist, alert, import
+    5) scripts at the end
+  Many inline style="..." are used here. If a style looks wrong, check the inline style first, it is stronger than the CSS file.
+-->
 <html>
 
 <head>
     <meta charset="UTF-8">
     <title>kaaninho's mp3</title>
+    <!-- CSS file. Path is relative to index.html (src/css/style.css). -->
     <link rel="stylesheet" href="src/css/style.css">
 </head>
 
 <body>
+    <!-- Wrapper: puts 3 blocks in one row: main player | Mini Player (hidden) | side panel (opens to the right). -->
     <div class="app-wrapper">
+        <!-- ===== 1) MAIN PLAYER ===== (the draggable window area, see -webkit-app-region in the CSS) -->
         <div class="player-container">
+            <!-- Top right buttons: Mini Player (pip-toggle-btn), minimize (min-btn), close (close-btn). -->
             <div class="window-nav">
                 <button class="nav-icon" id="pip-toggle-btn" title="Mini Player" style="font-size: 13px;">◱</button>
                 <button class="nav-icon" id="min-btn">-</button>
@@ -17,22 +31,27 @@
             </div>
 
             <div style="position: absolute; left: 20px; top: 18px; display: flex; gap: 8px; z-index: 50;">
+                <!-- Top left buttons: YT = open the YouTube search panel, LIST = open/close the side panel. Placed with inline style (absolute). -->
                 <button id="yt-toggle-btn" class="yt-icon-btn">YT</button>
                 <button id="list-toggle-btn" class="yt-icon-btn" style="background: #6c5ce7;">LIST</button>
             </div>
 
+            <!-- Song title box. renderer.js changes the text of #song-title (LOADING..., ERROR, or the song name). -->
             <div class="header">
                 <div class="pill-title">
                     <h2 id="song-title">kaaninho's mp3</h2>
                 </div>
             </div>
 
+            <!-- Screen area: the basketball mini game (game.js draws on #game-canvas) and the theme color dots. -->
             <div class="visual-area">
                 <div class="screen-frame">
                     <div class="display-box" id="water-game-container">
                         <canvas id="game-canvas"></canvas>
                     </div>
                 </div>
+                <!-- Theme dots. data-theme must be the same name as a [data-theme="..."] block in style.css
+     ('default' = no data-theme attribute). To add a theme: new dot here + new block in the CSS. -->
                 <div class="theme-dots" style="display: flex; justify-content: space-between; width: 100%;">
                     <div style="display: flex; gap: 8px;">
                         <div class="theme-dot" style="background:#e2d5e7;" data-theme="default" title="Default"></div>
@@ -44,6 +63,7 @@
                 </div>
             </div>
 
+            <!-- YouTube search panel. Class 'hidden' = closed (toggled by renderer.js). Results are added into #yt-results. -->
             <div id="yt-panel" class="yt-panel hidden">
                 <div class="yt-search-box">
                     <input type="text" id="yt-search-input" placeholder="Search YouTube...">
@@ -56,6 +76,7 @@
                 <button id="yt-close-btn">CLOSE PANEL</button>
             </div>
 
+            <!-- Controls: time texts, progress bar, buttons, volume, effects. -->
             <div class="controls-area">
                 <div class="time-row">
                     <span id="current-time">0:00</span>
@@ -63,6 +84,12 @@
                 </div>
                 <input type="range" id="progress-bar" value="0" min="0" max="100" step="0.1">
 
+                <!-- Main buttons. Careful with the names:
+       fav-btn = heart (opens the 'add to playlist' popup)
+       restart-btn = PREVIOUS (restarts the song if it plays more than 3 seconds, else goes to the previous song)
+       play-btn = play/pause
+       add-btn = NEXT (the id is confusing, it is not an 'add' button)
+       local-file-btn = open a local mp3 (clicks the hidden #file-input) -->
                 <div class="main-btns">
                     <button id="fav-btn" class="heart-btn">❤</button> 
                     <button class="nav-btn" id="restart-btn">⏮</button>
@@ -73,6 +100,7 @@
                     <button class="nav-btn" id="local-file-btn" style="font-size: 16px;">📂</button>
                 </div>
 
+                <!-- Loop button, volume slider (0-100, starts at 50) and shuffle button. -->
                 <div class="utility-row">
                     <button id="loop-btn">🔁</button>
                     <div class="vol-wrapper">
@@ -81,6 +109,7 @@
                     <button id="shuffle-btn">🔀</button>
                 </div>
 
+                <!-- Effect buttons. Class 'active' = effect is ON (renderer.js toggles it). Each one has a copy in the Mini Player (pip-fx-...). -->
                 <div class="fx-grid">
                     <button class="fx-btn" id="slow-btn">SLOW</button>
                     <button class="fx-btn" id="speed-btn">SPEED</button>
@@ -90,11 +119,14 @@
                     <button class="fx-btn" id="muffle-btn">MUFFLE</button>
                 </div>
             </div>
+            <!-- Hidden file input for local audio files. Opened from the 📂 button. -->
             <input type="file" id="file-input" accept="audio/*" style="display: none;">
         </div>
 
+        <!-- ===== 2) MINI PLAYER (PiP) ===== Hidden at start. renderer.js shows it in enterPipMode() and adds 'pip-mode' on <body>. -->
         <div id="pip-player-container" class="pip-player-container" style="display: none;">
             <img id="pip-ambient-glow" class="pip-ambient-glow" src="assets/icon.png" alt="" aria-hidden="true">
+            <!-- Top bar: drag zone + logo + title, and the buttons: expand (back to normal player) and close. -->
             <div class="pip-header">
                 <div class="pip-drag-zone">
                     <span class="pip-logo-dot"></span>
@@ -106,9 +138,11 @@
                 </div>
             </div>
 
+            <!-- Cover image. The controls and the progress bar are only visible when the mouse is over this area (CSS :hover). -->
             <div class="pip-cover-wrapper" id="pip-cover-wrapper">
                 <img id="pip-cover-img" class="pip-cover-img" src="assets/icon.png" alt="Cover Art" referrerpolicy="no-referrer">
                 
+                <!-- Controls on the cover. Left: volume (mute + slider), shuffle, previous. Middle: play/pause. Right: next, loop, FX button. -->
                 <div class="pip-hover-overlay" id="pip-hover-overlay">
                     <div class="pip-controls-row">
                         <div class="pip-controls-side pip-controls-left">
@@ -141,6 +175,7 @@
                         </div>
                     </div>
 
+                    <!-- FX popup (opens from the FX button). Buttons here click the main effect buttons. -->
                     <div class="pip-fx-popover hidden" id="pip-fx-popover">
                         <button class="pip-fx-btn" id="pip-fx-slow">SLOW</button>
                         <button class="pip-fx-btn" id="pip-fx-speed">SPEED</button>
@@ -151,6 +186,7 @@
                     </div>
                 </div>
 
+                <!-- Time texts and progress bar of the Mini Player (shown on hover). -->
                 <div class="pip-cover-progress-wrap">
                     <div class="pip-time-row">
                         <span id="pip-current-time">0:00</span>
@@ -160,6 +196,8 @@
                 </div>
             </div>
 
+            <!-- Bottom bar: song title, source text (YouTube/Local) and the resize grip.
+     NOTE: there is no favorite button here. renderer.js has code for an element with id 'pip-fav-btn', but it does not exist now. -->
             <div class="pip-bottom-bar">
                 <div class="pip-info-row">
                     <div class="pip-song-meta">
@@ -167,6 +205,7 @@
                         <div id="pip-song-artist" class="pip-song-artist">YouTube Audio</div>
                     </div>
                 </div>
+                <!-- Resize grip (corner). Drag = resize, click = change size. Logic is in renderer.js. -->
                 <div id="pip-resize-grip" class="pip-resize-grip">
                     <svg width="10" height="10" viewBox="0 0 11 11" fill="none">
                         <path d="M9 2L2 9M10 5L5 10M10 8L8 10" stroke="#7e7e86" stroke-width="1.4" stroke-linecap="round"/>
@@ -175,19 +214,24 @@
             </div>
         </div>
 
+        <!-- ===== 3) SIDE PANEL ===== Opens when you click LIST (class 'active' is added). Has 2 tabs: playlists and queue. -->
         <div id="playlist-sidebar" class="playlist-sidebar">
             <div style="width: 100%; padding: 12px; height: 100%; display: flex; flex-direction: column; box-sizing: border-box;">
+                <!-- Tabs. Their colors are changed by renderer.js with inline style, so they look different when active. -->
                 <div class="sidebar-tabs" style="display: flex; gap: 8px; margin-bottom: 10px;">
                     <button id="tab-playlists-btn" class="tab-btn active" style="flex: 1; padding: 6px; font-family: inherit; font-size: 11px; cursor: pointer; border: 1px solid #6c5ce7; background: #6c5ce7; color: white; border-radius: 4px;">PLAYLISTS</button>
                     <button id="tab-queue-btn" class="tab-btn" style="flex: 1; padding: 6px; font-family: inherit; font-size: 11px; cursor: pointer; border: 1px solid #6c5ce7; background: transparent; color: #6c5ce7; border-radius: 4px;">QUEUE</button>
                 </div>
 
+                <!-- Playlists tab. Two views: the grid of all playlists, and the detail view (songs of one playlist). Only one is visible. -->
                 <div id="playlists-container" style="display: flex; flex-direction: column; height: calc(100% - 45px); overflow: hidden;">
                     <div id="playlists-grid-view" style="display: flex; flex-direction: column; height: 100%; overflow-y: auto; overflow-x: hidden;">
+                        <!-- Grid of playlist cards. Filled by renderPlaylistsGrid() in renderer.js. -->
                         <div id="playlists-grid" class="playlists-grid" style="flex-grow: 1;">
                         </div>
                     </div>
 
+                    <!-- Detail view: back button, playlist name, and the song list (#fav-list). Filled by renderPlaylistDetail(). -->
                     <div id="playlist-detail-view" style="display: none; flex-direction: column; height: 100%; overflow-y: auto;">
                         <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 0 5px;">
                             <button id="back-to-grid-btn" style="padding: 0; background: transparent; border: none; color: #6c5ce7; cursor: pointer; font-size: 16px; font-weight: bold; min-width: 20px;">&lt;</button>
@@ -198,6 +242,7 @@
                     </div>
                 </div>
 
+                <!-- Queue tab ('UP NEXT'). List is filled by renderQueue(). CLEAR button empties the queue. -->
                 <div id="queue-container" style="display: none; flex-direction: column; height: calc(100% - 45px); overflow: hidden;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 0 5px;">
                         <div style="display: flex; align-items: center; gap: 8px;">
@@ -213,6 +258,10 @@
         </div>
     </div>
 
+    <!-- ===== 4) POPUPS (modals) =====
+     They are outside .app-wrapper, on top of everything. Class 'hidden' = closed. renderer.js opens/closes them.
+     Double click on the dark background closes a popup. -->
+    <!-- Prompt popup: text input (new playlist name, rename). Used by showPrompt(). -->
     <div id="custom-prompt-modal" class="custom-modal hidden">
         <div class="custom-modal-content">
             <h3 id="prompt-title" style="margin-top: 0;">Name</h3>
@@ -224,6 +273,7 @@
         </div>
     </div>
 
+    <!-- Confirm popup: YES / NO. Used by showConfirm() (for example delete a playlist). -->
     <div id="custom-confirm-modal" class="custom-modal hidden">
         <div class="custom-modal-content">
             <h3 id="confirm-title" style="margin-top: 0; font-size: 14px;">Are you sure?</h3>
@@ -234,6 +284,7 @@
         </div>
     </div>
 
+    <!-- 'Add to playlist' popup: shows the playlists as cards (#modal-playlists-grid). Used by openAddTrackModal(). -->
     <div id="add-to-playlist-modal" class="custom-modal hidden">
         <div class="custom-modal-content" style="width: 75%; max-width: 330px; max-height: 65vh; padding: 18px; display: flex; flex-direction: column;">
             <h3 style="margin-top: 0; text-align: center;">ADD TO PLAYLIST</h3>
@@ -245,6 +296,7 @@
         </div>
     </div>
 
+    <!-- Alert popup: simple message with OK. Used by showCustomAlert(). -->
     <div id="custom-alert-modal" class="custom-modal hidden">
         <div class="custom-modal-content">
             <h3 id="alert-title" style="margin-top: 0; font-size: 14px; color: #ff4757;">Notice</h3>
@@ -255,6 +307,7 @@
         </div>
     </div>
 
+    <!-- Import playlist popup (Spotify / YouTube Music). Step 1 = paste link, step 2 = progress. -->
     <div id="import-playlist-modal" class="custom-modal hidden">
         <div class="custom-modal-content import-modal-content">
             <div class="import-modal-header">
@@ -262,6 +315,7 @@
                 <button id="import-close-btn" class="import-close-x">&times;</button>
             </div>
 
+            <!-- Step 1: platform badges, link input, error text and the IMPORT button. -->
             <div id="import-step-1" class="import-step">
                 <div class="import-platform-icons">
                     <div class="import-platform-badge spotify-badge">
@@ -278,6 +332,7 @@
                 <button id="import-start-btn" class="import-action-btn">IMPORT</button>
             </div>
 
+            <!-- Step 2: progress text, bar, stats and log. CANCEL shows while importing, DONE shows when finished. -->
             <div id="import-step-2" class="import-step" style="display: none;">
                 <div class="import-status-area">
                     <div class="import-progress-label" id="import-progress-label">Fetching playlist...</div>
@@ -293,6 +348,10 @@
         </div>
     </div>
 
+    <!-- ===== 5) SCRIPTS ===== Order matters.
+     These are normal scripts (not modules), so game.js and renderer.js share the same global names.
+     Do not use the same top-level names in both (game.js already uses: canvas, ctx, scale, width, height, score, ball, hoop, update, draw, loop).
+     renderer.js can use require() because nodeIntegration is true in main.js. -->
     <script src="src/js/game.js"></script>
     <script src="src/js/renderer.js"></script>
 </body>

@@ -1,5 +1,15 @@
+/* style.css - all the looks of the app (pixel-art style, font: Press Start 2P). */
+/* Used by index.html. Colors come from CSS variables (themes), so change colors there, not in every rule. */
+/* MAP: 1) themes  2) base + main player  3) side panel + playlist cards  4) YouTube search panel */
+/*      5) controls (progress, buttons, effects)  6) Mini Player (pip-*)  7) import popup + small things */
+/* NOTE: the font is loaded from Google Fonts with @import, so the first start needs internet. */
+/* (game.js also uses this font; PressStart2P-Regular.ttf is the same font if you want an offline version) */
 @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
 
+/* ---- THEMES ---- */
+/* :root = default theme (purple). These variables are used everywhere with var(--name):
+   bg-color = main background | border-color = borders | light-bg = light boxes
+   accent-color = highlight | text-color = text | heart-color = favorite heart | shadow-color = shadows */
 :root {
     
     --bg-color: #e2d5e7;
@@ -11,6 +21,9 @@
     --shadow-color: rgba(0, 0, 0, 0.2);
 }
 
+/* Other themes: renderer.js sets data-theme="..." on <html> when you click a theme dot (and saves it in localStorage).
+   Each theme only changes the same variables. To add a new theme: copy one block, change the name and colors,
+   and add a new .theme-dot with the same data-theme in index.html. */
 [data-theme="black"] {
     --bg-color: #2d3436;
     --border-color: #636e72;
@@ -55,11 +68,14 @@
     --heart-color: #ff4757;
 }
 
+/* ---- BASE ---- */
+/* Reset: size includes border/padding. user-select none = text cannot be selected (feels like an app, not a web page). */
 * {
     box-sizing: border-box;
     user-select: none;
 }
 
+/* body is transparent because the Electron window is transparent (see main.js). Only the player box has a color. */
 body {
     margin: 0;
     padding: 0;
@@ -74,6 +90,7 @@ body {
 }
 
 
+/* Wrapper: holds the main player and the side panel next to each other. */
 .app-wrapper {
     display: flex;
     align-items: flex-start;
@@ -83,6 +100,10 @@ body {
 }
 
 
+/* ---- MAIN PLAYER BOX ---- */
+/* -webkit-app-region: drag = you can move the window by dragging this box (frameless window).
+   Everything inside that must be clickable needs -webkit-app-region: no-drag, or the click will not work. */
+/* Size 320x520 + wrapper padding = the base window size 340x545 in main.js. If you change it, change main.js too. */
 .player-container {
     background-color: var(--bg-color);
     border: 4px solid var(--border-color);
@@ -101,6 +122,9 @@ body {
     flex-shrink: 0 !important;
 }
 
+/* ---- SIDE PANEL (queue + playlists) ---- */
+/* Closed = width 0 and invisible. Class .active (added in renderer.js) opens it to 300px with a slide animation.
+   If you change 300px here, also change the window width (635) in renderer.js and main.js. */
 .playlist-sidebar {
     width: 0;
     height: 470px;
@@ -125,6 +149,7 @@ body {
     pointer-events: auto;
 }
 
+/* ---- TOP BUTTONS (minimize/close, list, YouTube) ---- */
 .window-nav {
     position: absolute;
     right: 20px;
@@ -166,6 +191,7 @@ body {
     box-shadow: none;
 }
 
+/* ---- SONG TITLE BOX ---- */
 .header {
     margin-top: 32px;
     margin-bottom: 12px;
@@ -185,6 +211,7 @@ body {
     transition: background-color 0.3s;
 }
 
+/* Song title text. Long titles are cut with '...' (the scrolling effect is in .marquee below). */
 #song-title {
     font-size: 8px;
     color: var(--text-color);
@@ -195,6 +222,7 @@ body {
     max-width: 200px;
 }
 
+/* Heart/favorite button. Class .active (set from renderer.js, checkFavStatus) = the song is in a playlist. */
 .heart-btn {
     background: transparent;
     border: none;
@@ -210,6 +238,7 @@ body {
     transform: scale(1.2);
 }
 
+/* ---- SCREEN AREA: the mini game (game.js draws on #game-canvas) ---- */
 .visual-area {
     margin-bottom: 8px;
     -webkit-app-region: no-drag;
@@ -240,10 +269,14 @@ body {
     height: 100%;
 }
 
+/* Hide scrollbars everywhere (display:none). NOTE: there is a second ::-webkit-scrollbar block later, but this one wins for display. */
 ::-webkit-scrollbar {
     display: none;
 }
 
+/* ---- POPUPS (modals) ---- */
+/* Full-window layer for prompt/confirm/alert/add-to-playlist/import popups. Class .hidden hides it (JS toggles).
+   The background is transparent here; the dim/blur look (if any) is not set here. */
 .custom-modal {
     position: fixed;
     top: 0; left: 0; width: 100%; height: 100%;
@@ -252,6 +285,7 @@ body {
     display: flex; justify-content: center; align-items: center;
     -webkit-app-region: no-drag !important;
 }
+/* Buttons that must stay clickable inside the draggable window (no-drag). Add new buttons here if clicks do not work. */
 .custom-modal button,
 .card-action-btn,
 .delete-btn,
@@ -264,6 +298,7 @@ body {
     position: relative;
     z-index: 10;
 }
+/* .hidden = popup is closed. Content box = the visible popup card. */
 .custom-modal.hidden { display: none; }
 .custom-modal-content {
     background: var(--bg-color);
@@ -275,6 +310,7 @@ body {
     font-family: inherit;
 }
 
+/* ---- PLAYLIST CARDS (grid, 2 columns) ---- */
 .playlists-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -284,6 +320,8 @@ body {
     width: 100%;
 }
 
+/* One playlist card (square). .drag-over = highlight when you drag something onto it. */
+/* NOTE: .playlist-card is defined AGAIN later (near the main buttons). The later one makes the background white on purpose (better visibility). */
 .playlist-card {
     background: var(--light-bg);
     border: 2px solid var(--border-color);
@@ -320,11 +358,13 @@ body {
     max-width: 100%;
 }
 
+/* Icon (emoji) and title inside a card. */
 .playlist-card-icon {
     font-size: 24px;
     margin-bottom: 5px;
 }
 
+/* Small pencil/X buttons on a card. Hidden by default, they show when the mouse is over the card (see :hover rule below). */
 .card-action-btn {
     position: absolute;
     top: 5px;
@@ -340,6 +380,8 @@ body {
 .card-action-btn.delete { right: 4px; }
 .playlist-card:hover .card-action-btn { display: block; }
 
+/* ---- SCROLLING TITLE (marquee) ---- */
+/* JS adds the class .scrolling to the title when it is longer than 15 characters. Animation is @keyframes marquee. */
 .marquee-container {
     width: 120px;
     overflow: hidden;
@@ -363,6 +405,7 @@ body {
     100% { transform: translate(-100%, 0); }
 }
 
+/* ---- THEME DOTS (small color circles) ---- */
 .theme-dots {
     display: flex;
     gap: 8px;
@@ -384,6 +427,8 @@ body {
 }
 
 
+/* ---- YOUTUBE SEARCH PANEL ---- */
+/* Panel with the search box and the results list. Class .hidden = closed. (hidden in Mini Player mode, see body.pip-mode). */
 .yt-panel {
     position: absolute;
     bottom: 0;
@@ -447,6 +492,7 @@ body {
     transition: background-color 0.3s;
 }
 
+/* Scrollbar style (6px). NOTE: the first scrollbar rule at the top uses display:none, so the scrollbar is hidden anyway. */
 ::-webkit-scrollbar {
     width: 6px;
 }
@@ -457,6 +503,8 @@ body {
 }
 
 .yt-item,
+/* ---- PLAYLIST SONG ROWS ---- */
+/* .fav-item = one song row in a playlist. */
 .fav-item {
     padding: 8px 10px;
     border-bottom: 1px solid #ddd;
@@ -496,11 +544,13 @@ body {
 }
 
 
+/* ---- CONTROLS: progress bar, play/next/prev, volume, effects ---- */
 .controls-area {
     -webkit-app-region: no-drag;
     padding-top: 2px;
 }
 
+/* Custom style for all sliders (progress bar and volume): track + round thumb. */
 input[type=range] {
     -webkit-appearance: none;
     appearance: none;
@@ -525,6 +575,7 @@ input[type=range]::-webkit-slider-thumb {
     cursor: pointer;
 }
 
+/* Time texts under the progress bar (current time left, duration right). NOTE: this rule is written two times (same code). */
 .time-row {
     display: flex;
     justify-content: space-between;
@@ -542,6 +593,7 @@ input[type=range]::-webkit-slider-thumb {
 }
 
 
+/* Main button row: previous / play / next / local file. */
 .main-btns {
     display: flex;
     justify-content: space-between;
@@ -554,6 +606,7 @@ input[type=range]::-webkit-slider-thumb {
     
 }
 
+/* Play button: .play-shell is the round frame, #play-btn is the button inside. Pressing it moves it down (3D look). */
 .play-shell {
     background: var(--light-bg);
     border: 3px solid var(--border-color);
@@ -570,6 +623,8 @@ input[type=range]::-webkit-slider-thumb {
     cursor: pointer;
 }
 
+/* NOTE: second .playlist-card rule. Same selector as above, so it adds to it and the later values win
+   (white background, shadow). Cards are white in every theme on purpose, because it is easier to see. */
 .playlist-card {
     background: white;
     border-radius: 8px;
@@ -611,6 +666,7 @@ input[type=range]::-webkit-slider-thumb {
     font-size: 14px;
 }
 
+/* Previous/next buttons. */
 .nav-btn {
     background: transparent;
     border: none;
@@ -623,6 +679,7 @@ input[type=range]::-webkit-slider-thumb {
     color: var(--text-color);
 }
 
+/* NOTE: .heart-btn is also defined at the top. This second rule adds/overrides some values (check both when you change it). */
 .heart-btn {
     font-size: 18px;
     
@@ -632,6 +689,7 @@ input[type=range]::-webkit-slider-thumb {
 
 
 
+/* Row with volume slider and loop/shuffle buttons. #loop-btn / #shuffle-btn: class .active = ON. */
 .utility-row {
     display: flex;
     align-items: center;
@@ -657,6 +715,8 @@ input[type=range]::-webkit-slider-thumb {
     color: white;
 }
 
+/* ---- EFFECT BUTTONS (slow, speed, reverb, 8D, bass, muffle) ---- */
+/* Class .active (toggled in renderer.js) = effect is ON (different color). */
 .fx-grid {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
@@ -683,6 +743,7 @@ input[type=range]::-webkit-slider-thumb {
     transform: scale(0.95);
 }
 
+/* Small delete (X) button used in lists. */
 .delete-btn {
     background: #ff4757;
     color: white;
@@ -694,6 +755,10 @@ input[type=range]::-webkit-slider-thumb {
     margin-left: auto;
 }
 
+/* ================= MINI PLAYER (PiP) =================
+   The Mini Player is the same Electron window, but smaller (290x340). renderer.js adds class 'pip-mode' on <body>
+   (enterPipMode), then these rules hide the main player parts and show .pip-player-container.
+   All the classes that start with 'pip-' are only for this mode. ================= */
 body.pip-mode {
     padding: 0 !important;
     margin: 0 !important;
@@ -723,6 +788,7 @@ body.pip-mode #yt-panel {
     animation: none !important;
 }
 
+/* In pip-mode: show the Mini Player container. */
 body.pip-mode .pip-player-container {
     width: 100% !important;
     height: 100% !important;
@@ -731,6 +797,7 @@ body.pip-mode .pip-player-container {
     box-sizing: border-box !important;
 }
 
+/* The Mini Player box. */
 .pip-player-container {
     background: linear-gradient(0deg, #121214 0%, #1a1a1e 45%, #25252b 100%);
     border: none;
@@ -750,6 +817,7 @@ body.pip-mode .pip-player-container {
     isolation: isolate;
 }
 
+/* Ambient glow = blurred copy of the cover image behind the Mini Player (renderer.js keeps its src the same as the cover). */
 .pip-ambient-glow {
     position: absolute;
     top: -24px;
@@ -765,6 +833,7 @@ body.pip-mode .pip-player-container {
     transform: translateZ(0) scale(1.1);
 }
 
+/* Mini Player top bar: drag zone (move the window), logo dot, title and the buttons (expand / close). */
 .pip-header {
     height: clamp(22px, 8cqi, 28px);
     background: transparent;
@@ -833,6 +902,8 @@ body.pip-mode .pip-player-container {
     line-height: 1;
 }
 
+/* Cover image area. The controls and the progress bar are hidden and appear only on mouse hover over
+   .pip-cover-wrapper (see the ':hover' rules below). */
 .pip-cover-wrapper {
     position: relative;
     width: calc(100% - 10px);
@@ -877,6 +948,7 @@ body.pip-mode .pip-player-container {
     background: rgba(0, 0, 0, 0.45);
 }
 
+/* Control buttons on the cover (prev / play / next on the middle, loop+shuffle left, mute+volume+effects right). */
 .pip-controls-row {
     display: flex;
     align-items: center;
@@ -908,6 +980,7 @@ body.pip-mode .pip-player-container {
     opacity: 1;
 }
 
+/* Big round play button in the middle of the cover. */
 .pip-main-play-btn {
     width: clamp(30px, 14cqi, 52px);
     height: clamp(30px, 14cqi, 52px);
@@ -938,6 +1011,7 @@ body.pip-mode .pip-player-container {
     transform: scale(0.95);
 }
 
+/* Small round control buttons. .active = ON. */
 .pip-ctrl-btn {
     background: transparent;
     border: none;
@@ -968,6 +1042,7 @@ body.pip-mode .pip-player-container {
     opacity: 1;
 }
 
+/* Effects (FX) button and its popup list. */
 .pip-fx-trigger {
     font-family: inherit;
     font-size: clamp(6.5px, 2.5cqi, 9.5px);
@@ -984,6 +1059,7 @@ body.pip-mode .pip-player-container {
     color: #fff;
 }
 
+/* Volume group: the slider is hidden at first and opens when you hold/hover (class .holding is added from renderer.js). */
 .pip-vol-group {
     display: flex;
     align-items: center;
@@ -1026,6 +1102,7 @@ body.pip-mode .pip-player-container {
     display: flex;
 }
 
+/* Mini Player volume slider (--pip-vol-pct is the fill % set from renderer.js). */
 #pip-vol-slider {
     -webkit-appearance: none !important;
     appearance: none !important;
@@ -1066,6 +1143,7 @@ body.pip-mode .pip-player-container {
     transform: scale(1.15) !important;
 }
 
+/* FX popup with the 6 effect buttons (class .hidden = closed). .pip-fx-btn.active = effect ON. */
 .pip-fx-popover {
     position: absolute;
     bottom: 38px;
@@ -1109,6 +1187,7 @@ body.pip-mode .pip-player-container {
     border-color: #6c5ce7;
 }
 
+/* Progress bar on the cover (shows on hover). --pip-prog-pct is the fill % set from renderer.js. */
 .pip-cover-progress-wrap {
     position: absolute;
     bottom: 0;
@@ -1188,6 +1267,7 @@ body.pip-mode .pip-player-container {
     transform: scale(1.15);
 }
 
+/* Bottom bar of the Mini Player: song title + artist text + favorite button. */
 .pip-bottom-bar {
     padding: clamp(4px, 1.8cqi, 6px) clamp(8px, 3.5cqi, 12px) clamp(6px, 2.5cqi, 10px) clamp(8px, 3.5cqi, 12px);
     background: transparent;
@@ -1242,6 +1322,7 @@ body.pip-mode .pip-player-container {
     margin-top: 2px;
 }
 
+/* Favorite button (green check when the song is in a playlist). NOTE: index.html has no #pip-fav-btn element now, so this style is not used. */
 .pip-fav-btn {
     background: transparent;
     border: none;
@@ -1269,6 +1350,8 @@ body.pip-mode .pip-player-container {
     color: #1db954;
 }
 
+/* Resize grip in the corner. Drag = resize, click = change size preset (see the resize code in renderer.js).
+   The size limits (210-380px) are in renderer.js, not here. */
 .pip-resize-grip {
     position: absolute;
     bottom: 0px;
@@ -1292,6 +1375,9 @@ body.pip-mode .pip-player-container {
 }
 
 
+/* ================= IMPORT PLAYLIST POPUP =================
+   Step 1: paste link (platform badges + input + button). Step 2: progress bar + stats + log.
+   renderer.js shows/hides .import-step with inline style. ================= */
 .import-modal-content {
     width: 85%;
     max-width: 320px;
@@ -1402,6 +1488,7 @@ body.pip-mode .pip-player-container {
     background: var(--heart-color);
 }
 
+/* Step 2 area: progress label, bar (wrap + fill), stats text and the log list. */
 .import-status-area {
     display: flex;
     flex-direction: column;
@@ -1464,6 +1551,7 @@ body.pip-mode .pip-player-container {
     border-bottom: none;
 }
 
+/* Log colors: ok = success, fail = not found, skip = already in the playlist. (used by importLogAdd in renderer.js) */
 .import-log-ok {
     color: #28c840;
     font-weight: bold;
@@ -1479,6 +1567,7 @@ body.pip-mode .pip-player-container {
     font-weight: bold;
 }
 
+/* ---- Action cards (small cards with icon + title) ---- */
 .playlist-action-group {
     aspect-ratio: 1;
     display: flex;
@@ -1525,6 +1614,7 @@ body.pip-mode .pip-player-container {
     justify-content: center;
 }
 
+/* Icon on the IMPORT card in the playlist grid (music note with a small +). */
 .import-music-badge {
     position: relative;
     display: inline-block;
@@ -1541,6 +1631,7 @@ body.pip-mode .pip-player-container {
     line-height: 1;
 }
 
+/* Red error text in the import popup (for example 'Invalid link'). */
 .import-error-msg {
     font-size: 7px;
     color: #ff4757;
@@ -1552,6 +1643,7 @@ body.pip-mode .pip-player-container {
     line-height: 1.4;
 }
 
+/* Alert popup: has its own id, so it can have special style. */
 #custom-alert-modal {
     z-index: 2500 !important;
 }

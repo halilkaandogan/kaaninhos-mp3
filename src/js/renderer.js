@@ -1,12 +1,39 @@
+// renderer.js
+// MAIN UI LOGIC. Runs in the renderer process (the page index.html).
+// This is the biggest file. It connects the HTML buttons with the player, playlists, queue, mini player and import.
+//
+// Files it uses:
+//   src/js/audioManager.js  -> plays the sound + effects (object 'player')
+//   src/js/playlist.js      -> saves/loads playlists (object 'playlistMgr')
+//   main.js                 -> via ipcRenderer (YouTube search/stream, local cover, window resize, shortcuts, import)
+//   game.js                 -> separate file; we only call window.pauseGameLoop / resumeGameLoop
+//
+// MAP OF THIS FILE (search these words):
+//   1) State + element list ('el')       5) Controls: effects, volume, progress bar
+//   2) Modals (prompt/confirm/alert)     6) Queue (renderQueue)
+//   3) Playlists UI (grid + detail)      7) Mini Player (PiP) mode
+//   4) Playing: playTrack/playNext/Prev  8) Shortcuts + Import playlist (YouTube/Spotify)
+//
+// Track object (used everywhere):
+//   { title, url, thumbnail, type: 'youtube' | 'local' }   (url = YouTube link or local file path)
 const { ipcRenderer, webFrame } = require('electron');
 const path = require('path');
 
+// Load our own modules with full paths (they are in src/js/).
 const AudioManager = require(path.join(__dirname, 'src', 'js', 'audioManager.js'));
 const PlaylistManager = require(path.join(__dirname, 'src', 'js', 'playlist.js'));
 
+// ONE audio player and ONE playlist manager for the whole app.
 const player = new AudioManager();
 const playlistMgr = new PlaylistManager();
 
+// ---- App state ----
+// queue = 'Up Next' list (plays BEFORE the playlist songs). Only in memory, not saved.
+// currentTrackData = the song that is playing now (null = nothing yet).
+// lastPlaylistTrack / lastPlaylistId = last song played FROM a playlist. Next/Prev uses these
+//   to know where we are in the playlist, even if a queue song is playing now.
+// isPlaylistOpen = side panel is open or not. isPlaylistDragging = a playlist card is being dragged
+//   (then we ignore clicks).
 let queue = [];
 let currentTrackData = null;
 let lastPlaylistTrack = null;
@@ -14,10 +41,15 @@ let lastPlaylistId = null;
 let isPlaylistOpen = false;
 let isPlaylistDragging = false;
 
+// Callbacks for the custom modals (we cannot use alert/prompt/confirm in Electron nicely, so we made our own).
 let promptCallback = null;
 let confirmCallback = null;
+// Track that waits for the user to pick a playlist (in the 'add to playlist' popup).
 let pendingTrackToAdd = null;
 
+// 'el' = all HTML elements in one object (id names come from index.html).
+// If you rename an id in index.html, change it here too, or the button will not work.
+// Names that start with 'pip' = Mini Player elements.
 const el = {
     playBtn: document.getElementById('play-btn'),
     progressBar: document.getElementById('progress-bar'),
@@ -37,12 +69,14 @@ const el = {
     playlistContainer: document.getElementById('playlists-container'),
     queueBackBtn: document.getElementById('queue-back-btn'),
 
+    // Playlist panel: grid view (all playlists) and detail view (songs of one playlist)
     playlistsGridView: document.getElementById('playlists-grid-view'),
     playlistDetailView: document.getElementById('playlist-detail-view'),
     playlistsGrid: document.getElementById('playlists-grid'),
     backToGridBtn: document.getElementById('back-to-grid-btn'),
     currentPlaylistTitle: document.getElementById('current-playlist-title'),
 
+    // Popup windows: prompt (input), confirm (ok/cancel), add-to-playlist, alert (message)
     promptModal: document.getElementById('custom-prompt-modal'),
     promptTitle: document.getElementById('prompt-title'),
     promptInput: document.getElementById('prompt-input'),
@@ -63,6 +97,7 @@ const el = {
     alertMessage: document.getElementById('alert-message'),
     alertOk: document.getElementById('alert-ok'),
 
+    // YouTube search panel
     ytToggle: document.getElementById('yt-toggle-btn'),
     ytPanel: document.getElementById('yt-panel'),
     ytInput: document.getElementById('yt-search-input'),
@@ -71,6 +106,7 @@ const el = {
     ytResults: document.getElementById('yt-results'),
     ytClose: document.getElementById('yt-close-btn'),
 
+    // Effect buttons (main player). Class 'active' = effect is ON.
     slow: document.getElementById('slow-btn'),
     speed: document.getElementById('speed-btn'),
     reverb: document.getElementById('reverb-btn'),
@@ -78,17 +114,21 @@ const el = {
     muffle: document.getElementById('muffle-btn'),
     bass: document.getElementById('bass-btn'),
 
+    // Volume, loop, shuffle, window buttons (close/minimize)
     vol: document.getElementById('volume-slider'),
     loop: document.getElementById('loop-btn'),
     shuffle: document.getElementById('shuffle-btn'),
     closeBtn: document.getElementById('close-btn'),
     minBtn: document.getElementById('min-btn'),
 
+    // Local mp3 file button + hidden file input
     localBtn: document.getElementById('local-file-btn'),
     fileInput: document.getElementById('file-input'),
 
+    // Color theme dots (data-theme attribute)
     themeDots: document.querySelectorAll('.theme-dot'),
 
+    // Mini Player (PiP) elements
     restartBtn: document.getElementById('restart-btn'),
     addBtn: document.getElementById('add-btn'),
     pipToggleBtn: document.getElementById('pip-toggle-btn'),
@@ -122,6 +162,7 @@ const el = {
     pipFx8d: document.getElementById('pip-fx-8d'),
     pipFxMuffle: document.getElementById('pip-fx-muffle'),
 
+    // Import playlist popup elements
     importModal: document.getElementById('import-playlist-modal'),
     importUrlInput: document.getElementById('import-url-input'),
     importStartBtn: document.getElementById('import-start-btn'),
@@ -135,12 +176,15 @@ const el = {
     importCancelBtn: document.getElementById('import-cancel-btn'),
     importDoneBtn: document.getElementById('import-done-btn'),
     importErrorMsg: document.getElementById('import-error-msg'),
+    // scale buttons: these 3 ids do not exist in index.html, so they are null. Nothing uses them (old/unused code).
     scaleDownBtn: document.getElementById('scale-down-btn'),
     scaleUpBtn: document.getElementById('scale-up-btn'),
     scaleLabel: document.getElementById('scale-label')
 };
 
 
+// ---- Tabs in the side panel: QUEUE and PLAYLISTS ----
+// The active tab is painted with inline style (purple #6c5ce7). Only one tab is visible at a time.
 if (el.tabQueueBtn) {
     el.tabQueueBtn.onclick = () => {
         el.tabQueueBtn.classList.add('active');
@@ -170,6 +214,7 @@ if (el.tabPlaylistBtn) {
         el.queueContainer.style.display = 'none';
     };
 }
+// Back arrow in the queue tab goes to the playlists tab. 'Clear' button empties the queue.
 if (el.queueBackBtn) {
     el.queueBackBtn.onclick = () => {
         if (el.tabPlaylistBtn) el.tabPlaylistBtn.click();
@@ -182,6 +227,9 @@ if (el.clearQueueBtn) {
     };
 }
 
+// ---- Custom modals ----
+// showPrompt(title, defaultValue, callback, maxLength): text input popup. callback gets the typed text.
+// Enter = OK, Escape = cancel.
 function showPrompt(title, defaultValue, callback, maxLength = null) {
     el.promptTitle.innerText = title;
     el.promptInput.value = defaultValue || "";
@@ -207,6 +255,7 @@ el.promptInput.onkeydown = (e) => {
     if (e.key === 'Escape') hidePrompt();
 };
 
+// showConfirm(title, callback): callback gets true (OK) or false (Cancel).
 function showConfirm(title, callback) {
     el.confirmTitle.innerText = title;
     el.confirmModal.classList.remove('hidden');
@@ -227,6 +276,7 @@ el.confirmCancel.onclick = () => {
     hideConfirm();
 };
 
+// showCustomAlert(message, title): simple message popup with an OK button.
 function showCustomAlert(message, title = "Notice") {
     el.alertTitle.innerText = title;
     el.alertMessage.innerText = message;
@@ -236,6 +286,11 @@ el.alertOk.onclick = () => {
     el.alertModal.classList.add('hidden');
 };
 
+// ---- Playlists UI ----
+// Draw the grid of playlist cards. First two cards are special: '+' (new) and IMPORT.
+// Playlist names are cut to 12 characters (UI is small).
+// Drag and drop: drag a playlist card to change the order, or drop a TRACK on a card to MOVE it to that playlist.
+// (NOTE: track names are put in innerHTML without cleaning. A weird title with HTML could break the layout.)
 function renderPlaylistsGrid() {
     el.playlistsGrid.innerHTML = '';
 
@@ -266,6 +321,7 @@ function renderPlaylistsGrid() {
     };
     el.playlistsGrid.appendChild(addCard);
 
+    // IMPORT card -> opens the import popup
     const importCard = document.createElement('div');
     importCard.className = 'playlist-card';
     importCard.innerHTML = '<div class="playlist-card-icon" style="pointer-events: none;"><span class="import-music-badge"><span class="import-music-badge-plus">+</span><span>🎵</span></span></div><div class="playlist-card-title" style="pointer-events: none;">IMPORT</div>';
@@ -275,6 +331,7 @@ function renderPlaylistsGrid() {
     };
     el.playlistsGrid.appendChild(importCard);
 
+    // One card for every playlist (can be edited with the pencil, deleted with the X, dragged)
     playlistMgr.getAllPlaylists().forEach((p, index) => {
         const card = document.createElement('div');
         card.className = 'playlist-card';
@@ -326,6 +383,7 @@ function renderPlaylistsGrid() {
             }
         };
 
+        // Click on the card: pencil = rename, X = delete (asks first), else open the playlist
         card.onclick = (e) => {
             if (isPlaylistDragging) return;
             if (e.target.classList.contains('edit')) {
@@ -358,6 +416,7 @@ function renderPlaylistsGrid() {
     });
 }
 
+// Switch between the grid view and the detail view of the playlists panel.
 function openPlaylistDetail() {
     el.playlistsGridView.style.display = 'none';
     el.playlistDetailView.style.display = 'flex';
@@ -372,6 +431,8 @@ function openPlaylistsGrid() {
 
 el.backToGridBtn.onclick = openPlaylistsGrid;
 
+// Draw the songs of the ACTIVE playlist. Current song is purple + has a ▶️.
+// Each row: click = play, ➕ = add to queue, ✏️ = rename, ❌ = remove. Rows can be dragged to reorder.
 function renderPlaylistDetail() {
     const activeP = playlistMgr.getPlaylist(playlistMgr.activeId);
     if (!activeP) return;
@@ -391,6 +452,7 @@ function renderPlaylistDetail() {
         div.style.display = 'flex';
         div.style.alignItems = 'center';
         
+        // is this row the song that plays now?
         let isCurrent = (currentTrackData && currentTrackData.url === track.url);
         let indicator = isCurrent ? '▶️ ' : '';
 
@@ -405,6 +467,7 @@ function renderPlaylistDetail() {
             </div>
         `;
 
+        // drag and drop inside the playlist = change the order
         div.ondragstart = (e) => {
             e.dataTransfer.setData('text/plain', 'track_' + index);
             div.style.opacity = '0.5';
@@ -421,11 +484,13 @@ function renderPlaylistDetail() {
             }
         };
 
+        // click on the row (but not on the small buttons) = play this song from this playlist
         div.onclick = (e) => {
             if (e.target.closest('.delete-btn') || e.target.closest('.edit-track-btn') || e.target.closest('.add-queue-btn')) return;
             playTrack(track, playlistMgr.activeId, false);
         };
 
+        // rename: also updates the title on the main player and the Mini Player if it is the current song
         const editBtn = div.querySelector('.edit-track-btn');
         editBtn.onclick = () => {
             showPrompt("Rename Track:", track.title, (newName) => {
@@ -456,6 +521,7 @@ function renderPlaylistDetail() {
             });
         };
 
+        // add to queue; if the queue was empty and nothing plays yet, start playing it now
         
         const qBtn = div.querySelector('.add-queue-btn');
         if (qBtn) {
@@ -471,6 +537,7 @@ function renderPlaylistDetail() {
     });
 }
 
+// Mini Player heart/plus icon: green check = song is in a playlist, plus = not in any playlist.
 function updatePipFavIcon(isFav) {
     if (!el.pipFavBtn) return;
     el.pipFavBtn.classList.toggle('active', isFav);
@@ -481,6 +548,8 @@ function updatePipFavIcon(isFav) {
     }
 }
 
+// Check if the current song is in ANY playlist, and update the heart button (main + Mini Player).
+// Call this every time the song or a playlist changes.
 function checkFavStatus() {
     if (!currentTrackData) {
         if (el.favBtn) el.favBtn.classList.remove('active');
@@ -492,6 +561,7 @@ function checkFavStatus() {
     updatePipFavIcon(isFav);
 }
 
+// Heart button -> open the 'add to playlist' popup for the current song.
 el.favBtn.onclick = () => {
     if (!currentTrackData) {
         showCustomAlert("Play a track first!", "Oops!");
@@ -500,6 +570,9 @@ el.favBtn.onclick = () => {
     openAddTrackModal(currentTrackData);
 };
 
+// Open/close the side panel. The window also gets wider: 635 px open, 340 px closed (base size, without scale).
+// When closing, we wait 300 ms (CSS animation time) before making the window smaller.
+// If you change the panel width in CSS, change 635 here and in the computeAutoScale() in main.js.
 let playlistResizeTimeout = null;
 el.listToggle.onclick = () => {
     clearTimeout(playlistResizeTimeout);
@@ -517,6 +590,14 @@ el.listToggle.onclick = () => {
     }
 };
 
+// ---- PLAYING MUSIC ----
+// playTrack(track, forcePlaylistId, isFromQueue): the main function to play a song.
+//   - if the song is in a playlist, remember it (lastPlaylistTrack/Id) so next/prev work
+//   - YOUTUBE: ask main.js for the audio stream link (yt-get-stream). If it fails, try again with forceRefresh.
+//     If play() fails (old link), get a new link and try one more time.
+//   - LOCAL: read the cover from the file if there is none, then play the file path directly.
+//   - after it starts: update title, play button, heart, preload the next song, redraw lists, sync Mini Player
+// Effects 'slow'/'fast' are set again here because a new song can reset the speed.
 async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
     if (!isFromQueue) {
         let pId = forcePlaylistId || playlistMgr.activeId;
@@ -533,6 +614,7 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
     if (el.slow && el.slow.classList.contains('active')) player.setSpeed('slow');
     else if (el.speed && el.speed.classList.contains('active')) player.setSpeed('fast');
     
+    // YouTube song
     if (track.type === 'youtube') {
         let result = await ipcRenderer.invoke('yt-get-stream', track.url);
         if (!result.success) {
@@ -559,6 +641,7 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
             showCustomAlert("Broken link or no internet.", "Error");
             el.title.innerText = "ERROR";
         }
+    // Local file song
     } else if (track.type === 'local') {
         if (!track.thumbnail || track.thumbnail === 'assets/icon.png') {
             try {
@@ -583,6 +666,7 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
     }
 }
 
+// ---- Local file: pick an mp3 -> play it (file name without extension becomes the title) ----
 el.localBtn.onclick = () => el.fileInput.click();
 
 el.fileInput.onchange = async (e) => {
@@ -601,6 +685,8 @@ el.fileInput.onchange = async (e) => {
     }
 };
 
+// ---- Themes: click a dot -> change data-theme on <html> (CSS uses it) and save to localStorage.
+// 'default' = no attribute. The saved theme is loaded when the app starts.
 el.themeDots.forEach(dot => {
     dot.onclick = () => {
         const theme = dot.getAttribute('data-theme');
@@ -612,6 +698,7 @@ el.themeDots.forEach(dot => {
 const savedTheme = localStorage.getItem('pixel_theme');
 if (savedTheme && savedTheme !== 'default') document.documentElement.setAttribute('data-theme', savedTheme);
 
+// Open/close the YouTube search panel (stopPropagation so other click handlers do not close it).
 el.ytToggle.onclick = (e) => {
     if (e) e.stopPropagation();
     el.ytPanel.classList.toggle('hidden');
@@ -622,6 +709,7 @@ el.ytClose.onclick = (e) => {
     el.ytPanel.classList.add('hidden');
 };
 
+// Double click on the dark background of a popup = close it and clear its callback.
 document.addEventListener('dblclick', (e) => {
     if (e.target.classList.contains('custom-modal')) {
         e.target.classList.add('hidden');
@@ -631,6 +719,8 @@ document.addEventListener('dblclick', (e) => {
     }
 });
 
+// Popup: choose a playlist for the song (trackData). Does nothing if the song is already in that playlist.
+// After adding, refresh the playlist views if the side panel is open.
 function openAddTrackModal(trackData) {
     pendingTrackToAdd = trackData;
     el.modalGrid.innerHTML = '';
@@ -662,11 +752,14 @@ function openAddTrackModal(trackData) {
     el.addModal.classList.remove('hidden');
 }
 
+// X button of the add-to-playlist popup
 el.closeAddModalBtn.onclick = () => {
     el.addModal.classList.add('hidden');
     pendingTrackToAdd = null;
 };
 
+// ---- YouTube search panel ----
+// Clear button: empty input + show default text. Enter key = search.
 el.ytClearBtn.onclick = () => {
     el.ytInput.value = '';
     el.ytResults.innerHTML = '<p style="font-size: 8px; color: #7a6a81; text-align:center; margin-top:20px;">SEARCH TO PLAY</p>';
@@ -676,6 +769,8 @@ el.ytInput.onkeydown = (e) => {
     if (e.key === 'Enter') el.ytSearchBtn.click();
 };
 
+// Search button: ask main.js ('yt-search-list'), then draw the results.
+// Each result: click = play, ➕ = queue, ❤ = add to playlist (popup). Title is cut to 30 characters.
 el.ytSearchBtn.onclick = async () => {
     const query = el.ytInput.value;
     if (!query) return;
@@ -738,17 +833,23 @@ el.ytSearchBtn.onclick = async () => {
     }
 };
 
+// Main play/pause button. Mini Player icon is updated too.
 el.playBtn.onclick = () => {
     const isPlaying = player.togglePlay();
     el.playBtn.innerText = isPlaying ? "❚❚" : "▶";
     updatePipPlayIcon(isPlaying);
 };
 
+// (this restartBtn line is replaced later by a new onclick at the 'previous' button part below)
 if (el.restartBtn) el.restartBtn.onclick = () => player.setTime(0);
 
+// ---- Next / Previous / Shuffle ----
+// preloadedNextTrackData = the song we guess will play next (we already asked for its stream link, so it starts fast).
 let preloadedNextTrackData = null;
 let isShuffleEnabled = false;
 
+// Preload: find the next song and ask main.js for its stream link now (it goes to the cache in main.js).
+// Order is the same as playNext: queue first, then playlist (random if shuffle is on).
 function preloadNextTrack() {
     if (queue.length > 0) {
         if (queue[0].type === 'youtube') ipcRenderer.invoke('yt-get-stream', queue[0].url).catch(() => {});
@@ -776,6 +877,8 @@ function preloadNextTrack() {
     if (nextTrack && nextTrack.type === 'youtube') ipcRenderer.invoke('yt-get-stream', nextTrack.url).catch(() => {});
 }
 
+// Go to the next song. Order: 1) queue 2) playlist (uses the preloaded song if it is still valid,
+// else random if shuffle, else the next one; at the end it goes back to the first song).
 function playNext() {
     if (queue.length > 0) {
         const nextTrack = queue.shift();
@@ -804,6 +907,7 @@ function playNext() {
     }
 }
 
+// Go to the previous song in the playlist (from the first song it goes to the last one).
 function playPrev() {
     const pId = lastPlaylistId || playlistMgr.activeId;
     const p = playlistMgr.getPlaylist(pId);
@@ -816,12 +920,16 @@ function playPrev() {
     else playTrack(list[list.length - 1], pId, false);
 }
 
+// 'add-btn' = next button. restartBtn = previous button:
+// if the song is playing for more than 3 seconds, restart the song; if not, go to the previous song.
 if (el.addBtn) el.addBtn.onclick = playNext;
 if (el.restartBtn) el.restartBtn.onclick = () => {
     if (player.currentTime > 3) player.setTime(0);
     else playPrev();
 };
 
+// ---- Effect buttons ----
+// Slow and Speed cannot be ON together (turning one on turns the other off). Click again = normal speed.
 el.slow.onclick = () => {
     if (el.slow.classList.toggle('active')) {
         el.speed.classList.remove('active');
@@ -836,11 +944,13 @@ el.speed.onclick = () => {
     } else player.setSpeed('normal');
 };
 
+// 8D, Bass, Reverb, Muffle: toggle the 'active' class and tell the audio player.
 el.btn8d.onclick = () => player.set8D(el.btn8d.classList.toggle('active'));
 el.bass.onclick = () => player.setBass(el.bass.classList.toggle('active'));
 el.reverb.onclick = () => { el.reverb.classList.toggle('active'); player.setReverb(el.reverb.classList.contains('active')); };
 el.muffle.onclick = () => { el.muffle.classList.toggle('active'); player.setMuffled(el.muffle.classList.contains('active')); };
 
+// Volume slider (0-100) -> player volume (0-1). Also copy the value to the Mini Player slider.
 el.vol.oninput = () => {
     player.setVolume(el.vol.value / 100);
     if (el.pipVolSlider) {
@@ -848,6 +958,7 @@ el.vol.oninput = () => {
         el.pipVolSlider.style.setProperty('--pip-vol-pct', el.vol.value + '%');
     }
 };
+// Loop: repeat the same song. Shuffle: random next song (preload again because the next song can change).
 el.loop.onclick = () => { el.loop.classList.toggle('active'); player.setLoop(el.loop.classList.contains('active')); };
 el.shuffle.onclick = () => {
     isShuffleEnabled = !isShuffleEnabled;
@@ -855,10 +966,14 @@ el.shuffle.onclick = () => {
     if (currentTrackData) preloadNextTrack();
 };
 
+// When a song ends: go to the next one, but only if loop is OFF (with loop ON audio.loop repeats by itself).
 player.onEnded(() => {
     if (!el.loop.classList.contains('active')) playNext();
 });
 
+// ---- Progress bar ----
+// isDragging = user is moving the bar, so we do not update it from the audio time (it would jump).
+// Updates both the main bar and the Mini Player bar, and the time texts.
 let isDragging = false;
 player.onTimeUpdate((curr, total) => {
     if (!isDragging) {
@@ -877,6 +992,7 @@ player.onTimeUpdate((curr, total) => {
     }
 });
 
+// While dragging: only show the new time text. When released (onchange): jump to that time.
 el.progressBar.oninput = () => {
     isDragging = true;
     const val = el.progressBar.value;
@@ -890,9 +1006,11 @@ el.progressBar.onchange = () => {
     el.progressBar.blur();
 };
 
+// Close button closes the window (app quits when all windows are closed, see main.js). Minimize goes to main.js.
 el.closeBtn.onclick = () => window.close();
 el.minBtn.onclick = () => ipcRenderer.send('minimize-app');
 
+// Seconds -> 'm:ss' text. Gives '0:00' if the value is empty or not a number.
 function formatTime(s) {
     if (!s || isNaN(s)) return "0:00";
     const m = Math.floor(s / 60);
@@ -900,6 +1018,7 @@ function formatTime(s) {
     return `${m}:${sec < 10 ? '0' : ''}${sec}`;
 }
 
+// First start: set the volume from the slider and sync the Mini Player slider. Then draw the playlist grid.
 player.setVolume(el.vol.value / 100);
 if (el.pipVolSlider) {
     el.pipVolSlider.value = el.vol.value;
@@ -907,6 +1026,10 @@ if (el.pipVolSlider) {
 }
 
 renderPlaylistsGrid();
+// ---- QUEUE ----
+// Draw the queue list: current song on top (purple), then the 'Up Next' songs.
+// Click a song = play it now (and remove it from the queue). ❌ = remove. Drag = change the order.
+// After a change we call preloadNextTrack() because the next song may be different now.
 function renderQueue() {
     if (!el.queueList) return;
     el.queueList.innerHTML = '';
@@ -979,11 +1102,17 @@ function renderQueue() {
     });
 }
 
+// ---- MINI PLAYER (PiP) ----
+// A small always-on-top square window with cover, ambient glow, and few buttons.
+// It is the same app window, just smaller (resize-window) with a different HTML block shown.
+// isPipMode = Mini Player is open. isPipMuted/pipPrevVol = mute button memory (to restore the volume).
+// pipSizePreset = 0 normal (290x340), 1 big (360x422), 2 small (220x258). Click on the resize grip changes it.
 let isPipMode = false;
 let isPipMuted = false;
 let pipPrevVol = 50;
 let pipSizePreset = 0;
 
+// Play/pause icon (SVG) of the Mini Player.
 function updatePipPlayIcon(isPlaying) {
     if (!el.pipPlayIcon) return;
     if (isPlaying) {
@@ -993,6 +1122,11 @@ function updatePipPlayIcon(isPlaying) {
     }
 }
 
+// Update the Mini Player with the song info: cover, title, source text, icons.
+// Cover rules: local song without cover -> try to read it from the file. Spotify covers and data: images stay as they are.
+// For YouTube it tries a bigger image (hq720). If the big image does not exist (YouTube sends a small 120x90 placeholder
+// or an error), fallbackYtThumb goes down: hq720 -> hqdefault -> mqdefault.
+// The glow image behind the cover uses the same image.
 async function syncPipTrackInfo(track) {
     if (!track) return;
     if (track.type === 'local' && (!track.thumbnail || track.thumbnail === 'assets/icon.png')) {
@@ -1063,6 +1197,7 @@ async function syncPipTrackInfo(track) {
     syncPipFxStatus();
 }
 
+// Copy the state of the effect/loop/shuffle buttons (main player) to the Mini Player buttons.
 function syncPipFxStatus() {
     if (!el.pipFxSlow) return;
     el.pipFxSlow.classList.toggle('active', el.slow.classList.contains('active'));
@@ -1075,6 +1210,9 @@ function syncPipFxStatus() {
     if (el.pipShuffleBtn) el.pipShuffleBtn.classList.toggle('active', isShuffleEnabled);
 }
 
+// Open the Mini Player: close the side panels, hide the main player, show the mini one,
+// resize the window to 290x340 (from the center), keep it always on top, and pause the game loop (save CPU).
+// window.isPipActive is read by game.js.
 function enterPipMode() {
     if (isPipMode) return;
     isPipMode = true;
@@ -1102,6 +1240,9 @@ function enterPipMode() {
     ipcRenderer.send('set-always-on-top', true);
 }
 
+// Close the Mini Player: show the main player again, resize to 340x545, not always-on-top, game loop resumes.
+// NOTE: isPipExpandedSize is not declared with let/const in this file. It works because JS makes a global variable,
+// but I do not see it used anywhere else.
 function exitPipMode() {
     if (!isPipMode) return;
     isPipMode = false;
@@ -1116,10 +1257,15 @@ function exitPipMode() {
     ipcRenderer.send('resize-window', 340, 545, true); 
 }
 
+// Mini Player buttons: toggle button opens it, expand button goes back, close button closes the app window.
 if (el.pipToggleBtn) el.pipToggleBtn.onclick = enterPipMode;
 if (el.pipExpandBtn) el.pipExpandBtn.onclick = exitPipMode;
 if (el.pipCloseBtn) el.pipCloseBtn.onclick = () => window.close();
 
+// Resize grip (bottom corner of the Mini Player).
+//   Drag = resize the window keeping the ratio 290:340, between 210 and 380 px (times uiScale).
+//   Click without moving (less than 2 px) = go to the next size preset (normal -> big -> small -> normal).
+// Uses screenX/screenY, because the window itself is changing size while dragging.
 if (el.pipResizeGrip) {
     let isResizing = false;
     let startX = 0, startY = 0;
@@ -1176,6 +1322,7 @@ if (el.pipResizeGrip) {
     });
 }
 
+// Mini Player buttons: they click the main player buttons, so the logic is only in one place.
 if (el.pipPlayBtn) el.pipPlayBtn.onclick = () => {
     el.playBtn.click();
 };
@@ -1186,6 +1333,7 @@ if (el.pipPrevBtn) el.pipPrevBtn.onclick = () => {
     else playPrev();
 };
 
+// Loop and shuffle buttons: click the main button, then sync the look.
 if (el.pipLoopBtn) el.pipLoopBtn.onclick = () => {
     el.loop.click();
     syncPipFxStatus();
@@ -1196,6 +1344,10 @@ if (el.pipShuffleBtn) el.pipShuffleBtn.onclick = () => {
     syncPipFxStatus();
 };
 
+// Mini Player favorite button: add/remove the current song in the 'default' playlist (or the first one).
+// NOTE: this whole block does nothing now: index.html has NO element with id 'pip-fav-btn', so el.pipFavBtn is null.
+// If you add that button later: it calls playlistMgr.savePlaylists(), but PlaylistManager (playlist.js) only has save().
+// So change savePlaylists() to save() first, or the click will throw an error.
 if (el.pipFavBtn) {
     el.pipFavBtn.onclick = () => {
         if (!currentTrackData) return;
@@ -1215,6 +1367,8 @@ if (el.pipFavBtn) {
     };
 }
 
+// Mini Player volume slider: copy the value to the main slider, change the volume, update the fill color
+// (--pip-vol-pct CSS variable) and the mute icon (value 0 = muted icon). 'holding' class is for the CSS (popup while holding).
 if (el.pipVolSlider) {
     const volGroup = el.pipVolSlider.closest('.pip-vol-group');
     el.pipVolSlider.addEventListener('mousedown', () => {
@@ -1236,6 +1390,7 @@ if (el.pipVolSlider) {
     };
 }
 
+// Mute button: first click saves the volume and sets 0, second click restores the saved volume (50 if nothing saved).
 if (el.pipMuteBtn) {
     el.pipMuteBtn.onclick = () => {
         if (!isPipMuted) {
@@ -1262,6 +1417,7 @@ if (el.pipMuteBtn) {
     };
 }
 
+// Mini Player progress bar: same logic as the main progress bar.
 if (el.pipProgressBar) {
     el.pipProgressBar.oninput = () => {
         isDragging = true;
@@ -1277,6 +1433,8 @@ if (el.pipProgressBar) {
     };
 }
 
+// FX button: open/close the effects popup. Click anywhere else closes it.
+// Buttons inside the popup click the main effect buttons.
 if (el.pipFxBtn) {
     el.pipFxBtn.onclick = (e) => {
         e.stopPropagation();
@@ -1297,6 +1455,9 @@ if (el.pipFxBass) el.pipFxBass.onclick = () => { el.bass.click(); syncPipFxStatu
 if (el.pipFx8d) el.pipFx8d.onclick = () => { el.btn8d.click(); syncPipFxStatus(); };
 if (el.pipFxMuffle) el.pipFxMuffle.onclick = () => { el.muffle.click(); syncPipFxStatus(); };
 
+// ---- Global shortcuts ----
+// These messages come from main.js (Alt+P, Alt+Right, Alt+Left, Alt+plus, Alt+minus).
+// Previous: if the song is playing more than 3 seconds, restart it first.
 ipcRenderer.on('global-shortcut-play-pause', () => {
     el.playBtn.click();
 });
@@ -1308,6 +1469,7 @@ ipcRenderer.on('global-shortcut-prev', () => {
     else playPrev();
 });
 
+// Change the volume by 'delta' percent (limit 0-100). Keeps both sliders and the mute icon in sync. Shortcuts use +2 / -2.
 function changeVolume(delta) {
     let currentVol = parseFloat(el.vol.value);
     let newVol = Math.min(100, Math.max(0, currentVol + delta));
@@ -1333,6 +1495,10 @@ ipcRenderer.on('global-shortcut-vol-down', () => {
     changeVolume(-2);
 });
 
+// Keyboard inside the app window:
+//   Alt + / Alt - = volume (the same as the global shortcuts, for when the window is focused)
+//   When the side panel is open: Arrow Up/Down and PageUp/PageDown scroll the list that you see
+//   (playlist songs, queue, or playlist grid). Ignored when you type in an input.
 window.addEventListener('keydown', (e) => {
     if (e.altKey) {
         if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd') {
@@ -1370,6 +1536,7 @@ window.addEventListener('keydown', (e) => {
     }
 });
 
+// Keep the glow image (behind the Mini Player cover) always the same as the cover image, even if src is changed from other code.
 if (el.pipCoverImg && el.pipAmbientGlow) {
     new MutationObserver(() => {
         if (el.pipAmbientGlow.src !== el.pipCoverImg.src) {
@@ -1379,8 +1546,11 @@ if (el.pipCoverImg && el.pipAmbientGlow) {
 }
 
 
+// ---- IMPORT PLAYLIST (popup) ----
+// importCancelled = user pressed cancel/close. The loops below check it and stop.
 let importCancelled = false;
 
+// Open the popup at step 1 (paste a link) and clean old errors.
 function openImportModal() {
     el.importModal.classList.remove('hidden');
     el.importStep1.style.display = 'flex';
@@ -1393,6 +1563,7 @@ function openImportModal() {
     el.importUrlInput.focus();
 }
 
+// Close the popup and cancel any running YouTube import in main.js.
 function closeImportModal() {
     el.importModal.classList.add('hidden');
     importCancelled = true;
@@ -1421,6 +1592,7 @@ el.importCancelBtn.onclick = () => {
     el.importCancelBtn.style.display = 'none';
 };
 
+// Add one line to the import log. status: 'ok' = ✓, 'fail' = ✗, anything else ('skip') = ⊘ (already in the playlist).
 function importLogAdd(text, status) {
     const item = document.createElement('div');
     item.className = 'import-log-item';
@@ -1431,6 +1603,8 @@ function importLogAdd(text, status) {
     el.importLog.scrollTop = el.importLog.scrollHeight;
 }
 
+// Start button: check the link ('import-detect-platform' in main.js -> 'youtube' or 'spotify'), show step 2 (progress),
+// and run the right import function.
 el.importStartBtn.onclick = async () => {
     const url = el.importUrlInput.value.trim();
     if (!url) {
@@ -1466,6 +1640,11 @@ el.importStartBtn.onclick = async () => {
     }
 };
 
+// YouTube import: ask main.js for ALL tracks ('import-youtube-tracks', waits until yt-dlp finishes),
+// make a new playlist, and add the songs one by one (45 ms delay so the progress bar can be seen).
+// Duplicates are skipped (playlist.add returns false).
+// NOTE: main.js does not send 'title' for this call, so the playlist name is always 'YT Music' (max 12 chars).
+// (main.js also has a streaming version, 'import-youtube-stream-start', but this file does not use it now.)
 async function importYouTubePlaylist(url) {
     el.importProgressLabel.innerText = 'Fetching YouTube playlist...';
     el.importProgressFill.style.width = '10%';
@@ -1525,6 +1704,9 @@ async function importYouTubePlaylist(url) {
     renderPlaylistsGrid();
 }
 
+// Spotify import: get the song list (names only), make a new playlist, then for EACH song ask main.js to find
+// the best YouTube video ('import-match-spotify'). It is slow because it is one search per song.
+// Songs that were not found are logged as fail, duplicates as skip. Playlist name = Spotify name (max 12 chars).
 async function importSpotifyPlaylist(url) {
     el.importProgressLabel.innerText = 'Fetching Spotify playlist...';
     el.importProgressFill.style.width = '5%';

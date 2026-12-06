@@ -1,12 +1,24 @@
+// playlist.js
+// Runs in the renderer process (uses localStorage and ipcRenderer).
+// PlaylistManager keeps all user playlists and saves them.
+// Data shape:
+//   playlists = [{ id, name, tracks: [ { title, url, thumbnail, type, ... } ] }]
+//   activeId  = id of the playlist that is selected now
+// Saving: BOTH localStorage and a file (playlists.json in the Electron userData folder).
+// Used by: renderer.js
+
 const fs = require('fs');
 const path = require('path');
 const { ipcRenderer } = require('electron');
 
 class PlaylistManager {
     constructor() {
+        // Ask main.js for the userData folder path (sync = wait for the answer).
+        // IPC channel name: 'get-user-data-path' (it is handled in main.js)
         this.userDataPath = ipcRenderer.sendSync('get-user-data-path');
         this.jsonPath = path.join(this.userDataPath, 'playlists.json');
         
+        // ---- Load data. Order: 1) playlists.json file  2) old localStorage  3) empty default ----
         let loaded = false;
         if (fs.existsSync(this.jsonPath)) {
             try {
@@ -20,40 +32,48 @@ class PlaylistManager {
             }
         }
         
+        // File not found or broken -> try localStorage (this is also the migration from old versions)
         if (!loaded) {
             const stored = localStorage.getItem('myPlaylists');
             if (stored) {
                 const parsed = JSON.parse(stored);
+                // Very old format: it was only an array of tracks
                 if (Array.isArray(parsed)) {
                     this.playlists = [{ id: 'default', name: 'My Playlist', tracks: parsed }];
                 } else {
                     this.playlists = parsed.playlists || [{ id: 'default', name: 'My Playlist', tracks: [] }];
                 }
             } else {
+                // Oldest format: key 'myPlaylist' (single list)
                 const oldList = JSON.parse(localStorage.getItem('myPlaylist'));
                 if (oldList && Array.isArray(oldList)) {
                     this.playlists = [{ id: 'default', name: 'My Playlist', tracks: oldList }];
                 } else {
+                    // First start of the app: one empty playlist
                     this.playlists = [{ id: 'default', name: 'My Playlist', tracks: [] }];
                 }
             }
             this.activeId = localStorage.getItem('activePlaylistId') || this.playlists[0].id;
-            this.save();
+            this.save(); // write to playlists.json now, so next time the file is used
         }
 
+        // Safety: if activeId points to a playlist that does not exist, use the first one
         if (!this.getPlaylist(this.activeId)) {
             this.activeId = this.playlists[0].id;
         }
     }
 
+    // The track array of the active playlist (getter, use it like a property: this.activeList)
     get activeList() {
         return this.getPlaylist(this.activeId).tracks;
     }
 
+    // Find one playlist by id. Returns undefined if not found.
     getPlaylist(id) {
         return this.playlists.find(p => p.id === id);
     }
 
+    // Make a new empty playlist. Id is 'pl_' + time, so it is always different. Returns the new id.
     createPlaylist(name) {
         const id = 'pl_' + Date.now();
         this.playlists.push({ id, name, tracks: [] });
@@ -61,6 +81,8 @@ class PlaylistManager {
         return id;
     }
 
+    // Delete a playlist. Cannot delete the last one (returns false).
+    // If we delete the active one, the first playlist becomes active.
     deletePlaylist(id) {
         if (this.playlists.length <= 1) return false;
         this.playlists = this.playlists.filter(p => p.id !== id);
@@ -72,6 +94,7 @@ class PlaylistManager {
         return true;
     }
 
+    // Select a playlist (the one that the UI shows and adds songs to)
     setActive(id) {
         if (this.getPlaylist(id)) {
             this.activeId = id;
@@ -80,6 +103,8 @@ class PlaylistManager {
         }
     }
 
+    // Add a track to the ACTIVE playlist. Same url cannot be added two times.
+    // Returns true if added, false if it was already there.
     add(track) {
         const list = this.activeList;
         const exists = list.some(t => t.url === track.url);
@@ -91,12 +116,15 @@ class PlaylistManager {
         return false;
     }
 
+    // Remove a track from the ACTIVE playlist by its url (url is the unique id of a track)
     remove(trackUrl) {
         const p = this.getPlaylist(this.activeId);
         p.tracks = p.tracks.filter(t => t.url !== trackUrl);
         this.save();
     }
 
+    // Save everything. Two places: localStorage (backup) and playlists.json (main one).
+    // Every method above that changes data calls this.
     save() {
         localStorage.setItem('myPlaylists', JSON.stringify({ playlists: this.playlists }));
         localStorage.setItem('activePlaylistId', this.activeId);
@@ -107,18 +135,22 @@ class PlaylistManager {
         }
     }
 
+    // Tracks of the active playlist (same as activeList)
     getAll() {
         return this.activeList;
     }
 
+    // All playlists (for the playlist menu)
     getAllPlaylists() {
         return this.playlists;
     }
 
+    // Is this url in the active playlist? (used for the heart/favorite button state)
     isFavorite(url) {
         return this.activeList.some(t => t.url === url);
     }
 
+    // Move a track inside the active playlist (drag and drop). Wrong index = do nothing.
     move(fromIndex, toIndex) {
         const list = this.activeList;
         if (fromIndex < 0 || fromIndex >= list.length || toIndex < 0 || toIndex >= list.length) return;
@@ -127,6 +159,7 @@ class PlaylistManager {
         this.save();
     }
 
+    // Change the order of playlists (drag and drop in the playlist list)
     movePlaylist(fromIndex, toIndex) {
         if (fromIndex < 0 || fromIndex >= this.playlists.length || toIndex < 0 || toIndex >= this.playlists.length) return;
         const item = this.playlists.splice(fromIndex, 1)[0];
