@@ -2,9 +2,15 @@
 /* Used by index.html. Colors come from CSS variables (themes), so change colors there, not in every rule. */
 /* MAP: 1) themes  2) base + main player  3) side panel + playlist cards  4) YouTube search panel */
 /*      5) controls (progress, buttons, effects)  6) Mini Player (pip-*)  7) import popup + small things */
-/* NOTE: the font is loaded from Google Fonts with @import, so the first start needs internet. */
-/* (game.js also uses this font; PressStart2P-Regular.ttf is the same font if you want an offline version) */
-@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+/* NOTE: the font is loaded from the local file PressStart2P-Regular.ttf (same folder). */
+/* Local font file, so the app works offline and no outside site is needed. */
+@font-face {
+    font-family: 'Press Start 2P';
+    src: url('PressStart2P-Regular.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
 
 /* ---- THEMES ---- */
 /* :root = default theme (purple). These variables are used everywhere with var(--name):
