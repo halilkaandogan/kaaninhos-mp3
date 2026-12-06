@@ -1,6 +1,6 @@
 {
   "name": "kaaninhos-mp3",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "kaaninho's mp3",
   "main": "main.js",
   "scripts": {
@@ -9,10 +9,7 @@
     "dist": "electron-builder"
   },
   "author": "Kaan",
-  "license": "ISC",
-  "dependencies": {
-    "yt-search": "^2.13.1"
-  },
+  "license": "MIT",
   "devDependencies": {
     "electron": "^28.0.0",
     "electron-builder": "^24.9.1"
