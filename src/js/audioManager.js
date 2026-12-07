@@ -63,6 +63,14 @@ class AudioManager {
 
         this._createImpulse(); // make the fake room sound for the convolver
 
+        // Strength of the effects. The settings panel (settings.js) can change these with setAmount().
+        //   reverb = echo volume, bass = boost in dB, slow/fast = speed, panSpeed = how fast 8D moves, muffle = lowpass Hz
+        this.amounts = { reverb: 1.5, bass: 15, slow: 0.90, fast: 1.20, panSpeed: 0.015, muffle: 600 };
+        // Which effects are ON now (needed to apply a new strength at once).
+        this.reverbOn = false;
+        this.bassOn = false;
+        this.muffleOn = false;
+
         this.panInterval = null;     // timer id for the 8D effect
         this.suspendTimeout = null;  // timer id for auto-suspend after pause (save CPU)
         this.currentSpeedMode = 'normal'; // 'normal' | 'slow' | 'fast'
@@ -74,11 +82,10 @@ class AudioManager {
         this.audio.addEventListener('play', () => this._applySpeed());
         this.audio.addEventListener('playing', () => this._applySpeed());
         // If something changes the rate to a wrong value, put it back.
-        // IMPORTANT: if you change the speed numbers (0.90 / 1.20), change them here AND in _applySpeed.
         this.audio.addEventListener('ratechange', () => {
-            if (this.currentSpeedMode === 'slow' && this.audio.playbackRate !== 0.90) {
+            if (this.currentSpeedMode === 'slow' && this.audio.playbackRate !== this.amounts.slow) {
                 this._applySpeed();
-            } else if (this.currentSpeedMode === 'fast' && this.audio.playbackRate !== 1.20) {
+            } else if (this.currentSpeedMode === 'fast' && this.audio.playbackRate !== this.amounts.fast) {
                 this._applySpeed();
             }
         });
@@ -92,11 +99,11 @@ class AudioManager {
         this.audio.webkitPreservesPitch = false;
 
         if (this.currentSpeedMode === 'slow') {
-            this.audio.defaultPlaybackRate = 0.90;
-            this.audio.playbackRate = 0.90;
+            this.audio.defaultPlaybackRate = this.amounts.slow;
+            this.audio.playbackRate = this.amounts.slow;
         } else if (this.currentSpeedMode === 'fast') {
-            this.audio.defaultPlaybackRate = 1.20;
-            this.audio.playbackRate = 1.20;
+            this.audio.defaultPlaybackRate = this.amounts.fast;
+            this.audio.playbackRate = this.amounts.fast;
         } else {
             // normal speed: keep the pitch normal
             this.audio.preservesPitch = true;
@@ -143,9 +150,10 @@ class AudioManager {
 
     // ---- Effects (each one has on/off with "active") ----
 
-    // Bass boost: +15 dB on low sounds (under 60 Hz). Change 15 for more/less bass.
+    // Bass boost: low sounds (under 60 Hz) get louder by amounts.bass dB (15 by default).
     setBass(active) {
-        this.bassNode.gain.value = active ? 15 : 0;
+        this.bassOn = active;
+        this.bassNode.gain.value = active ? this.amounts.bass : 0;
     }
 
     // mode = 'normal' | 'slow' | 'fast'  (slow = 0.90x, fast = 1.20x)
@@ -154,20 +162,28 @@ class AudioManager {
         this._applySpeed();
     }
 
-    // Old helper: true = slow, false = normal. Same as setSpeed.
-    setSlowed(active) {
-        this.setSpeed(active ? 'slow' : 'normal');
-    }
-
-    // Reverb: gain 1.5 = how loud the echo is. Bigger number = more reverb.
+    // Reverb: amounts.reverb = how loud the echo is (1.5 by default). Bigger number = more reverb.
     setReverb(active) {
-        this.reverbGain.gain.value = active ? 1.5 : 0;
+        this.reverbOn = active;
+        this.reverbGain.gain.value = active ? this.amounts.reverb : 0;
     }
 
-    // Muffle: lowpass at 600 Hz = sounds like music from another room.
+    // Muffle: lowpass at amounts.muffle Hz (600 by default) = sounds like music from another room.
     // 22000 Hz = off (normal sound).
     setMuffled(active) {
-        this.muffleFilter.frequency.value = active ? 600 : 22000;
+        this.muffleOn = active;
+        this.muffleFilter.frequency.value = active ? this.amounts.muffle : 22000;
+    }
+
+    // Change the strength of one effect. key = a name in this.amounts. If that effect is ON now, the new value is used at once.
+    // (8D reads panSpeed on every tick, so it needs nothing more here.)
+    setAmount(key, value) {
+        if (!(key in this.amounts) || !Number.isFinite(value)) return;
+        this.amounts[key] = value;
+        if (key === 'reverb' && this.reverbOn) this.setReverb(true);
+        else if (key === 'bass' && this.bassOn) this.setBass(true);
+        else if (key === 'muffle' && this.muffleOn) this.setMuffled(true);
+        else if ((key === 'slow' || key === 'fast') && this.currentSpeedMode === key) this._applySpeed();
     }
 
     // 8D audio: sound moves left <-> right slowly (use headphones).
@@ -182,7 +198,7 @@ class AudioManager {
         if (active) {
             let angle = 0;
             this.panInterval = setInterval(() => {
-                angle += 0.015; // speed of moving. Bigger = faster
+                angle += this.amounts.panSpeed; // speed of moving. Bigger = faster (0.015 by default)
                 const pos = (Math.sin(angle) + 1) / 2; // goes between 0 (left) and 1 (right)
                 const now = this.ctx.currentTime;
                 // 0.15 = minimum volume on a side, so the other ear never gets full silence
@@ -232,10 +248,6 @@ class AudioManager {
         this.audio.onended = callback;
     }
 
-    // callback is called when the audio cannot load/play (bad url, expired stream etc.)
-    onError(callback) {
-        this.audio.onerror = callback;
-    }
 
     // ---- Read-only getters (short way to read audio element values) ----
     get duration() { return this.audio.duration; }
