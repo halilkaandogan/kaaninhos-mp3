@@ -17,6 +17,11 @@
    bg-color = main background | border-color = borders | light-bg = light boxes
    accent-color = highlight | text-color = text | heart-color = favorite heart | shadow-color = shadows */
 :root {
+    /* Border widths. renderer.js sets them again for the real pixel density, so a border is always a whole number of
+       screen pixels (with UI size below 100% a 2px border becomes 1.8 screen pixels and the browser would draw it 1px thick). */
+    --b2: 2px;
+    --b3: 3px;
+    --b4: 4px;
     
     --bg-color: #e2d5e7;
     --border-color: #b2a4b9;
@@ -27,9 +32,10 @@
     --shadow-color: rgba(0, 0, 0, 0.2);
 }
 
-/* Other themes: renderer.js sets data-theme="..." on <html> when you click a theme dot (and saves it in localStorage).
-   Each theme only changes the same variables. To add a new theme: copy one block, change the name and colors,
-   and add a new .theme-dot with the same data-theme in index.html. */
+/* Other themes: renderer.js sets data-theme="..." on <html> when you click a theme dot in the settings panel
+   (and saves it in localStorage). Each theme only changes the same variables.
+   To add a new theme: copy one block, change the name and colors, and add a new .theme-dot with the same
+   data-theme in index.html (Settings panel > VISUAL page). */
 [data-theme="black"] {
     --bg-color: #2d3436;
     --border-color: #636e72;
@@ -44,7 +50,117 @@
 
 
 
-[data-theme="pink"] {
+[data-theme="cassette"] {
+    --bg-color: #e8d9b5;
+    --border-color: #8b6b4a;
+    --light-bg: #f5ecd3;
+    --accent-color: #b5532f;
+    --text-color: #6b4f3a;
+    --heart-color: #c0392b;
+    --shadow-color: rgba(60, 40, 20, 0.25);
+}
+
+[data-theme="gameboy"] {
+    --bg-color: #b3cf4a;
+    --border-color: #3f7a3f;
+    --light-bg: #c4dc66;
+    --accent-color: #1f4d1f;
+    --text-color: #1f4d1f;
+    --heart-color: #3f7a3f;
+    --shadow-color: rgba(31, 77, 31, 0.3);
+}
+
+[data-theme="neon"] {
+    --bg-color: #1a1a2e;
+    --border-color: #7b2ff7;
+    --light-bg: #16213e;
+    --accent-color: #00f5d4;
+    --text-color: #e0e0ff;
+    --heart-color: #ff2e93;
+    --shadow-color: rgba(0, 0, 0, 0.6);
+}
+
+[data-theme="peach"] {
+    --bg-color: #ffcfb3;
+    --border-color: #f29c82;
+    --light-bg: #ffe8da;
+    --accent-color: #e0674a;
+    --text-color: #8a4b3a;
+    --heart-color: #e0455a;
+    --shadow-color: rgba(138, 75, 58, 0.25);
+}
+
+[data-theme="mint"] {
+    --bg-color: #c8ecd9;
+    --border-color: #6fb894;
+    --light-bg: #e4f6ec;
+    --accent-color: #2e8b63;
+    --text-color: #3f6b57;
+    --heart-color: #ff6b81;
+    --shadow-color: rgba(46, 139, 99, 0.25);
+}
+
+[data-theme="silver"] {
+    --bg-color: #dcdde1;
+    --border-color: #a4a8b0;
+    --light-bg: #eef0f3;
+    --accent-color: #5d6575;
+    --text-color: #5a6070;
+    --heart-color: #ff4757;
+    --shadow-color: rgba(60, 66, 80, 0.25);
+}
+
+[data-theme="midnight"] {
+    --bg-color: #1b2a41;
+    --border-color: #324a5f;
+    --light-bg: #0c1821;
+    --accent-color: #ccc9dc;
+    --text-color: #c9d6e8;
+    --heart-color: #ff6b6b;
+    --shadow-color: rgba(0, 0, 0, 0.6);
+}
+
+[data-theme="ocean"] {
+    --bg-color: #7fd1d6;
+    --border-color: #2f8f9d;
+    --light-bg: #c4eef0;
+    --accent-color: #1d6f7c;
+    --text-color: #1f5560;
+    --heart-color: #ff6b6b;
+    --shadow-color: rgba(31, 85, 96, 0.3);
+}
+
+[data-theme="cherry"] {
+    --bg-color: #e0707a;
+    --border-color: #a8323e;
+    --light-bg: #f5b5ba;
+    --accent-color: #7a1f2b;
+    --text-color: #6b1f2a;
+    --heart-color: #fff0f0;
+    --shadow-color: rgba(107, 31, 42, 0.3);
+}
+
+[data-theme="vinyl"] {
+    --bg-color: #3a3a3a;
+    --border-color: #f28c28;
+    --light-bg: #262626;
+    --accent-color: #f28c28;
+    --text-color: #f0e6d2;
+    --heart-color: #ff5e5e;
+    --shadow-color: rgba(0, 0, 0, 0.6);
+}
+
+[data-theme="grape"] {
+    --bg-color: #8e6bb3;
+    --border-color: #5a3d85;
+    --light-bg: #b79bd6;
+    --accent-color: #3a2260;
+    --text-color: #2e1a52;
+    --heart-color: #ffd166;
+    --shadow-color: rgba(46, 26, 82, 0.35);
+}
+
+[data-theme="strawberry"] {
     --bg-color: #ffcccc;
     --border-color: #ff9999;
     --light-bg: #ffe6e6;
@@ -54,7 +170,7 @@
 }
 
 
-[data-theme="yellow"] {
+[data-theme="banana"] {
     --bg-color: #ffeaa7;
     --border-color: #fdcb6e;
     --light-bg: #fff9e6;
@@ -65,7 +181,7 @@
 }
 
 
-[data-theme="blue"] {
+[data-theme="blueberry"] {
     --bg-color: #dbeaff;
     --border-color: #a3c2f0;
     --light-bg: #eff6ff;
@@ -112,7 +228,7 @@ body {
 /* Size 320x520 + wrapper padding = the base window size 340x545 in main.js. If you change it, change main.js too. */
 .player-container {
     background-color: var(--bg-color);
-    border: 4px solid var(--border-color);
+    border: var(--b4) solid var(--border-color);
     border-radius: 30px;
     width: 320px;
     height: 520px;
@@ -128,31 +244,323 @@ body {
     flex-shrink: 0 !important;
 }
 
+/* While the window changes between the main player and the Mini Player, the page is hidden for a moment
+   (renderer.js: resizeThenSwitch), so the old layout is never shown in the wrong window size. It fades in after. */
+body {
+    transition: opacity 0.08s;
+}
+
+/* While the Mini Player is resized with the mouse: no blur glow and no transitions (they are slow on every frame). */
+body.pip-resizing .pip-ambient-glow {
+    display: none !important;
+}
+
+body.pip-resizing * {
+    transition: none !important;
+}
+
+body.pip-switching {
+    opacity: 0;
+    transition: none;
+}
+
 /* ---- SIDE PANEL (queue + playlists) ---- */
-/* Closed = width 0 and invisible. Class .active (added in renderer.js) opens it to 300px with a slide animation.
-   If you change 300px here, also change the window width (635) in renderer.js and main.js. */
+/* The panel sits behind the player (z-index 10 < 20). Closed = moved to the left, under the player, and invisible.
+   Class .active (added in renderer.js / settings.js) slides it out to the right. We animate only "transform"
+   (not width), so the browser does not need to calculate the layout again on every frame = smooth and light.
+   left: 326px = the right edge of the player (10 padding + 320 width) minus 4px.
+   Window width when open = 326 + panel width + 9: playlist 300px -> 635, settings 210px -> 545.
+   If you change a panel width here, change the window width in renderer.js / settings.js, and 635 in main.js. */
+.app-wrapper {
+    position: relative;
+}
+
 .playlist-sidebar {
-    width: 0;
+    position: absolute;
+    top: 35px;
+    left: 326px;
+    width: 300px;
     height: 470px;
-    margin-top: 25px;
-    margin-left: -4px;
     background-color: var(--light-bg);
-    border: 4px solid var(--border-color);
+    border: var(--b4) solid var(--border-color);
     border-left: none;
     border-radius: 0 20px 20px 0;
-    opacity: 0;
     overflow: hidden;
-    transition: width 0.3s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.2s ease;
     display: flex;
     flex-direction: column;
     z-index: 10;
     pointer-events: none;
+    visibility: hidden;
+    transform: translateX(-100%);
+    will-change: transform;
+    transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1), visibility 0s linear 0.3s;
 }
 
 .playlist-sidebar.active {
-    width: 300px;
-    opacity: 1;
     pointer-events: auto;
+    visibility: visible;
+    transform: translateX(0);
+    transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1), visibility 0s;
+}
+
+/* ---- SETTINGS PANEL (uses .playlist-sidebar for the open/close animation) ---- */
+.settings-sidebar {
+    width: 210px;
+}
+
+.settings-inner {
+    width: 100%;
+    height: 100%;
+    padding: 12px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.settings-tab {
+    flex: 1;
+    padding: 6px 0;
+    font-family: inherit;
+    font-size: 9px;
+    cursor: pointer;
+    border: 1px solid var(--accent-color);
+    background: transparent;
+    color: var(--accent-color);
+    border-radius: 4px;
+}
+
+.settings-tab.active {
+    background: var(--accent-color);
+    color: var(--light-bg);
+}
+
+.settings-page {
+    flex-grow: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    color: var(--text-color);
+    font-size: 9px;
+}
+
+.audio-row {
+    margin-bottom: 14px;
+    padding: 0 10px;
+}
+
+.audio-row-head {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.audio-row-value {
+    color: var(--accent-color);
+}
+
+.settings-reset-btn {
+    width: calc(100% - 20px);
+    margin-left: 10px;
+    margin-top: 4px;
+    padding: 7px 0;
+    font-family: inherit;
+    font-size: 8px;
+    cursor: pointer;
+    border: 1px solid var(--text-color);
+    background: transparent;
+    color: var(--text-color); /* readable on every theme (the heart color is yellow or white on some themes) */
+    border-radius: 4px;
+}
+
+.settings-title {
+    padding-left: 10px;
+    margin-bottom: 10px;
+    color: var(--accent-color);
+}
+
+/* Padding: a dot gets bigger on hover/selected, the panel would cut it at the edge without this space. */
+.theme-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 6px 10px;
+}
+
+.settings-page .theme-dot {
+    width: 28px;
+    height: 28px;
+}
+
+.settings-page .theme-dot.selected {
+    border-color: var(--accent-color);
+    transform: scale(1.15);
+}
+
+/* ---- RETRO BUTTON STYLE ---- */
+/* Turned on in the settings panel: settings.js sets data-buttons="retro" on <html>.
+   Hard square corners, a light edge on top and a dark edge on the bottom (like the keys of an old cassette player).
+   When pressed, the key goes down 3px. It only uses the theme colors, so it works with every theme. */
+[data-buttons="retro"] .fx-btn,
+[data-buttons="retro"] .yt-icon-btn,
+[data-buttons="retro"] .nav-btn,
+[data-buttons="retro"] .heart-btn,
+[data-buttons="retro"] #loop-btn,
+[data-buttons="retro"] #shuffle-btn,
+[data-buttons="retro"] #play-btn {
+    border-radius: 3px;
+    border: var(--b2) solid var(--border-color);
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.22), 0 3px 0 var(--border-color);
+    transition: transform 0.05s, box-shadow 0.05s;
+}
+
+[data-buttons="retro"] .nav-btn,
+[data-buttons="retro"] .heart-btn,
+[data-buttons="retro"] #loop-btn,
+[data-buttons="retro"] #shuffle-btn {
+    background: var(--light-bg);
+    padding: 3px 6px;
+}
+
+[data-buttons="retro"] .nav-btn {
+    font-size: 17px;
+}
+
+[data-buttons="retro"] .heart-btn {
+    font-size: 16px;
+    color: var(--border-color);
+}
+
+/* Play: only the big key, no round frame around it. */
+[data-buttons="retro"] .play-shell {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    width: 64px;
+    height: 60px; /* same height as the classic play frame, so the rows below do not move up */
+    border-radius: 0;
+}
+
+[data-buttons="retro"] #play-btn {
+    width: 56px;
+    height: 42px;
+    background: var(--border-color);
+}
+
+[data-buttons="retro"] #loop-btn,
+[data-buttons="retro"] #shuffle-btn {
+    padding: 5px; /* same size as the classic loop/shuffle buttons */
+    color: var(--text-color);
+}
+
+[data-buttons="retro"] .fx-btn:active,
+[data-buttons="retro"] .yt-icon-btn:active,
+[data-buttons="retro"] .nav-btn:active,
+[data-buttons="retro"] .heart-btn:active,
+[data-buttons="retro"] #loop-btn:active,
+[data-buttons="retro"] #shuffle-btn:active,
+[data-buttons="retro"] #play-btn:active {
+    transform: translateY(3px);
+    box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
+}
+
+/* A pressed-in key stays down while it is ON (effects, loop, shuffle). The heart only changes color. */
+[data-buttons="retro"] .fx-btn.active,
+[data-buttons="retro"] #loop-btn.active,
+[data-buttons="retro"] #shuffle-btn.active {
+    transform: translateY(3px);
+    box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.3);
+}
+
+[data-buttons="retro"] .heart-btn.active {
+    color: #ff4757;
+    transform: none;
+}
+
+/* UI size: [-] 100% [+] */
+.settings-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 0 10px 14px;
+}
+
+.settings-stepper button {
+    width: 30px;
+    padding: 5px 0;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    border: 1px solid var(--accent-color);
+    background: transparent;
+    color: var(--accent-color);
+    border-radius: 4px;
+}
+
+.settings-stepper button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.settings-stepper span {
+    min-width: 54px;
+    text-align: center;
+    color: var(--accent-color);
+}
+
+/* Game turned off: hide the canvas and show the app icon in the screen box. */
+.game-frozen-icon {
+    display: none;
+    height: 90%;
+    aspect-ratio: 1 / 1;
+    object-fit: contain;
+    image-rendering: pixelated;
+    position: absolute;
+    top: 5%;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+[data-game="off"] #game-canvas {
+    display: none;
+}
+
+[data-game="off"] .game-frozen-icon {
+    display: block;
+}
+
+[data-game="off"] #water-game-container {
+    cursor: default;
+}
+
+/* Small choice buttons in the settings panel (for example CLASSIC / RETRO). */
+.settings-choice {
+    display: flex;
+    gap: 4px;
+    padding: 0 10px 14px;
+}
+
+.settings-choice button {
+    flex: 1;
+    padding: 6px 0;
+    font-family: inherit;
+    font-size: 8px;
+    cursor: pointer;
+    border: 1px solid var(--accent-color);
+    background: transparent;
+    color: var(--accent-color);
+    border-radius: 4px;
+}
+
+.settings-choice button.selected {
+    background: var(--accent-color);
+    color: var(--light-bg);
 }
 
 /* ---- TOP BUTTONS (minimize/close, list, YouTube) ---- */
@@ -161,17 +569,29 @@ body {
     right: 20px;
     top: 15px;
     display: flex;
-    gap: 12px;
+    gap: 4px;
     z-index: 50;
     -webkit-app-region: no-drag;
 }
 
 .nav-icon {
+    /* Same box for all 4 buttons (settings, Mini Player, minimize, close): same size, same spacing. */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
     background: transparent;
     border: none;
-    font-size: 20px;
     color: var(--border-color);
     cursor: pointer;
+}
+
+.nav-icon svg {
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
 }
 
 .nav-icon:hover {
@@ -182,12 +602,17 @@ body {
     position: relative;
     background: #ff4757;
     color: white;
-    border: 2px solid var(--border-color);
+    border: var(--b2) solid var(--border-color);
     border-radius: 6px;
     font-size: 8px;
     cursor: pointer;
     -webkit-app-region: no-drag;
-    padding: 6px 10px;
+    /* Height 24px = same as the icons at the top right (.nav-icon), so both groups sit on the same line. */
+    box-sizing: border-box;
+    height: 24px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
     font-family: inherit;
     box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
 }
@@ -205,7 +630,7 @@ body {
 
 .pill-title {
     background: var(--light-bg);
-    border: 3px solid var(--border-color);
+    border: var(--b3) solid var(--border-color);
     border-radius: 20px;
     padding: 12px;
     text-align: center;
@@ -217,7 +642,7 @@ body {
     transition: background-color 0.3s;
 }
 
-/* Song title text. Long titles are cut with '...' (the scrolling effect is in .marquee below). */
+/* Song title text. Long titles are cut with '...'. */
 #song-title {
     font-size: 8px;
     color: var(--text-color);
@@ -233,15 +658,47 @@ body {
     background: transparent;
     border: none;
     color: var(--border-color);
-    font-size: 14px;
+    font-size: 18px;
     cursor: pointer;
     padding: 0;
     transition: transform 0.2s;
 }
 
+/* The heart is an outline when the song is not in a playlist, and a RED filled heart when it is (red in every theme). */
+.heart-btn svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+}
+
+.heart-btn .heart-full {
+    display: none;
+}
+
 .heart-btn.active {
-    color: var(--heart-color);
+    color: #ff4757;
     transform: scale(1.2);
+}
+
+.heart-btn.active .heart-empty {
+    display: none;
+}
+
+.heart-btn.active .heart-full {
+    display: block;
+}
+
+/* The two small buttons in a YouTube result row (add to queue, add to playlist): same fixed size in both button styles. */
+.yt-item .heart-btn,
+[data-buttons="retro"] .yt-item .heart-btn {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    font-size: 11px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 /* ---- SCREEN AREA: the mini game (game.js draws on #game-canvas) ---- */
@@ -258,14 +715,15 @@ body {
     transition: background-color 0.3s;
 }
 
+/* The game screen. Its size is read once when the page loads (game.js), so change it here only. */
 #water-game-container {
     position: relative;
     width: 100%;
-    height: 110px;
+    height: 130px;
     background: linear-gradient(to bottom, #dcdcdc, #b0b0b0);
     border-radius: 8px;
     overflow: hidden;
-    border: 2px solid #888;
+    border: var(--b2) solid #888;
     cursor: crosshair;
 }
 
@@ -275,7 +733,7 @@ body {
     height: 100%;
 }
 
-/* Hide scrollbars everywhere (display:none). NOTE: there is a second ::-webkit-scrollbar block later, but this one wins for display. */
+/* Hide scrollbars everywhere (the lists can still be scrolled with the mouse wheel and the keyboard). */
 ::-webkit-scrollbar {
     display: none;
 }
@@ -308,13 +766,70 @@ body {
 .custom-modal.hidden { display: none; }
 .custom-modal-content {
     background: var(--bg-color);
-    border: 2px solid var(--border-color);
+    border: var(--b2) solid var(--border-color);
     padding: 20px;
     border-radius: 12px;
     box-shadow: 0 4px 20px rgba(0,0,0,0.8); 
     color: var(--text-color);
     font-family: inherit;
 }
+
+/* Pixel look for the popup parts (title, text, input and the SAVE / CANCEL / YES / NO / OK buttons).
+   The buttons look like the YT / LIST buttons of the main player. */
+.modal-title {
+    margin: 0 0 12px 0;
+    font-size: 10px;
+    line-height: 1.5;
+    letter-spacing: 1px;
+}
+.modal-title-alert { color: var(--heart-color); }
+.modal-text {
+    font-size: 8px;
+    line-height: 1.8;
+    margin: 0;
+}
+.modal-input {
+    width: 100%;
+    padding: 8px 10px;
+    margin: 0;
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: 8px;
+    border: var(--b2) solid var(--border-color);
+    border-radius: 6px;
+    outline: none;
+    background: var(--light-bg);
+    color: var(--text-color);
+}
+.modal-input:focus { border-color: var(--accent-color); }
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 10px;
+}
+.modal-actions-center { justify-content: center; }
+.modal-btn {
+    font-family: inherit;
+    font-size: 8px;
+    letter-spacing: 1px;
+    padding: 6px 12px;
+    cursor: pointer;
+    background: var(--light-bg);
+    color: var(--text-color);
+    border: var(--b2) solid var(--border-color);
+    border-radius: 6px;
+    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+.modal-btn:hover { filter: brightness(1.05); }
+.modal-btn:active {
+    transform: translateY(2px);
+    box-shadow: none;
+}
+.modal-btn-ok { background: var(--accent-color); color: white; }
+.modal-btn-danger { background: var(--heart-color); color: white; }
+[data-buttons="retro"] .modal-btn,
+[data-buttons="retro"] .modal-input { border-radius: 2px; }
 
 /* ---- PLAYLIST CARDS (grid, 2 columns) ---- */
 .playlists-grid {
@@ -326,11 +841,11 @@ body {
     width: 100%;
 }
 
-/* One playlist card (square). .drag-over = highlight when you drag something onto it. */
-/* NOTE: .playlist-card is defined AGAIN later (near the main buttons). The later one makes the background white on purpose (better visibility). */
+/* One playlist card (square). .drag-over = highlight when you drag something onto it.
+   The background is white in every theme on purpose (easier to see). */
 .playlist-card {
-    background: var(--light-bg);
-    border: 2px solid var(--border-color);
+    background: white;
+    border: var(--b2) solid var(--border-color);
     border-radius: 8px;
     aspect-ratio: 1; 
     display: flex;
@@ -338,11 +853,13 @@ body {
     justify-content: center;
     align-items: center;
     cursor: pointer;
-    transition: transform 0.2s, background 0.2s;
+    transition: transform 0.2s;
     text-align: center;
     padding: 10px;
     position: relative;
     box-sizing: border-box;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    min-width: 0;
 }
 .playlist-card:hover {
     transform: scale(1.05);
@@ -386,45 +903,13 @@ body {
 .card-action-btn.delete { right: 4px; }
 .playlist-card:hover .card-action-btn { display: block; }
 
-/* ---- SCROLLING TITLE (marquee) ---- */
-/* JS adds the class .scrolling to the title when it is longer than 15 characters. Animation is @keyframes marquee. */
-.marquee-container {
-    width: 120px;
-    overflow: hidden;
-    white-space: nowrap;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-}
-
-.marquee-text {
-    display: inline-block;
-}
-
-.marquee-container:hover .marquee-text, .marquee-text.scrolling {
-    padding-left: 100%;
-    animation: marquee 8s linear infinite;
-}
-
-@keyframes marquee {
-    0%   { transform: translate(0, 0); }
-    100% { transform: translate(-100%, 0); }
-}
-
 /* ---- THEME DOTS (small color circles) ---- */
-.theme-dots {
-    display: flex;
-    gap: 8px;
-    margin-top: 8px;
-    align-items: center;
-}
-
 .theme-dot {
     width: 12px;
     height: 12px;
     border-radius: 50%;
     cursor: pointer;
-    border: 2px solid var(--border-color);
+    border: var(--b2) solid var(--border-color);
     box-shadow: 0 2px 0 rgba(0, 0, 0, 0.1);
 }
 
@@ -443,7 +928,7 @@ body {
     height: 85%;
     box-sizing: border-box;
     background: var(--bg-color);
-    border-top: 4px solid var(--border-color);
+    border-top: var(--b4) solid var(--border-color);
     border-radius: 26px 26px 0 0;
     z-index: 100;
     padding: 16px 20px 20px 20px;
@@ -472,40 +957,53 @@ body {
     padding: 10px;
     font-family: inherit;
     font-size: 8px;
-    border: 2px solid var(--border-color);
+    border: var(--b2) solid var(--border-color);
     border-radius: 8px;
     outline: none;
     background: #fff;
 }
 
+/* Search and clear buttons: same height as the input (the row stretches them), same size, icon in the middle. */
+#yt-search-btn,
+#yt-clear-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 34px;
+    padding: 0;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+#yt-search-btn svg,
+#yt-clear-btn svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+}
+
 #yt-search-btn {
     background: var(--border-color);
-    border: none;
-    cursor: pointer;
-    border-radius: 8px;
+    border: var(--b2) solid var(--border-color);
     color: white;
-    width: 30px;
+}
+
+#yt-clear-btn {
+    background: var(--light-bg);
+    border: var(--b2) solid var(--border-color);
+    color: #ff4757;
 }
 
 .yt-results-list {
     flex-grow: 1;
     overflow-y: auto;
     background: var(--light-bg);
-    border: 2px solid var(--border-color);
+    border: var(--b2) solid var(--border-color);
     border-radius: 8px;
     padding: 5px;
     margin-bottom: 5px;
     transition: background-color 0.3s;
-}
-
-/* Scrollbar style (6px). NOTE: the first scrollbar rule at the top uses display:none, so the scrollbar is hidden anyway. */
-::-webkit-scrollbar {
-    width: 6px;
-}
-
-::-webkit-scrollbar-thumb {
-    background: var(--border-color);
-    border-radius: 3px;
 }
 
 .yt-item,
@@ -532,8 +1030,7 @@ body {
     background: #e8e0ed;
 }
 
-#yt-close-btn,
-#fav-close-btn {
+#yt-close-btn {
     background: var(--border-color);
     border: none;
     padding: 10px;
@@ -576,20 +1073,12 @@ input[type=range]::-webkit-slider-thumb {
     width: 14px;
     border-radius: 50%;
     background: var(--light-bg);
-    border: 3px solid var(--border-color);
+    border: var(--b3) solid var(--border-color);
     margin-top: -4px;
     cursor: pointer;
 }
 
-/* Time texts under the progress bar (current time left, duration right). NOTE: this rule is written two times (same code). */
-.time-row {
-    display: flex;
-    justify-content: space-between;
-    font-size: 7px;
-    color: var(--text-color);
-    padding: 5px 0;
-}
-
+/* Time texts under the progress bar (current time left, duration right). */
 .time-row {
     display: flex;
     justify-content: space-between;
@@ -615,7 +1104,7 @@ input[type=range]::-webkit-slider-thumb {
 /* Play button: .play-shell is the round frame, #play-btn is the button inside. Pressing it moves it down (3D look). */
 .play-shell {
     background: var(--light-bg);
-    border: 3px solid var(--border-color);
+    border: var(--b3) solid var(--border-color);
     width: 60px;
     
     height: 60px;
@@ -629,21 +1118,6 @@ input[type=range]::-webkit-slider-thumb {
     cursor: pointer;
 }
 
-/* NOTE: second .playlist-card rule. Same selector as above, so it adds to it and the later values win
-   (white background, shadow). Cards are white in every theme on purpose, because it is easier to see. */
-.playlist-card {
-    background: white;
-    border-radius: 8px;
-    padding: 10px;
-    text-align: center;
-    cursor: pointer;
-    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-    transition: transform 0.2s;
-    position: relative;
-    min-width: 0; 
-}
-
-
 .main-btns>button {
     width: 40px;
     
@@ -651,10 +1125,6 @@ input[type=range]::-webkit-slider-thumb {
     justify-content: center;
 }
 
-
-#local-file-btn {
-    filter: grayscale(100%) opacity(0.7);
-}
 
 .play-shell:active {
     transform: translateY(2px);
@@ -681,19 +1151,15 @@ input[type=range]::-webkit-slider-thumb {
     cursor: pointer;
 }
 
+.nav-btn svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+}
+
 .nav-btn:hover {
     color: var(--text-color);
 }
-
-/* NOTE: .heart-btn is also defined at the top. This second rule adds/overrides some values (check both when you change it). */
-.heart-btn {
-    font-size: 18px;
-    
-    color: var(--border-color);
-    
-}
-
-
 
 /* Row with volume slider and loop/shuffle buttons. #loop-btn / #shuffle-btn: class .active = ON. */
 .utility-row {
@@ -707,9 +1173,21 @@ input[type=range]::-webkit-slider-thumb {
     flex-grow: 1;
 }
 
+#loop-btn svg, #shuffle-btn svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+}
+
 #loop-btn, #shuffle-btn {
+    /* Fixed size, so this row has the same height as before (and the same in classic and retro style). */
+    width: 32px;
+    height: 31px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     background: var(--light-bg);
-    border: 2px solid var(--border-color);
+    border: var(--b2) solid var(--border-color);
     border-radius: 6px;
     padding: 5px;
     color: var(--text-color);
@@ -733,7 +1211,7 @@ input[type=range]::-webkit-slider-thumb {
 
 .fx-btn {
     background: var(--light-bg);
-    border: 2px solid var(--border-color);
+    border: var(--b2) solid var(--border-color);
     border-radius: 8px;
     padding: 8px 0;
     font-size: 7px;
@@ -1152,7 +1630,7 @@ body.pip-mode .pip-player-container {
 /* FX popup with the 6 effect buttons (class .hidden = closed). .pip-fx-btn.active = effect ON. */
 .pip-fx-popover {
     position: absolute;
-    bottom: 38px;
+    bottom: 38px; /* JS sets the real value so the popup sits right above the FX button */
     right: 8px;
     background: rgba(18, 18, 18, 0.95);
     border: 1px solid var(--border-color);
@@ -1328,34 +1806,6 @@ body.pip-mode .pip-player-container {
     margin-top: 2px;
 }
 
-/* Favorite button (green check when the song is in a playlist). NOTE: index.html has no #pip-fav-btn element now, so this style is not used. */
-.pip-fav-btn {
-    background: transparent;
-    border: none;
-    color: #a7a7a7;
-    cursor: pointer;
-    padding: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    transition: color 0.15s ease, transform 0.15s ease;
-}
-
-.pip-fav-btn svg {
-    width: clamp(16px, 6.5cqi, 22px);
-    height: clamp(16px, 6.5cqi, 22px);
-}
-
-.pip-fav-btn:hover {
-    color: #ffffff;
-    transform: scale(1.08);
-}
-
-.pip-fav-btn.active {
-    color: #1db954;
-}
-
 /* Resize grip in the corner. Drag = resize, click = change size preset (see the resize code in renderer.js).
    The size limits (210-380px) are in renderer.js, not here. */
 .pip-resize-grip {
@@ -1390,7 +1840,7 @@ body.pip-mode .pip-player-container {
     padding: 0;
     border-radius: 14px;
     overflow: hidden;
-    border: 2px solid var(--border-color);
+    border: var(--b2) solid var(--border-color);
     background: var(--bg-color);
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
 }
@@ -1460,7 +1910,7 @@ body.pip-mode .pip-player-container {
     padding: 10px 12px;
     font-family: inherit;
     font-size: 8px;
-    border: 2px solid var(--border-color);
+    border: var(--b2) solid var(--border-color);
     border-radius: 8px;
     outline: none;
     background: var(--light-bg);
@@ -1511,7 +1961,7 @@ body.pip-mode .pip-player-container {
     width: 100%;
     height: 10px;
     background: var(--light-bg);
-    border: 2px solid var(--border-color);
+    border: var(--b2) solid var(--border-color);
     border-radius: 5px;
     overflow: hidden;
 }
@@ -1571,53 +2021,6 @@ body.pip-mode .pip-player-container {
 .import-log-skip {
     color: #f39c12;
     font-weight: bold;
-}
-
-/* ---- Action cards (small cards with icon + title) ---- */
-.playlist-action-group {
-    aspect-ratio: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    box-sizing: border-box;
-}
-
-.action-subcard {
-    flex: 1;
-    background: var(--light-bg);
-    border: 2px solid var(--border-color);
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    cursor: pointer;
-    transition: transform 0.15s, background 0.15s;
-    text-align: center;
-    box-sizing: border-box;
-    padding: 0 6px;
-}
-
-.action-subcard:hover {
-    transform: scale(1.03);
-    background: rgba(108, 92, 231, 0.2);
-}
-
-.action-subcard-title {
-    font-size: 7px;
-    color: var(--text-color);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    letter-spacing: 0.5px;
-}
-
-.action-subcard-icon {
-    font-size: 16px;
-    line-height: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
 }
 
 /* Icon on the IMPORT card in the playlist grid (music note with a small +). */
