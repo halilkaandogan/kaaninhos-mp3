@@ -48,8 +48,8 @@ const ball = {
 //   ballInNet = true while the ball is falling inside the net (special mode)
 const hoop = {
     x: width - 65 * scale,
-    rimY: height / 2 - 20,
-    netBottomY: height / 2 + 35,
+    rimY: height / 2 - 4,        // a bit lower than the middle (the screen is taller now)
+    netBottomY: height / 2 + 51,
     w: 38 * scale,
     backboardX: width - 15,
     ballInNet: false
@@ -206,14 +206,54 @@ function drawBubblesAndScore() {
 }
 
 // ---- Game loop ----
-let gameAnimId = null; // id from requestAnimationFrame. null = loop is stopped
+let gameAnimId = null;    // id from requestAnimationFrame. null = no frame is waiting
+let gameSleepTimer = null; // id of the slow timer used while the ball is resting (see below)
 
-// One frame: update the logic, draw, then ask the browser for the next frame
+// The ball is resting when it lies on the floor, does not move, and nothing else is animating.
+// Then we do not need to draw 60 frames per second, the picture would be the same.
+function isGameResting() {
+    return !hoop.ballInNet
+        && bubbles.length === 0 && popups.length === 0
+        && ball.y + ball.radius >= height - 1
+        && Math.abs(ball.vx) < 0.05 && Math.abs(ball.vy) < 0.3;
+}
+
+// One frame: update the logic, draw, then ask the browser for the next frame.
+// If the ball is resting, we stop drawing and only look at the window position 4 times per second.
 function loop() {
     update();
     draw();
-    gameAnimId = requestAnimationFrame(loop);
+    if (isGameResting()) {
+        ball.vx = 0;
+        ball.vy = 0;
+        gameAnimId = null;
+        gameSleepTimer = setTimeout(checkGameWake, 250);
+    } else {
+        gameAnimId = requestAnimationFrame(loop);
+    }
 }
+
+// While sleeping: if the user moved the window, wake up (the ball must move). A click also wakes the game (see below).
+function checkGameWake() {
+    gameSleepTimer = null;
+    if (window.screenX !== lastWinX || window.screenY !== lastWinY) {
+        wakeGame();
+    } else {
+        gameSleepTimer = setTimeout(checkGameWake, 250);
+    }
+}
+
+// Go back to normal 60 fps drawing.
+function wakeGame() {
+    if (gameSleepTimer) {
+        clearTimeout(gameSleepTimer);
+        gameSleepTimer = null;
+    }
+    if (!gameAnimId) gameAnimId = requestAnimationFrame(loop);
+}
+
+// A click pushes the ball, so the loop must run again.
+canvas.addEventListener('mousedown', wakeGame);
 
 // Stop the loop (saves CPU when the game is not visible)
 function pauseGameLoop() {
@@ -221,13 +261,18 @@ function pauseGameLoop() {
         cancelAnimationFrame(gameAnimId);
         gameAnimId = null;
     }
+    if (gameSleepTimer) {
+        clearTimeout(gameSleepTimer);
+        gameSleepTimer = null;
+    }
 }
 
-// Start the loop again. If it is already running, do nothing.
+// Start the loop again. If it is already running (or sleeping), do nothing.
 // We reset the window position and the ball speed first, because while the game was paused the window
 // could move, and the ball would get a big jump.
 function resumeGameLoop() {
-    if (gameAnimId) return;
+    if (gameAnimId || gameSleepTimer) return;
+    if (window.gameFrozen) return; // the game is turned off in the settings (settings.js)
     lastWinX = window.screenX;
     lastWinY = window.screenY;
     ball.vx = 0;
