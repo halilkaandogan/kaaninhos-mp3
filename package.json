@@ -1,6 +1,6 @@
 {
   "name": "kaaninhos-mp3",
-  "version": "1.4.3",
+  "version": "1.5.0",
   "description": "kaaninho's mp3",
   "main": "main.js",
   "scripts": {
@@ -24,7 +24,7 @@
     },
     "win": {
       "target": "portable",
-      "icon": "assets/icon.png",
+      "icon": "assets/icon.ico",
       "extraResources": [
         "yt-dlp.exe"
       ]
