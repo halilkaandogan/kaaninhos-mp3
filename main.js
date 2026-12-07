@@ -1,7 +1,7 @@
 // main.js
 // MAIN PROCESS of the Electron app (runs in Node.js, not in the browser).
 // Jobs of this file:
-//   1) make the app window (frameless + transparent, size is auto scaled)
+//   1) make the app window (frameless + transparent, the size follows the UI size choice in the settings panel)
 //   2) global keyboard shortcuts (work even when another app/game is open)
 //   3) talk with the renderer (renderer.js) using IPC (ipcMain.on / ipcMain.handle)
 //   4) search YouTube and get the audio stream link with yt-dlp
@@ -92,28 +92,58 @@ function getExecutablePath() {
   return 'yt-dlp';
 }
 
-// ---- Window size scale ----
-// Find a scale number for small screens, so the window fits. Max 1 (never bigger than normal),
-// min 0.65, rounded to steps of 0.05. 545 = normal window height.
-// 635 = I think this is the widest layout width (with the side panels open).
+// ---- User scale choice (settings panel > UI SIZE) ----
+// uiScalePref = a number like 1.05 (1 = 100%). The user changes it with the + and - buttons in the settings panel.
+// It is saved in settings.json in the userData folder, and main.js reads it BEFORE the window is made,
+// so the app opens in the right size. Base window size: 545 = normal height, 635 = widest layout (with the side panel open).
 // If you change the base window size in the app, update these two numbers too.
-function computeAutoScale(display) {
+const SETTINGS_FILE = path.join(USER_DATA_PATH, 'settings.json');
+const UI_SCALE_MIN = 0.85;
+const UI_SCALE_MAX = 1.15;
+let uiScalePref = 1;
+
+function loadUiScalePref() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+    const v = saved && saved.uiScale;
+    // A saved number outside the allowed range (for example from an older version) is moved to the nearest allowed one.
+    if (typeof v === 'number' && Number.isFinite(v)) uiScalePref = Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, v));
+  } catch (e) {
+    uiScalePref = 1; // no file or broken file = 100%
+  }
+}
+
+function saveUiScalePref() {
+  try {
+    fs.mkdirSync(USER_DATA_PATH, { recursive: true });
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ uiScale: uiScalePref }), 'utf8');
+  } catch (e) {
+    console.error('Cannot save settings.json', e);
+  }
+}
+
+// The scale to use on this screen. The user number is limited so the window still fits on the screen
+// (95% of the work area, also with the side panel open), so a big choice on a small screen does not push the window out.
+function resolveScale(display) {
   const workArea = display && display.workAreaSize ? display.workAreaSize : { width: 1920, height: 1080 };
-  const heightRatio = (workArea.height * 0.68) / 545;
-  const widthRatio = (workArea.width * 0.85) / 635;
-  const rawScale = Math.min(1, heightRatio, widthRatio);
-  return Math.max(0.65, Math.round(rawScale * 20) / 20);
+  const fit = Math.min((workArea.height * 0.95) / 545, (workArea.width * 0.95) / 635);
+  const fitRounded = Math.floor(fit * 20) / 20;
+  return Math.max(0.65, Math.min(uiScalePref, fitRounded));
 }
 
 // uiScale = current scale. currentBaseW/H = window size WITHOUT scale (base size, 340x545 at start).
 // resize-window handler below keeps them updated.
 let uiScale = 1;
+// Mini Player: where the main window was before it opened, and where the Mini Player was put (see 'resize-window').
+let mainBoundsBeforePip = null;
+let pipEnterPos = null;
 let currentBaseW = 340;
 let currentBaseH = 545;
 
 // Make the main window. Called when the app is ready (and on macOS 'activate').
 function createWindow() {
-  uiScale = computeAutoScale(screen.getPrimaryDisplay());
+  loadUiScalePref();
+  uiScale = resolveScale(screen.getPrimaryDisplay());
   currentBaseW = 340;
   currentBaseH = 545;
 
@@ -128,7 +158,11 @@ function createWindow() {
     frame: false,
     transparent: true,
     resizable: false,
-    icon: path.join(__dirname, 'assets', 'icon.png'),
+    // show:false = the window opens only when the page is ready (see 'ready-to-show' below).
+    // Without this, Windows can show the default Electron icon for a moment before our icon is used.
+    show: false,
+    // .ico on Windows (made from the same art, no empty border), .png on other systems.
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     // nodeIntegration:true + contextIsolation:false = renderer files can use require() directly
     // (this is why playlist.js can use fs and ipcRenderer).
     // webSecurity:false = allows loading audio streams from other domains (YouTube links).
@@ -148,6 +182,9 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 
   // Load the UI file (index.html in the project root).
+  win.once('ready-to-show', () => win.show());
+  // Safety: if the page never says "ready" (for example a load error), show the window anyway after 4 seconds.
+  setTimeout(() => { if (!win.isDestroyed() && !win.isVisible()) win.show(); }, 4000);
   win.loadFile('index.html');
 
   // Set the zoom again after load, because Electron can reset it.
@@ -161,23 +198,49 @@ function createWindow() {
 
   // When the screen changes (resolution, moved to other monitor, DPI change):
   // calculate the scale again for the monitor near the window, then resize and keep the same position.
-  screen.on('display-metrics-changed', () => {
+  // Use the new scale on the window: zoom, minimum size and size. The window keeps its top-left position
+  // (but is moved back if it would go out of the screen).
+  function applyScaleToWindow(nextScale) {
     if (win.isDestroyed()) return;
     const [cx, cy] = win.getPosition();
-    const nextScale = computeAutoScale(screen.getDisplayNearestPoint({ x: cx, y: cy }));
     uiScale = nextScale;
     win.webContents.setZoomFactor(uiScale);
     win.setResizable(true);
     win.setMinimumSize(Math.round(210 * uiScale), Math.round(246 * uiScale));
     const targetW = Math.max(Math.round(210 * uiScale), Math.round(currentBaseW * uiScale));
     const targetH = Math.max(Math.round(246 * uiScale), Math.round(currentBaseH * uiScale));
-    win.setBounds({
-      x: cx,
-      y: cy,
-      width: targetW,
-      height: targetH
-    });
+    let newX = cx;
+    let newY = cy;
+    const display = screen.getDisplayNearestPoint({ x: cx, y: cy });
+    if (display && display.workArea) {
+      const { x: minX, y: minY, width: dispW, height: dispH } = display.workArea;
+      newX = Math.max(minX, Math.min(newX, minX + dispW - targetW));
+      newY = Math.max(minY, Math.min(newY, minY + dispH - targetH));
+    }
+    win.setBounds({ x: newX, y: newY, width: targetW, height: targetH });
     win.setResizable(false);
+  }
+
+  screen.on('display-metrics-changed', () => {
+    if (win.isDestroyed()) return;
+    const [cx, cy] = win.getPosition();
+    applyScaleToWindow(resolveScale(screen.getDisplayNearestPoint({ x: cx, y: cy })));
+  });
+
+  // 'get-ui-scale-pref' = the saved choice (a number). 'set-ui-scale-pref' = the user picked a new one.
+  ipcMain.on('get-ui-scale-pref', (event) => {
+    event.returnValue = uiScalePref;
+  });
+
+  ipcMain.on('set-ui-scale-pref', (event, value) => {
+    if (typeof value === 'number' && Number.isFinite(value) && value >= UI_SCALE_MIN && value <= UI_SCALE_MAX) {
+      uiScalePref = value;
+    } else {
+      return;
+    }
+    saveUiScalePref();
+    const [cx, cy] = win.getPosition();
+    applyScaleToWindow(resolveScale(screen.getDisplayNearestPoint({ x: cx, y: cy })));
   });
 
   // ---- IPC from the renderer ----
@@ -197,7 +260,13 @@ function createWindow() {
   //   isPhysicalSize = true -> width/height are real pixels, so do NOT multiply by uiScale
   // The new size has a minimum. After that the window is moved if it goes outside the screen.
   // The code makes the window resizable only for a moment, because setBounds does not work well when resizable is false.
-  ipcMain.on('resize-window', (event, width, height, centerOnCurrent = false, isPhysicalSize = false) => {
+  //   anchor = 'pip-enter' -> the Mini Player opens with its TOP-LEFT corner on the top-left corner of the main
+  //            player box, moved down so the buttons line up (see buttonShift). The old window position is remembered.
+  //            'pip-exit' -> go back to the remembered position if the Mini Player was not moved,
+  //            otherwise the main player box takes the top-left corner of the Mini Player.
+  //   The main player box is 10px (times uiScale) inside its window (padding of .app-wrapper in the CSS), but the
+  //   Mini Player fills its whole window. So we move by this padding, to match the boxes you can see.
+  ipcMain.on('resize-window', (event, width, height, centerOnCurrent = false, isPhysicalSize = false, anchor = null) => {
     // Ignore bad numbers and very big sizes.
     if (!Number.isFinite(width) || !Number.isFinite(height)) return;
     if (width <= 0 || height <= 0 || width > 5000 || height > 5000) return;
@@ -213,7 +282,25 @@ function createWindow() {
     let newX = currentX;
     let newY = currentY;
 
-    if (centerOnCurrent) {
+    const boxPad = Math.round(10 * uiScale);
+    // The Mini Player also moves down, so its expand / close buttons are at the same height as the Mini Player
+    // button of the main player (measured: 17.5px at 100%).
+    const buttonShift = Math.round(17.5 * uiScale);
+    if (anchor === 'pip-enter') {
+      mainBoundsBeforePip = win.getBounds();
+      newX = currentX + boxPad;
+      newY = currentY + boxPad + buttonShift;
+    } else if (anchor === 'pip-exit') {
+      if (mainBoundsBeforePip && pipEnterPos && currentX === pipEnterPos.x && currentY === pipEnterPos.y) {
+        newX = mainBoundsBeforePip.x;
+        newY = mainBoundsBeforePip.y;
+      } else {
+        newX = currentX - boxPad;
+        newY = currentY - boxPad - buttonShift;
+      }
+      mainBoundsBeforePip = null;
+      pipEnterPos = null;
+    } else if (centerOnCurrent) {
       newX = Math.round(currentX - (targetW - currentW) / 2);
       newY = Math.round(currentY - (targetH - currentH) / 2);
     }
@@ -236,7 +323,34 @@ function createWindow() {
       }
     }
 
+    if (anchor === 'pip-enter') pipEnterPos = { x: newX, y: newY };
+
     win.setBounds({ x: newX, y: newY, width: targetW, height: targetH });
+    win.setResizable(false);
+    // Tell the renderer that the new size is ready (the Mini Player switch waits for this, see renderer.js).
+    if (!event.sender.isDestroyed()) event.sender.send('window-resized');
+  });
+
+  // Fast resize while the user drags the Mini Player corner (renderer.js, the resize grip).
+  // The normal 'resize-window' does a lot of work (many checks, resizable on/off) and the reply message.
+  // For dragging we make the window resizable one time at the start, then only call setBounds for each step.
+  //   'pip-resize-start' -> resizable on.  'pip-resize-drag' (w, h in real pixels) -> new size, top-left stays.
+  //   'pip-resize-end'   -> resizable off, and remember the new base size.
+  ipcMain.on('pip-resize-start', () => {
+    win.setResizable(true);
+  });
+
+  ipcMain.on('pip-resize-drag', (event, width, height) => {
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return;
+    if (width < 100 || height < 100 || width > 2000 || height > 2000) return;
+    const b = win.getBounds();
+    win.setBounds({ x: b.x, y: b.y, width: Math.round(width), height: Math.round(height) });
+  });
+
+  ipcMain.on('pip-resize-end', () => {
+    const [w, h] = win.getSize();
+    currentBaseW = Math.round(w / uiScale);
+    currentBaseH = Math.round(h / uiScale);
     win.setResizable(false);
   });
 
@@ -507,7 +621,7 @@ ipcMain.handle('yt-search-list', async (event, query) => {
 //   forceRefresh = true -> ignore the cache (used when an old link stopped working)
 // 'yt-dlp -f bestaudio -g' prints the direct link of the best audio. We take the last line that starts with http.
 // Returns { success: true, url } or { success: false, error }.
-// NOTE: the error texts are in Turkish and can be shown to the user.
+// NOTE: the error texts are in Turkish and can be shown to the user (they are not translated yet).
 ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) => {
   // Only YouTube links are allowed.
   if (!isYouTubeUrl(videoUrl)) {
@@ -596,6 +710,8 @@ ipcMain.handle('import-match-spotify', async (event, spotifyTrack) => {
 // ---- App start ----
 // When Electron is ready: make the window, then prepare yt-dlp.
 app.whenReady().then(() => {
+  // Same id as "appId" in package.json. Windows uses it for the taskbar button, so it shows our icon (not the Electron one).
+  app.setAppUserModelId('com.kaaninho.mp3');
   createWindow();
 
   try {
