@@ -1,70 +1,71 @@
 <div align="center">
-  <img src="assets/icon.png" alt="kaaninho's mp3 logo" width="100" style="border-radius: 20px; margin-bottom: 20px;">
-  
+  <img src="assets/icon.png" alt="kaaninho's mp3 logo" width="110" style="border-radius: 22px;">
+
   <h1>kaaninho's mp3</h1>
-  <p><i>A simple, retro desktop music player.</i></p>
-  
-  ![Electron](https://img.shields.io/badge/Electron-191970?style=for-the-badge&logo=Electron&logoColor=white)
-  ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
-  ![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)
+  <p><b>Your music, your games, one tiny retro player.</b></p>
+
   [![Download](https://img.shields.io/badge/Download-.exe-success?style=for-the-badge&logo=windows)](https://github.com/halilkaandogan/kaaninhos-mp3/releases/latest)
+  ![Electron](https://img.shields.io/badge/Electron-191970?style=for-the-badge&logo=Electron&logoColor=white)
+  ![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)
+
+  <br/>
+  <img src="assets/screenshot1.png" alt="kaaninho's mp3 main view" width="300">
 </div>
 
 <br/>
 
-## About
-I made **kaaninho's mp3** because I wanted a small music player for my desktop that just works.
+## Why should you use kaaninho's mp3?
 
-**No ads. No account. No login.** Open it, search a song, and press play.
+**No ads. No account. No login panel.**
+**Just open the app and listen to your songs.**
 
-It plays music from YouTube or from your own files, with a retro pixel-art look. It is light, it stays on top of your games, and it is easy to use. If you like retro design and want some music while you study or play, I think you will like it.
+kaaninho's mp3 is a small pixel-art music player for YouTube and for your own MP3 files. It is light on your computer, using very little CPU and memory, and its Mini Player can stay on top of your game while you play.
 
-<div align="center">
-  <img src="assets/screenshot1.png" alt="Main View" width="300" style="border-radius: 10px; box-shadow: 0px 4px 10px rgba(0,0,0,0.2);">
-  <p><i>Main View</i></p>
-</div>
+## What you get
 
-<br/>
+- **Play anything** - search YouTube or open your own MP3 files. Album covers are loaded for you.
+- **Mini Player** - a small window that always stays on top. Move it, resize it, and use the audio effects right from it.
+- **Playlists and queue** - create your own playlists, import them from Spotify or YouTube Music, and drag songs to change the queue order.
+- **Audio effects** - Slow, Speed, Reverb, Bass, 8D and Muffle, each one a single click away.
+- **Customization** - open the settings panel (top right) to choose one of 16 color themes, switch the button style, change the UI size and set how strong each audio effect is. The app remembers your choices.
+- **Basketball mini-game** - a little game to play while the music is on. You can turn it off to save CPU.
+- **Global shortcuts** - control your music from any app or game: `Alt + P` play/pause, `Alt + Right` / `Alt + Left` next/previous song, `Alt + +` / `Alt + -` volume.
 
-## Features
-- **Search & Play:** Search for any song on YouTube and play it right away.
-- **Mini Player:** Keep a small, resizable player always on top while you play games or browse. It shows the album art with a soft glow.
-- **Local MP3 Files:** Play your own music files. Album covers are loaded automatically.
-- **Queue:** Add songs to the queue, change their order with drag and drop, and control what plays next.
-- **Playlists:** Make your own playlists, or import public playlists from Spotify and YouTube Music.
-- **Audio Effects:** Use Slow, Speed, Reverb, Bass Boost, 8D Audio, and Muffle with one click.
-- **Smart Cache:** Songs start fast because stream links are saved for a short time.
-- **Safe by Design:** Song names are cleaned before they are shown, links are checked before use, and the app only loads its own files.
-- **Global Shortcuts:** Control your music from any app or game: `Alt + P` to play or pause, `Alt + Right` / `Alt + Left` for next or previous, and `Alt + +` / `Alt + -` to change the volume.
-- **Themes:** Change the colors with one click (Default, Black, Yellow, Pink, Blue).
-- **Mini-Game:** Play a small basketball game while you listen.
+## Download
 
-## Download & Install
-You do not need to install anything. Download the `.exe` file from the **[Releases](https://github.com/halilkaandogan/kaaninhos-mp3/releases/latest)** page and open it.
+There is nothing to install. Download the `.exe` file from the **[Releases](https://github.com/halilkaandogan/kaaninhos-mp3/releases/latest)** page and double-click it. The ready-made app works on Windows.
 
-## For Developers
-If you want to run the project from the source code:
+## Run it from the source
 
-1. Clone this repository.
-2. Make sure you have [Node.js](https://nodejs.org/) installed.
-3. Download `yt-dlp.exe` and place it in the root folder. The app updates it by itself once a day.
-4. Open your terminal in the folder and run:
+You need [Node.js](https://nodejs.org/) and a copy of `yt-dlp.exe` in the project folder (the app updates it once a day).
 
 ```bash
-npm install
-npm start
+npm install     # install the packages (only once)
+npm start       # run the app
+npm run dist    # build the portable .exe (the result is in dist_build)
 ```
 
-> **Note for Linux / npm 10+ users:** If you see `Error: Electron failed to install correctly...`, run:
-> ```bash
-> npm rebuild electron
-> npm start
-> ```
+The app is built with Electron, so you can try it on Linux or macOS too. However, I only test and build it on Windows, so a few things (global shortcuts, the icon, `yt-dlp.exe`) may need small changes on other systems. If you see the error `Electron failed to install correctly`, run `npm rebuild electron`.
 
-To build the `.exe` file:
-```bash
-npm run dist
+### Project structure
+
 ```
+main.js                     Main process: window, UI size, shortcuts, yt-dlp, covers
+index.html                  The page layout
+src/css/style.css           All styles and themes
+src/js/renderer.js          Main logic: playback, queue, playlists, Mini Player
+src/js/settings.js          Settings panel
+src/js/audioManager.js      Audio chain and effects (Web Audio)
+src/js/playlist.js          Saving and loading playlists
+src/js/playlistImporter.js  Spotify / YouTube Music import
+src/js/game.js              The basketball game
+assets/                     App icons and the screenshot
+```
+
+### Where your data is saved
+
+The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds your playlists and `settings.json` holds the UI size. Your theme, button style, game switch and effect strengths are stored in the app's local storage.
 
 ## License
+
 MIT
