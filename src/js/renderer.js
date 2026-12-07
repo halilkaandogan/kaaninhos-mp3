@@ -137,7 +137,7 @@ const el = {
     localBtn: document.getElementById('local-file-btn'),
     fileInput: document.getElementById('file-input'),
 
-    // Color theme dots (data-theme attribute)
+    // Color theme dots (data-theme attribute). They are inside the settings panel.
     themeDots: document.querySelectorAll('.theme-dot'),
 
     // Mini Player (PiP) elements
@@ -165,7 +165,6 @@ const el = {
     pipSongTitle: document.getElementById('pip-song-title'),
     pipSongArtist: document.getElementById('pip-song-artist'),
     pipPlayIcon: document.getElementById('pip-play-icon'),
-    pipFavBtn: document.getElementById('pip-fav-btn'),
     pipResizeGrip: document.getElementById('pip-resize-grip'),
     pipFxSlow: document.getElementById('pip-fx-slow'),
     pipFxSpeed: document.getElementById('pip-fx-speed'),
@@ -187,11 +186,7 @@ const el = {
     importLog: document.getElementById('import-log'),
     importCancelBtn: document.getElementById('import-cancel-btn'),
     importDoneBtn: document.getElementById('import-done-btn'),
-    importErrorMsg: document.getElementById('import-error-msg'),
-    // scale buttons: these 3 ids do not exist in index.html, so they are null. Nothing uses them (old/unused code).
-    scaleDownBtn: document.getElementById('scale-down-btn'),
-    scaleUpBtn: document.getElementById('scale-up-btn'),
-    scaleLabel: document.getElementById('scale-label')
+    importErrorMsg: document.getElementById('import-error-msg')
 };
 
 
@@ -514,8 +509,6 @@ function renderPlaylistDetail() {
                     if (currentTrackData && currentTrackData.url === track.url) {
                         currentTrackData.title = track.title;
                         el.title.innerText = track.title.toUpperCase();
-                        if (track.title.length > 15) el.title.classList.add('scrolling');
-                        else el.title.classList.remove('scrolling');
                         syncPipTrackInfo(currentTrackData);
                     }
                 }
@@ -549,28 +542,15 @@ function renderPlaylistDetail() {
     });
 }
 
-// Mini Player heart/plus icon: green check = song is in a playlist, plus = not in any playlist.
-function updatePipFavIcon(isFav) {
-    if (!el.pipFavBtn) return;
-    el.pipFavBtn.classList.toggle('active', isFav);
-    if (isFav) {
-        el.pipFavBtn.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#1db954"/><path d="M8 12.5l2.5 2.5 5.5-5.5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    } else {
-        el.pipFavBtn.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8" stroke-linecap="round"/></svg>';
-    }
-}
-
 // Check if the current song is in ANY playlist, and update the heart button (main + Mini Player).
 // Call this every time the song or a playlist changes.
 function checkFavStatus() {
     if (!currentTrackData) {
         if (el.favBtn) el.favBtn.classList.remove('active');
-        updatePipFavIcon(false);
         return;
     }
     const isFav = playlistMgr.getAllPlaylists().some(p => p.tracks.some(t => t.url === currentTrackData.url));
     if (el.favBtn) el.favBtn.classList.toggle('active', isFav);
-    updatePipFavIcon(isFav);
 }
 
 // Heart button -> open the 'add to playlist' popup for the current song.
@@ -584,12 +564,14 @@ el.favBtn.onclick = () => {
 
 // Open/close the side panel. The window also gets wider: 635 px open, 340 px closed (base size, without scale).
 // When closing, we wait 300 ms (CSS animation time) before making the window smaller.
-// If you change the panel width in CSS, change 635 here and in the computeAutoScale() in main.js.
+// If you change the panel width in CSS, change 635 here, in settings.js (for the settings panel) and in resolveScale() in main.js.
 let playlistResizeTimeout = null;
 el.listToggle.onclick = () => {
     clearTimeout(playlistResizeTimeout);
     isPlaylistOpen = !isPlaylistOpen;
     if (isPlaylistOpen) {
+        // The settings panel (settings.js) uses the same slot, close it first.
+        if (typeof closeSettingsPanel === 'function') closeSettingsPanel(true);
         ipcRenderer.send('resize-window', 635, 545);
         el.playlistSidebar.classList.add('active');
     } else {
@@ -621,7 +603,6 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
         }
     }
     el.title.innerText = "LOADING...";
-    el.title.classList.remove('scrolling');
     
     if (el.slow && el.slow.classList.contains('active')) player.setSpeed('slow');
     else if (el.speed && el.speed.classList.contains('active')) player.setSpeed('fast');
@@ -640,7 +621,6 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
                 }
             });
             el.title.innerText = track.title.toUpperCase();
-            if (track.title.length > 15) el.title.classList.add('scrolling');
             
             currentTrackData = track;
             el.playBtn.innerText = "❚❚";
@@ -666,7 +646,6 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
         }
         player.play(track.url);
         el.title.innerText = track.title.toUpperCase();
-        if (track.title.length > 15) el.title.classList.add('scrolling');
         
         currentTrackData = track;
         el.playBtn.innerText = "❚❚";
@@ -707,7 +686,32 @@ el.themeDots.forEach(dot => {
         localStorage.setItem('pixel_theme', theme);
     };
 });
-const savedTheme = localStorage.getItem('pixel_theme');
+// ---- Border widths for every UI size ----
+// The UI size is a zoom (main.js). With a zoom below 1, a 2px border is for example 1.8 screen pixels, and the browser
+// rounds it down to 1 pixel, so frames look thin or disappear. Here we change --b2, --b3, --b4 (used in style.css)
+// to the closest WHOLE number of screen pixels. devicePixelRatio = screen pixels for one CSS pixel (includes the zoom).
+let lastBorderRatio = 0;
+function updateBorderWidths() {
+    const ratio = window.devicePixelRatio || 1;
+    if (ratio === lastBorderRatio) return;
+    lastBorderRatio = ratio;
+    [2, 3, 4].forEach(n => {
+        const screenPixels = Math.max(1, Math.round(n * ratio));
+        // + 0.02: a tiny extra, so a rounding error (1.9999 screen pixels) is never cut down to 1 pixel by the browser.
+        document.documentElement.style.setProperty('--b' + n, ((screenPixels + 0.02) / ratio) + 'px');
+    });
+}
+updateBorderWidths();
+window.addEventListener('resize', updateBorderWidths); // a zoom change also fires "resize"
+
+let savedTheme = localStorage.getItem('pixel_theme');
+// Some themes were renamed or replaced. Move old saved choices to the new name:
+// "sunset" is now "peach", "lavender" is now "silver" (light grey), and some colors got fruit names.
+const renamedThemes = { sunset: 'peach', lavender: 'silver', yellow: 'banana', pink: 'strawberry', blue: 'blueberry' };
+if (renamedThemes[savedTheme]) {
+    savedTheme = renamedThemes[savedTheme];
+    localStorage.setItem('pixel_theme', savedTheme);
+}
 if (savedTheme && savedTheme !== 'default') document.documentElement.setAttribute('data-theme', savedTheme);
 
 // Open/close the YouTube search panel (stopPropagation so other click handlers do not close it).
@@ -810,8 +814,8 @@ el.ytSearchBtn.onclick = async () => {
                 <img src="${escapeHtml(v.thumbnail)}" referrerpolicy="no-referrer" class="yt-thumb" style="width:40px; height:30px; object-fit:cover; border-radius:4px;">
                 <div style="flex-grow: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 4px;"><div style="margin-bottom:2px;">${escapeHtml(v.title.substring(0, 30))}...</div><div style="color:#888;">${escapeHtml(v.timestamp)}</div></div>
                 <div style="display: flex; gap: 2px; align-items: center;">
-                    <button class="heart-btn add-queue-btn-yt" style="font-size: 11px; padding: 2px;" title="Add to Queue">➕</button>
-                    <button class="heart-btn add-fav-btn ${isFav ? 'active' : ''}" style="font-size: 13px; padding: 2px;">❤</button>
+                    <button class="heart-btn add-queue-btn-yt" title="Add to Queue">➕</button>
+                    <button class="heart-btn add-fav-btn ${isFav ? 'active' : ''}">❤</button>
                 </div>
             `;
             
@@ -1225,6 +1229,29 @@ function syncPipFxStatus() {
 // Open the Mini Player: close the side panels, hide the main player, show the mini one,
 // resize the window to 290x340 (from the center), keep it always on top, and pause the game loop (save CPU).
 // window.isPipActive is read by game.js.
+// Resize the window first, and call "then" when the new size is ready.
+// Why: the window size changes a little later than the page. If we change the page first, the old layout
+// is shown in the new size for a moment (broken look). So the page is hidden (body.pip-switching) until the size is ready.
+// 'window-resized' is sent by main.js after setBounds. The timeout is only a safety, in case the message is lost.
+function resizeThenSwitch(width, height, anchor, then) {
+    document.body.classList.add('pip-switching');
+    let finished = false;
+    const finish = () => {
+        if (finished) return;
+        finished = true;
+        ipcRenderer.removeListener('window-resized', finish);
+        // Wait about 2 frames so the browser can make the layout for the new size, then show the page.
+        // (setTimeout, not requestAnimationFrame: frames can stop when the window is hidden or minimized.)
+        setTimeout(() => {
+            then();
+            setTimeout(() => document.body.classList.remove('pip-switching'), 10);
+        }, 24);
+    };
+    ipcRenderer.once('window-resized', finish);
+    setTimeout(finish, 150);
+    ipcRenderer.send('resize-window', width, height, false, false, anchor);
+}
+
 function enterPipMode() {
     if (isPipMode) return;
     isPipMode = true;
@@ -1236,37 +1263,39 @@ function enterPipMode() {
         isPlaylistOpen = false;
         el.playlistSidebar.classList.remove('active');
     }
+    if (typeof closeSettingsPanel === 'function') closeSettingsPanel(true);
     if (el.ytPanel && !el.ytPanel.classList.contains('hidden')) {
         el.ytPanel.classList.add('hidden');
     }
     if (currentTrackData) syncPipTrackInfo(currentTrackData);
-    document.body.classList.add('pip-mode');
-    if (el.playerContainer) el.playerContainer.style.display = 'none';
-    if (el.pipPlayerContainer) el.pipPlayerContainer.style.display = 'flex';
     if (el.pipVolSlider && el.vol) {
         el.pipVolSlider.value = el.vol.value;
         el.pipVolSlider.style.setProperty('--pip-vol-pct', el.vol.value + '%');
     }
     pipSizePreset = 0;
-    ipcRenderer.send('resize-window', 290, 340, true);
     ipcRenderer.send('set-always-on-top', true);
+    // First make the window small, then show the Mini Player.
+    resizeThenSwitch(290, 340, 'pip-enter', () => {
+        document.body.classList.add('pip-mode');
+        if (el.playerContainer) el.playerContainer.style.display = 'none';
+        if (el.pipPlayerContainer) el.pipPlayerContainer.style.display = 'flex';
+    });
 }
 
 // Close the Mini Player: show the main player again, resize to 340x545, not always-on-top, game loop resumes.
-// NOTE: isPipExpandedSize is not declared with let/const in this file. It works because JS makes a global variable,
-// but I do not see it used anywhere else.
 function exitPipMode() {
     if (!isPipMode) return;
     isPipMode = false;
     window.isPipActive = false;
-    if (window.resumeGameLoop) window.resumeGameLoop();
-    isPipExpandedSize = false;
     clearTimeout(playlistResizeTimeout);
-    document.body.classList.remove('pip-mode');
-    if (el.pipPlayerContainer) el.pipPlayerContainer.style.display = 'none';
-    if (el.playerContainer) el.playerContainer.style.display = 'flex';
     ipcRenderer.send('set-always-on-top', false);
-    ipcRenderer.send('resize-window', 340, 545, true); 
+    // First make the window big, then show the main player.
+    resizeThenSwitch(340, 545, 'pip-exit', () => {
+        document.body.classList.remove('pip-mode');
+        if (el.pipPlayerContainer) el.pipPlayerContainer.style.display = 'none';
+        if (el.playerContainer) el.playerContainer.style.display = 'flex';
+        if (window.resumeGameLoop) window.resumeGameLoop();
+    });
 }
 
 // Mini Player buttons: toggle button opens it, expand button goes back, close button closes the app window.
@@ -1275,7 +1304,7 @@ if (el.pipExpandBtn) el.pipExpandBtn.onclick = exitPipMode;
 if (el.pipCloseBtn) el.pipCloseBtn.onclick = () => window.close();
 
 // Resize grip (bottom corner of the Mini Player).
-//   Drag = resize the window keeping the ratio 290:340, between 210 and 380 px (times uiScale).
+//   Drag = resize the window keeping the ratio 290:340 (right/down = bigger, left/up = smaller), between 210 and 380 px (times uiScale).
 //   Click without moving (less than 2 px) = go to the next size preset (normal -> big -> small -> normal).
 // Uses screenX/screenY, because the window itself is changing size while dragging.
 if (el.pipResizeGrip) {
@@ -1294,6 +1323,21 @@ if (el.pipResizeGrip) {
         startY = e.screenY;
         startW = window.outerWidth;
         startH = window.outerHeight;
+        // Ask for the scale only one time here (it is a sync call, too slow to do on every mouse move).
+        const dragScale = ipcRenderer.sendSync('get-ui-scale') || 1;
+        let pendingSize = null;
+        let frameRequested = false;
+        document.body.classList.add('pip-resizing');
+        ipcRenderer.send('pip-resize-start');
+
+        // Send the newest size only one time per frame, not for every mouse move.
+        const sendPendingSize = () => {
+            frameRequested = false;
+            if (pendingSize) {
+                ipcRenderer.send('pip-resize-drag', pendingSize.w, pendingSize.h);
+                pendingSize = null;
+            }
+        };
 
         const onMouseMove = (ev) => {
             if (!isResizing) return;
@@ -1302,13 +1346,18 @@ if (el.pipResizeGrip) {
             if (Math.abs(deltaX) > 2 || Math.abs(deltaY) > 2) {
                 hasMoved = true;
             }
-            const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
-            const uiScale = ipcRenderer.sendSync('get-ui-scale') || 1;
-            const minPipW = Math.round(210 * uiScale);
-            const maxPipW = Math.round(380 * uiScale);
+            // Use both directions together (not only the bigger one), so the size changes smoothly and never jumps
+            // when the mouse goes up, down, left or right. Moving the mouse along the diagonal follows the corner exactly.
+            const delta = (deltaX + deltaY * (290 / 340)) / 2;
+            const minPipW = Math.round(210 * dragScale);
+            const maxPipW = Math.round(380 * dragScale);
             const newW = Math.round(Math.min(maxPipW, Math.max(minPipW, startW + delta)));
             const newH = Math.round(newW * (340 / 290));
-            ipcRenderer.send('resize-window', newW, newH, false, true);
+            pendingSize = { w: newW, h: newH };
+            if (!frameRequested) {
+                frameRequested = true;
+                requestAnimationFrame(sendPendingSize);
+            }
         };
 
         const onMouseUp = () => {
@@ -1316,6 +1365,9 @@ if (el.pipResizeGrip) {
             isResizing = false;
             window.removeEventListener('mousemove', onMouseMove);
             window.removeEventListener('mouseup', onMouseUp);
+            sendPendingSize(); // do not lose the last size
+            ipcRenderer.send('pip-resize-end');
+            document.body.classList.remove('pip-resizing');
 
             if (!hasMoved) {
                 pipSizePreset = (pipSizePreset + 1) % 3;
@@ -1355,29 +1407,6 @@ if (el.pipShuffleBtn) el.pipShuffleBtn.onclick = () => {
     el.shuffle.click();
     syncPipFxStatus();
 };
-
-// Mini Player favorite button: add/remove the current song in the 'default' playlist (or the first one).
-// NOTE: this whole block does nothing now: index.html has NO element with id 'pip-fav-btn', so el.pipFavBtn is null.
-// If you add that button later: it calls playlistMgr.savePlaylists(), but PlaylistManager (playlist.js) only has save().
-// So change savePlaylists() to save() first, or the click will throw an error.
-if (el.pipFavBtn) {
-    el.pipFavBtn.onclick = () => {
-        if (!currentTrackData) return;
-        const allPlaylists = playlistMgr.getAllPlaylists();
-        const defaultPl = playlistMgr.getPlaylist('default') || allPlaylists[0];
-        if (defaultPl) {
-            const idx = defaultPl.tracks.findIndex(t => t.url === currentTrackData.url);
-            if (idx !== -1) {
-                defaultPl.tracks.splice(idx, 1);
-            } else {
-                defaultPl.tracks.push(currentTrackData);
-            }
-            playlistMgr.savePlaylists();
-            checkFavStatus();
-            renderPlaylistDetail();
-        }
-    };
-}
 
 // Mini Player volume slider: copy the value to the main slider, change the volume, update the fill color
 // (--pip-vol-pct CSS variable) and the mute icon (value 0 = muted icon). 'holding' class is for the CSS (popup while holding).
@@ -1447,13 +1476,27 @@ if (el.pipProgressBar) {
 
 // FX button: open/close the effects popup. Click anywhere else closes it.
 // Buttons inside the popup click the main effect buttons.
+// Put the popup just above the FX button (5px lower than a 4px gap, so it nearly touches the button). The controls row is centered, so its height changes with the Mini Player size.
+function placePipFxPopover() {
+    const overlay = el.pipFxPopover.parentElement;
+    const overlayRect = overlay.getBoundingClientRect();
+    const btnRect = el.pipFxBtn.getBoundingClientRect();
+    el.pipFxPopover.style.bottom = (overlayRect.bottom - btnRect.top - 1) + 'px';
+}
+
 if (el.pipFxBtn) {
     el.pipFxBtn.onclick = (e) => {
         e.stopPropagation();
-        if (el.pipFxPopover) el.pipFxPopover.classList.toggle('hidden');
+        if (el.pipFxPopover) {
+            el.pipFxPopover.classList.toggle('hidden');
+            if (!el.pipFxPopover.classList.contains('hidden')) placePipFxPopover();
+        }
         syncPipFxStatus();
     };
 }
+window.addEventListener('resize', () => {
+    if (el.pipFxPopover && !el.pipFxPopover.classList.contains('hidden')) placePipFxPopover();
+});
 document.addEventListener('click', (e) => {
     if (el.pipFxPopover && !el.pipFxPopover.contains(e.target) && e.target !== el.pipFxBtn) {
         el.pipFxPopover.classList.add('hidden');
