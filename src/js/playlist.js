@@ -25,7 +25,10 @@ class PlaylistManager {
                 const fileData = fs.readFileSync(this.jsonPath, 'utf8');
                 const parsed = JSON.parse(fileData);
                 this.playlists = Array.isArray(parsed.playlists) && parsed.playlists.length ? parsed.playlists : [{ id: 'default', name: 'My Playlist', tracks: [] }];
-                this.activeId = parsed.activeId || this.playlists[0].id;
+                // The last opened playlist is kept in localStorage (setActive only writes there, it is very small).
+                const lastActive = localStorage.getItem('activePlaylistId');
+                const lastActiveExists = lastActive && this.playlists.some(p => p.id === lastActive);
+                this.activeId = lastActiveExists ? lastActive : (parsed.activeId || this.playlists[0].id);
                 loaded = true;
             } catch (e) {
                 console.error("Error reading playlists.json", e);
@@ -99,12 +102,13 @@ class PlaylistManager {
         return true;
     }
 
-    // Select a playlist (the one that the UI shows and adds songs to)
+    // Select a playlist (the one that the UI shows and adds songs to).
+    // We do NOT call save() here: the playlists did not change, and saving them is slow when there are big covers.
+    // The choice is kept in localStorage and is also written to playlists.json at the next save().
     setActive(id) {
         if (this.getPlaylist(id)) {
             this.activeId = id;
             localStorage.setItem('activePlaylistId', id);
-            this.save();
         }
     }
 
@@ -128,10 +132,11 @@ class PlaylistManager {
         this.save();
     }
 
-    // Save everything. Two places: localStorage (backup) and playlists.json (main one).
+    // Save everything. Two places: playlists.json (main one) and a small backup in localStorage.
     // Every method above that changes data calls this.
+    // NOTE: covers of local songs are saved inside the tracks as big base64 texts (can be many MB).
+    // So the big file is written one time, and the localStorage backup has no base64 covers (it was the slow part).
     save() {
-        localStorage.setItem('myPlaylists', JSON.stringify({ playlists: this.playlists }));
         localStorage.setItem('activePlaylistId', this.activeId);
         try {
             // Write to a temp file first, then rename. If the app crashes while saving,
@@ -142,21 +147,28 @@ class PlaylistManager {
         } catch (e) {
             console.error("Error saving playlists.json", e);
         }
+        this._saveBackup();
     }
 
-    // Tracks of the active playlist (same as activeList)
-    getAll() {
-        return this.activeList;
+    // Small backup in localStorage (used only if playlists.json is missing or broken at the next start).
+    // Base64 covers are replaced with the app icon, the app gets the real cover again when the song plays.
+    _saveBackup() {
+        try {
+            const light = this.playlists.map(p => ({
+                ...p,
+                tracks: p.tracks.map(t => (typeof t.thumbnail === 'string' && t.thumbnail.startsWith('data:'))
+                    ? { ...t, thumbnail: 'assets/icon.png' }
+                    : t)
+            }));
+            localStorage.setItem('myPlaylists', JSON.stringify({ playlists: light }));
+        } catch (e) {
+            console.error("Error saving playlist backup", e);
+        }
     }
 
     // All playlists (for the playlist menu)
     getAllPlaylists() {
         return this.playlists;
-    }
-
-    // Is this url in the active playlist? (used for the heart/favorite button state)
-    isFavorite(url) {
-        return this.activeList.some(t => t.url === url);
     }
 
     // Move a track inside the active playlist (drag and drop). Wrong index = do nothing.
