@@ -5,7 +5,8 @@
   renderer.js finds the elements by their id (document.getElementById), so if you rename an id here, change it in renderer.js too.
   Big parts of the page (top to bottom):
     1) main player (.player-container)      2) Mini Player (#pip-player-container, hidden at start)
-    3) side panel: playlists + queue         4) popups (modals): prompt, confirm, add to playlist, alert, import
+    3) side panels: playlists + queue, and settings (logic of the settings panel is in src/js/settings.js)
+    4) popups (modals): prompt, confirm, add to playlist, alert, import
     5) scripts at the end
   Many inline style="..." are used here. If a style looks wrong, check the inline style first, it is stronger than the CSS file.
 -->
@@ -28,12 +29,24 @@
         <div class="player-container">
             <!-- Top right buttons: Mini Player (pip-toggle-btn), minimize (min-btn), close (close-btn). -->
             <div class="window-nav">
-                <button class="nav-icon" id="pip-toggle-btn" title="Mini Player" style="font-size: 13px;">◱</button>
-                <button class="nav-icon" id="min-btn">-</button>
-                <button class="nav-icon" id="close-btn">×</button>
+                <!-- Settings button: open/close the settings panel (same slot as the playlist panel, only one is open at a time). -->
+                <!-- The 4 icons are SVG drawings with the same 16x16 size, so they have the same size and spacing.
+                     They use the text color of the button (fill="currentColor"). -->
+                <button class="nav-icon" id="settings-toggle-btn" title="Settings">
+                    <svg viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><rect x="1" y="4" width="14" height="2"/><rect x="1" y="10" width="14" height="2"/><rect x="9" y="2" width="3" height="6"/><rect x="4" y="8" width="3" height="6"/></svg>
+                </button>
+                <button class="nav-icon" id="pip-toggle-btn" title="Mini Player">
+                    <svg viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><path fill-rule="evenodd" d="M1 2h14v12H1zM3 4v8h10V4z"/><rect x="8" y="7" width="4" height="3"/></svg>
+                </button>
+                <button class="nav-icon" id="min-btn" title="Minimize">
+                    <svg viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><rect x="2" y="7" width="12" height="2"/></svg>
+                </button>
+                <button class="nav-icon" id="close-btn" title="Close">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 3l10 10M13 3L3 13"/></svg>
+                </button>
             </div>
 
-            <div style="position: absolute; left: 20px; top: 18px; display: flex; gap: 8px; z-index: 50;">
+            <div style="position: absolute; left: 20px; top: 15px; height: 24px; display: flex; align-items: center; gap: 8px; z-index: 50;">
                 <!-- Top left buttons: YT = open the YouTube search panel, LIST = open/close the side panel. Placed with inline style (absolute). -->
                 <button id="yt-toggle-btn" class="yt-icon-btn">YT</button>
                 <button id="list-toggle-btn" class="yt-icon-btn" style="background: #6c5ce7;">LIST</button>
@@ -46,22 +59,13 @@
                 </div>
             </div>
 
-            <!-- Screen area: the basketball mini game (game.js draws on #game-canvas) and the theme color dots. -->
+            <!-- Screen area: the basketball mini game (game.js draws on #game-canvas). The theme dots are in the settings panel now. -->
             <div class="visual-area">
                 <div class="screen-frame">
                     <div class="display-box" id="water-game-container">
                         <canvas id="game-canvas"></canvas>
-                    </div>
-                </div>
-                <!-- Theme dots. data-theme must be the same name as a [data-theme="..."] block in style.css
-     ('default' = no data-theme attribute). To add a theme: new dot here + new block in the CSS. -->
-                <div class="theme-dots" style="display: flex; justify-content: space-between; width: 100%;">
-                    <div style="display: flex; gap: 8px;">
-                        <div class="theme-dot" style="background:#e2d5e7;" data-theme="default" title="Default"></div>
-                        <div class="theme-dot" style="background:#333;" data-theme="black" title="Black"></div>
-                        <div class="theme-dot" style="background:#fdcb6e;" data-theme="yellow" title="Yellow"></div>
-                        <div class="theme-dot" style="background:#ffcccc;" data-theme="pink" title="Pink"></div>
-                        <div class="theme-dot" style="background:#64bff3;" data-theme="blue" title="Blue"></div>
+                        <!-- Shown instead of the game when the game is turned off in the settings (saves CPU). -->
+                        <img id="game-frozen-icon" class="game-frozen-icon" src="assets/icon.png" alt="">
                     </div>
                 </div>
             </div>
@@ -70,8 +74,8 @@
             <div id="yt-panel" class="yt-panel hidden">
                 <div class="yt-search-box">
                     <input type="text" id="yt-search-input" placeholder="Search YouTube...">
-                    <button id="yt-clear-btn" style="color: #ff4757; font-size: 14px;" title="Clear Search">🗑</button>
-                    <button id="yt-search-btn">🔍</button>
+                    <button id="yt-clear-btn" title="Clear Search"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+                    <button id="yt-search-btn" title="Search"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
                 </div>
                 <div id="yt-results" class="yt-results-list">
                     <p style="font-size: 8px; color: #7a6a81; text-align:center; margin-top:20px;">SEARCH TO PLAY</p>
@@ -94,22 +98,22 @@
        add-btn = NEXT (the id is confusing, it is not an 'add' button)
        local-file-btn = open a local mp3 (clicks the hidden #file-input) -->
                 <div class="main-btns">
-                    <button id="fav-btn" class="heart-btn">❤</button> 
-                    <button class="nav-btn" id="restart-btn">⏮</button>
+                    <button id="fav-btn" class="heart-btn" title="Add to playlist"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path class="heart-empty" d="M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"/><path class="heart-full" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></button>
+                    <button class="nav-btn" id="restart-btn" title="Previous"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
                     <div class="play-shell">
                         <button id="play-btn">▶</button>
                     </div>
-                    <button class="nav-btn" id="add-btn">⏭</button>
-                    <button class="nav-btn" id="local-file-btn" style="font-size: 16px;">📂</button>
+                    <button class="nav-btn" id="add-btn" title="Next"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+                    <button class="nav-btn" id="local-file-btn" title="Open a local file"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg></button>
                 </div>
 
                 <!-- Loop button, volume slider (0-100, starts at 50) and shuffle button. -->
                 <div class="utility-row">
-                    <button id="loop-btn">🔁</button>
+                    <button id="loop-btn" title="Loop"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
                     <div class="vol-wrapper">
                         <input type="range" id="volume-slider" min="0" max="100" step="2" value="50">
                     </div>
-                    <button id="shuffle-btn">🔀</button>
+                    <button id="shuffle-btn" title="Shuffle"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>
                 </div>
 
                 <!-- Effect buttons. Class 'active' = effect is ON (renderer.js toggles it). Each one has a copy in the Mini Player (pip-fx-...). -->
@@ -199,8 +203,7 @@
                 </div>
             </div>
 
-            <!-- Bottom bar: song title, source text (YouTube/Local) and the resize grip.
-     NOTE: there is no favorite button here. renderer.js has code for an element with id 'pip-fav-btn', but it does not exist now. -->
+            <!-- Bottom bar: song title, source text (YouTube/Local) and the resize grip. -->
             <div class="pip-bottom-bar">
                 <div class="pip-info-row">
                     <div class="pip-song-meta">
@@ -259,6 +262,61 @@
                 </div>
             </div>
         </div>
+
+        <!-- ===== 3b) SETTINGS PANEL ===== Opens when you click the gear button. Uses the same box style as the side panel above.
+             Logic is in src/js/settings.js. Tabs: VISUAL (themes), AUDIO. Each tab is a div with class 'settings-page'. -->
+        <div id="settings-sidebar" class="playlist-sidebar settings-sidebar">
+            <div class="settings-inner">
+                <div class="settings-tabs">
+                    <button class="settings-tab active" data-page="visual">VISUAL</button>
+                    <button class="settings-tab" data-page="audio">AUDIO</button>
+                </div>
+                <div id="settings-page-visual" class="settings-page">
+                <!-- Theme dots. data-theme must be the same name as a [data-theme="..."] block in style.css
+                     ('default' = no data-theme attribute). To add a theme: new dot here + new block in the CSS.
+                     renderer.js finds the dots with the class 'theme-dot' and saves the choice. -->
+                <div class="settings-title">COLOR THEME</div>
+                <div class="theme-grid">
+                    <div class="theme-dot" style="background:#e2d5e7;" data-theme="default" title="Default"></div>
+                    <div class="theme-dot" style="background:#333;" data-theme="black" title="Black"></div>
+                    <div class="theme-dot" style="background:#fdcb6e;" data-theme="banana" title="Banana"></div>
+                    <div class="theme-dot" style="background:#ffcccc;" data-theme="strawberry" title="Strawberry"></div>
+                    <div class="theme-dot" style="background:#64bff3;" data-theme="blueberry" title="Blueberry"></div>
+                    <div class="theme-dot" style="background:#e8d9b5;" data-theme="cassette" title="Cassette"></div>
+                    <div class="theme-dot" style="background:#b3cf4a;" data-theme="gameboy" title="Gameboy"></div>
+                    <div class="theme-dot" style="background:#1a1a2e;" data-theme="neon" title="Neon"></div>
+                    <div class="theme-dot" style="background:#ffcfb3;" data-theme="peach" title="Peach"></div>
+                    <div class="theme-dot" style="background:#c8ecd9;" data-theme="mint" title="Mint"></div>
+                    <div class="theme-dot" style="background:#dcdde1;" data-theme="silver" title="Silver"></div>
+                    <div class="theme-dot" style="background:#1b2a41;" data-theme="midnight" title="Midnight"></div>
+                    <div class="theme-dot" style="background:#7fd1d6;" data-theme="ocean" title="Ocean"></div>
+                    <div class="theme-dot" style="background:#e0707a;" data-theme="cherry" title="Cherry"></div>
+                    <div class="theme-dot" style="background:#3a3a3a;" data-theme="vinyl" title="Vinyl"></div>
+                    <div class="theme-dot" style="background:#8e6bb3;" data-theme="grape" title="Grape"></div>
+                </div>
+                <!-- Button style: settings.js saves the choice and sets data-buttons on <html> (see the RETRO BUTTON STYLE part in style.css). -->
+                <div class="settings-title" style="margin-top: 8px;">BUTTON STYLE</div>
+                <div class="settings-choice" id="button-style-choice">
+                    <button data-style="classic">CLASSIC</button>
+                    <button data-style="retro">RETRO</button>
+                </div>
+                <!-- Basketball game: OFF stops the game loop (less CPU) and shows the app icon instead. -->
+                <div class="settings-title">BASKET GAME</div>
+                <div class="settings-choice" id="game-toggle-choice">
+                    <button data-game="on">ON</button>
+                    <button data-game="off">OFF</button>
+                </div>
+                <!-- UI size: - and + change the size in steps of 5%. main.js saves it (settings.json), so it is used at the next start too. -->
+                <div class="settings-title">UI SIZE</div>
+                <div class="settings-stepper">
+                    <button id="ui-scale-minus">-</button>
+                    <span id="ui-scale-value">100%</span>
+                    <button id="ui-scale-plus">+</button>
+                </div>
+                </div>
+                <div id="settings-page-audio" class="settings-page" style="display: none;"></div>
+            </div>
+        </div>
     </div>
 
     <!-- ===== 4) POPUPS (modals) =====
@@ -267,11 +325,11 @@
     <!-- Prompt popup: text input (new playlist name, rename). Used by showPrompt(). -->
     <div id="custom-prompt-modal" class="custom-modal hidden">
         <div class="custom-modal-content">
-            <h3 id="prompt-title" style="margin-top: 0;">Name</h3>
-            <input type="text" id="prompt-input" style="width: 100%; padding: 8px; margin: 10px 0; box-sizing: border-box; font-family: inherit; border-radius: 4px; border: 1px solid #888;" />
-            <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                <button id="prompt-ok" style="padding: 8px 25px; cursor: pointer; background: #6c5ce7; color: white; border: none; border-radius: 4px; font-weight: bold;"><span>SAVE</span></button>
-                <button id="prompt-cancel" style="padding: 8px 25px; cursor: pointer; border: none; border-radius: 4px; font-weight: bold;"><span>CANCEL</span></button>
+            <h3 id="prompt-title" class="modal-title">Name</h3>
+            <input type="text" id="prompt-input" class="modal-input" />
+            <div class="modal-actions">
+                <button id="prompt-ok" class="modal-btn modal-btn-ok"><span>SAVE</span></button>
+                <button id="prompt-cancel" class="modal-btn"><span>CANCEL</span></button>
             </div>
         </div>
     </div>
@@ -279,10 +337,10 @@
     <!-- Confirm popup: YES / NO. Used by showConfirm() (for example delete a playlist). -->
     <div id="custom-confirm-modal" class="custom-modal hidden">
         <div class="custom-modal-content">
-            <h3 id="confirm-title" style="margin-top: 0; font-size: 14px;">Are you sure?</h3>
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 15px;">
-                <button id="confirm-ok" style="padding: 8px 25px; cursor: pointer; background: #ff4757; color: white; border: none; border-radius: 4px; font-weight: bold;"><span>YES</span></button>
-                <button id="confirm-cancel" style="padding: 8px 25px; cursor: pointer; border: none; border-radius: 4px; font-weight: bold;"><span>NO</span></button>
+            <h3 id="confirm-title" class="modal-title">Are you sure?</h3>
+            <div class="modal-actions">
+                <button id="confirm-ok" class="modal-btn modal-btn-danger"><span>YES</span></button>
+                <button id="confirm-cancel" class="modal-btn"><span>NO</span></button>
             </div>
         </div>
     </div>
@@ -290,11 +348,11 @@
     <!-- 'Add to playlist' popup: shows the playlists as cards (#modal-playlists-grid). Used by openAddTrackModal(). -->
     <div id="add-to-playlist-modal" class="custom-modal hidden">
         <div class="custom-modal-content" style="width: 75%; max-width: 330px; max-height: 65vh; padding: 18px; display: flex; flex-direction: column;">
-            <h3 style="margin-top: 0; text-align: center;">ADD TO PLAYLIST</h3>
+            <h3 class="modal-title" style="text-align: center;">ADD TO PLAYLIST</h3>
             <div id="modal-playlists-grid" class="playlists-grid" style="flex-grow: 1; overflow-y: auto; overflow-x: hidden; margin-bottom: 10px;">
             </div>
-            <div style="display: flex; justify-content: center;">
-                <button id="close-add-modal-btn" style="padding: 8px 25px; cursor: pointer; border: none; border-radius: 4px; font-weight: bold;"><span>CANCEL</span></button>
+            <div class="modal-actions modal-actions-center">
+                <button id="close-add-modal-btn" class="modal-btn"><span>CANCEL</span></button>
             </div>
         </div>
     </div>
@@ -302,10 +360,10 @@
     <!-- Alert popup: simple message with OK. Used by showCustomAlert(). -->
     <div id="custom-alert-modal" class="custom-modal hidden">
         <div class="custom-modal-content">
-            <h3 id="alert-title" style="margin-top: 0; font-size: 14px; color: #ff4757;">Notice</h3>
-            <p id="alert-message" style="font-size: 12px;"></p>
-            <div style="display: flex; justify-content: center; margin-top: 15px;">
-                <button id="alert-ok" style="padding: 8px 25px; cursor: pointer; background: #6c5ce7; color: white; border: none; border-radius: 4px; font-weight: bold;"><span>OK</span></button>
+            <h3 id="alert-title" class="modal-title modal-title-alert">Notice</h3>
+            <p id="alert-message" class="modal-text"></p>
+            <div class="modal-actions modal-actions-center">
+                <button id="alert-ok" class="modal-btn modal-btn-ok"><span>OK</span></button>
             </div>
         </div>
     </div>
@@ -357,6 +415,7 @@
      renderer.js can use require() because nodeIntegration is true in main.js. -->
     <script src="src/js/game.js"></script>
     <script src="src/js/renderer.js"></script>
+    <script src="src/js/settings.js"></script>
 </body>
 
 </html>
