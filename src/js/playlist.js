@@ -5,11 +5,83 @@
 //   playlists = [{ id, name, tracks: [ { title, url, thumbnail, type, ... } ] }]
 //   activeId  = id of the playlist that is selected now
 // Saving: BOTH localStorage and a file (playlists.json in the Electron userData folder).
+// Covers are NOT saved inside playlists.json (see 'Cover files' below).
 // Used by: renderer.js
 
 const fs = require('fs');
 const path = require('path');
 const { ipcRenderer } = require('electron');
+const crypto = require('crypto');
+const { pathToFileURL } = require('url');
+
+// ---- Cover files ----
+// A base64 cover is about 220 KB of text. With many local songs, playlists.json became many MB,
+// and the app read all of it into memory at start and wrote all of it at every save.
+// So covers are image files in the 'covers' folder and track.thumbnail keeps only the file address.
+const EXTENSIONS = { jpeg: 'jpg', jpg: 'jpg', png: 'png', webp: 'webp', gif: 'gif' };
+
+// "data:image/jpeg;base64,...." -> writes covers/<hash>.jpg and returns its file:// address.
+// The name is the hash of the image, so the same cover is saved only one time.
+// Returns null if the text is not a base64 image or the file cannot be written (the caller keeps the old value).
+function dataUrlToFile(dataUrl, coversDir) {
+    if (typeof dataUrl !== 'string') return null;
+    const match = /^data:image\/([a-z0-9.+-]+);base64,/i.exec(dataUrl);
+    if (!match) return null;
+    const ext = EXTENSIONS[match[1].toLowerCase()];
+    if (!ext) return null;
+    try {
+        const buffer = Buffer.from(dataUrl.slice(match[0].length), 'base64');
+        if (!buffer.length) return null;
+        const name = crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 20) + '.' + ext;
+        const filePath = path.join(coversDir, name);
+        if (!fs.existsSync(filePath)) {
+            fs.mkdirSync(coversDir, { recursive: true });
+            fs.writeFileSync(filePath, buffer);
+        }
+        return pathToFileURL(filePath).href;
+    } catch (e) {
+        console.error('Error saving cover file', e);
+        return null;
+    }
+}
+
+// Goes through all tracks and changes every base64 cover to a file address (in place).
+// Returns how many covers were changed.
+function moveCoversToFiles(playlists, coversDir) {
+    let changed = 0;
+    for (const p of playlists) {
+        for (const t of p.tracks) {
+            if (typeof t.thumbnail === 'string' && t.thumbnail.startsWith('data:')) {
+                const fileUrl = dataUrlToFile(t.thumbnail, coversDir);
+                if (fileUrl) {
+                    t.thumbnail = fileUrl;
+                    changed++;
+                }
+            }
+        }
+    }
+    return changed;
+}
+
+// Deletes cover files that no track uses any more (for example after a song or playlist is deleted).
+function removeUnusedCovers(playlists, coversDir) {
+    try {
+        if (!fs.existsSync(coversDir)) return;
+        const used = new Set();
+        for (const p of playlists) {
+            for (const t of p.tracks) {
+                if (typeof t.thumbnail === 'string' && t.thumbnail.startsWith('file:')) {
+                    used.add(path.basename(decodeURIComponent(t.thumbnail)));
+                }
+            }
+        }
+        for (const name of fs.readdirSync(coversDir)) {
+            if (!used.has(name)) fs.unlinkSync(path.join(coversDir, name));
+        }
+    } catch (e) {
+        console.error('Error cleaning cover files', e);
+    }
+}
 
 class PlaylistManager {
     constructor() {
@@ -17,6 +89,7 @@ class PlaylistManager {
         // IPC channel name: 'get-user-data-path' (it is handled in main.js)
         this.userDataPath = ipcRenderer.sendSync('get-user-data-path');
         this.jsonPath = path.join(this.userDataPath, 'playlists.json');
+        this.coversDir = path.join(this.userDataPath, 'covers');
         
         // ---- Load data. Order: 1) playlists.json file  2) old localStorage  3) empty default ----
         let loaded = false;
@@ -69,6 +142,20 @@ class PlaylistManager {
         if (!this.getPlaylist(this.activeId)) {
             this.activeId = this.playlists[0].id;
         }
+
+        // Old versions saved covers as big base64 texts. Move them to image files one time.
+        // The old playlists.json is copied to playlists.json.bak first (only if there is no .bak yet), so nothing is lost.
+        const hasBase64Covers = this.playlists.some(p => p.tracks.some(t => typeof t.thumbnail === 'string' && t.thumbnail.startsWith('data:')));
+        if (hasBase64Covers) {
+            try {
+                const bakPath = this.jsonPath + '.bak';
+                if (fs.existsSync(this.jsonPath) && !fs.existsSync(bakPath)) fs.copyFileSync(this.jsonPath, bakPath);
+            } catch (e) {
+                console.error("Error making playlists.json.bak", e);
+            }
+            this.save(); // save() changes the covers to files
+        }
+        removeUnusedCovers(this.playlists, this.coversDir);
     }
 
     // The track array of the active playlist (getter, use it like a property: this.activeList)
@@ -103,7 +190,7 @@ class PlaylistManager {
     }
 
     // Select a playlist (the one that the UI shows and adds songs to).
-    // We do NOT call save() here: the playlists did not change, and saving them is slow when there are big covers.
+    // We do NOT call save() here: the playlists did not change, so there is nothing new to save.
     // The choice is kept in localStorage and is also written to playlists.json at the next save().
     setActive(id) {
         if (this.getPlaylist(id)) {
@@ -134,10 +221,11 @@ class PlaylistManager {
 
     // Save everything. Two places: playlists.json (main one) and a small backup in localStorage.
     // Every method above that changes data calls this.
-    // NOTE: covers of local songs are saved inside the tracks as big base64 texts (can be many MB).
-    // So the big file is written one time, and the localStorage backup has no base64 covers (it was the slow part).
+    // Covers that are still base64 (a new local song) are written to the covers folder first,
+    // so playlists.json stays small and fast to write.
     save() {
         localStorage.setItem('activePlaylistId', this.activeId);
+        moveCoversToFiles(this.playlists, this.coversDir);
         try {
             // Write to a temp file first, then rename. If the app crashes while saving,
             // playlists.json is not broken.
@@ -151,16 +239,10 @@ class PlaylistManager {
     }
 
     // Small backup in localStorage (used only if playlists.json is missing or broken at the next start).
-    // Base64 covers are replaced with the app icon, the app gets the real cover again when the song plays.
+    // Covers are file addresses now, so this stays small.
     _saveBackup() {
         try {
-            const light = this.playlists.map(p => ({
-                ...p,
-                tracks: p.tracks.map(t => (typeof t.thumbnail === 'string' && t.thumbnail.startsWith('data:'))
-                    ? { ...t, thumbnail: 'assets/icon.png' }
-                    : t)
-            }));
-            localStorage.setItem('myPlaylists', JSON.stringify({ playlists: light }));
+            localStorage.setItem('myPlaylists', JSON.stringify({ playlists: this.playlists }));
         } catch (e) {
             console.error("Error saving playlist backup", e);
         }
