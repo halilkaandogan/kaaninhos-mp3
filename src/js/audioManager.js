@@ -72,6 +72,8 @@ class AudioManager {
         this.muffleOn = false;
 
         this.panInterval = null;     // timer id for the 8D effect
+        this.panOn = false;          // 8D is ON (the timer runs only while music plays, see below)
+        this.panAngle = 0;           // where the 8D sound is now (kept, so it goes on from the same place after a pause)
         this.suspendTimeout = null;  // timer id for auto-suspend after pause (save CPU)
         this.currentSpeedMode = 'normal'; // 'normal' | 'slow' | 'fast'
 
@@ -81,6 +83,10 @@ class AudioManager {
         this.audio.addEventListener('canplay', () => this._applySpeed());
         this.audio.addEventListener('play', () => this._applySpeed());
         this.audio.addEventListener('playing', () => this._applySpeed());
+        // The 8D timer runs only while the music plays (no CPU work when paused or when the song ended).
+        this.audio.addEventListener('playing', () => { if (this.panOn) this._start8DTimer(); });
+        this.audio.addEventListener('pause', () => this._stop8DTimer());
+        this.audio.addEventListener('ended', () => this._stop8DTimer());
         // If something changes the rate to a wrong value, put it back.
         this.audio.addEventListener('ratechange', () => {
             if (this.currentSpeedMode === 'slow' && this.audio.playbackRate !== this.amounts.slow) {
@@ -143,7 +149,9 @@ class AudioManager {
 
     // Play if paused, pause if playing. Returns true if music is playing now.
     togglePlay() {
-        if (this.audio.paused) this.play();
+        // .catch: a dead stream link must not give an "Uncaught (in promise)" error.
+        // The 'error' event of the audio element handles it (see onError and renderer.js).
+        if (this.audio.paused) this.play().catch(() => {});
         else this.pause();
         return !this.audio.paused;
     }
@@ -187,32 +195,42 @@ class AudioManager {
     }
 
     // 8D audio: sound moves left <-> right slowly (use headphones).
-    // We change left and right volume with a timer (every 25 ms).
+    // We change left and right volume with a timer (every 25 ms). The timer runs only while the music plays.
     set8D(active) {
-        // always stop the old timer first (no double timers)
-        if (this.panInterval) {
-            clearInterval(this.panInterval);
-            this.panInterval = null;
-        }
+        this.panOn = active;
+        this._stop8DTimer();
 
         if (active) {
-            let angle = 0;
-            this.panInterval = setInterval(() => {
-                angle += this.amounts.panSpeed; // speed of moving. Bigger = faster (0.015 by default)
-                const pos = (Math.sin(angle) + 1) / 2; // goes between 0 (left) and 1 (right)
-                const now = this.ctx.currentTime;
-                // 0.15 = minimum volume on a side, so the other ear never gets full silence
-                const lVal = 0.15 + 0.85 * Math.cos(pos * (Math.PI / 2));
-                const rVal = 0.15 + 0.85 * Math.sin(pos * (Math.PI / 2));
-                // setTargetAtTime = smooth change (no clicking sound)
-                this.leftGain.gain.setTargetAtTime(lVal, now, 0.03);
-                this.rightGain.gain.setTargetAtTime(rVal, now, 0.03);
-            }, 25);
+            this.panAngle = 0;
+            if (!this.audio.paused) this._start8DTimer();
         } else {
             // effect off: go back to normal volume on both sides
             const now = this.ctx.currentTime;
             this.leftGain.gain.setTargetAtTime(1, now, 0.03);
             this.rightGain.gain.setTargetAtTime(1, now, 0.03);
+        }
+    }
+
+    // Start the 8D timer (only one timer at a time).
+    _start8DTimer() {
+        if (this.panInterval) return;
+        this.panInterval = setInterval(() => {
+            this.panAngle += this.amounts.panSpeed; // speed of moving. Bigger = faster (0.015 by default)
+            const pos = (Math.sin(this.panAngle) + 1) / 2; // goes between 0 (left) and 1 (right)
+            const now = this.ctx.currentTime;
+            // 0.15 = minimum volume on a side, so the other ear never gets full silence
+            const lVal = 0.15 + 0.85 * Math.cos(pos * (Math.PI / 2));
+            const rVal = 0.15 + 0.85 * Math.sin(pos * (Math.PI / 2));
+            // setTargetAtTime = smooth change (no clicking sound)
+            this.leftGain.gain.setTargetAtTime(lVal, now, 0.03);
+            this.rightGain.gain.setTargetAtTime(rVal, now, 0.03);
+        }, 25);
+    }
+
+    _stop8DTimer() {
+        if (this.panInterval) {
+            clearInterval(this.panInterval);
+            this.panInterval = null;
         }
     }
 
@@ -246,6 +264,12 @@ class AudioManager {
     // callback is called when the song finishes (usually play next song here)
     onEnded(callback) {
         this.audio.onended = callback;
+    }
+
+    // callback is called when the song cannot load or stops with an error
+    // (for example an old YouTube link that does not work any more).
+    onError(callback) {
+        this.audio.onerror = callback;
     }
 
 
