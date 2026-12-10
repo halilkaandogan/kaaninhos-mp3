@@ -10,11 +10,16 @@ const { execFile } = require('child_process');
 const https = require('https');
 const http = require('http');
 
+// keepAlive = reuse the open connection for the next request (the Spotify import asks for one cover per song).
+const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 6 });
+
 class PlaylistImporter {
     // getYtDlpPath = a function from main.js that returns the path of yt-dlp.exe
     // (we use a function because the path can be different in dev and in the built app)
     constructor(getYtDlpPath) {
         this.getYtDlpPath = getYtDlpPath;
+        // The yt-dlp process of the YouTube import that runs now (null = none). cancelYouTubeImport() stops it.
+        this.youtubeChild = null;
     }
 
     // Check the link and return 'spotify' | 'youtube' | null (null = not supported)
@@ -33,6 +38,7 @@ class PlaylistImporter {
             if (!/^https?:\/\//i.test(url)) { reject(new Error('Invalid URL')); return; }
             const client = url.startsWith('https') ? https : http;
             const req = client.get(url, {
+                agent: client === https ? httpsAgent : undefined,
                 headers: {
                     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
                     'Accept-Language': 'en-US,en;q=0.9'
@@ -172,8 +178,12 @@ class PlaylistImporter {
         // execFile has no shell, so the URL cannot run extra commands (command injection).
         const args = ['--flat-playlist', '--dump-json', '--no-warnings', '--', url];
 
+        // Stop an older import that may still run.
+        this.cancelYouTubeImport();
         return new Promise((resolve, reject) => {
-            const child = execFile(ytDlp, args, { maxBuffer: 1024 * 1024 * 50, windowsHide: true }, (error, stdout) => {
+            // timeout 5 minutes = yt-dlp is stopped if it hangs (a very big playlist still fits in this time).
+            const child = execFile(ytDlp, args, { maxBuffer: 1024 * 1024 * 50, windowsHide: true, timeout: 300000 }, (error, stdout) => {
+                if (this.youtubeChild === child) this.youtubeChild = null;
                 if (error) {
                     reject(new Error('yt-dlp playlist extraction failed'));
                     return;
@@ -196,7 +206,16 @@ class PlaylistImporter {
                 });
                 resolve(tracks);
             });
+            this.youtubeChild = child;
         });
+    }
+
+    // Stop the running YouTube import (the user pressed cancel or closed the popup).
+    cancelYouTubeImport() {
+        if (this.youtubeChild) {
+            try { this.youtubeChild.kill(); } catch (e) { }
+            this.youtubeChild = null;
+        }
     }
 
     // Search YouTube with a search function from main.js (ytSearchFn, probably the yt-search package).
