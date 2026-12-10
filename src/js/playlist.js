@@ -201,15 +201,29 @@ class PlaylistManager {
 
     // Add a track to the ACTIVE playlist. Same url cannot be added two times.
     // Returns true if added, false if it was already there.
-    add(track) {
-        const list = this.activeList;
-        const exists = list.some(t => t.url === track.url);
-        if (!exists) {
-            list.push(track);
-            this.save();
-            return true;
-        }
-        return false;
+    // shouldSave = false is used by the playlist import: it adds many songs and calls save() itself
+    // only a few times, not after every song (every save writes the whole playlists.json).
+    add(track, shouldSave = true) {
+        return this.addTo(this.activeId, track, shouldSave);
+    }
+
+    // Same as add(), but for any playlist (used by drag and drop onto a playlist card).
+    addTo(playlistId, track, shouldSave = true) {
+        const p = this.getPlaylist(playlistId);
+        if (!p) return false;
+        if (p.tracks.some(t => t.url === track.url)) return false;
+        p.tracks.push(track);
+        if (shouldSave) this.save();
+        return true;
+    }
+
+    // Remove these track objects from a playlist (used by the playlist checker). Saves one time.
+    removeTracks(playlistId, tracks) {
+        const p = this.getPlaylist(playlistId);
+        if (!p) return;
+        const toRemove = new Set(tracks);
+        p.tracks = p.tracks.filter(t => !toRemove.has(t));
+        this.save();
     }
 
     // Remove a track from the ACTIVE playlist by its url (url is the unique id of a track)
@@ -226,23 +240,25 @@ class PlaylistManager {
     save() {
         localStorage.setItem('activePlaylistId', this.activeId);
         moveCoversToFiles(this.playlists, this.coversDir);
+        // Make the JSON text only one time, the file and the backup use the same text.
+        const json = JSON.stringify({ playlists: this.playlists, activeId: this.activeId });
         try {
             // Write to a temp file first, then rename. If the app crashes while saving,
             // playlists.json is not broken.
             const tmpPath = this.jsonPath + '.tmp';
-            fs.writeFileSync(tmpPath, JSON.stringify({ playlists: this.playlists, activeId: this.activeId }), 'utf8');
+            fs.writeFileSync(tmpPath, json, 'utf8');
             fs.renameSync(tmpPath, this.jsonPath);
         } catch (e) {
             console.error("Error saving playlists.json", e);
         }
-        this._saveBackup();
+        this._saveBackup(json);
     }
 
     // Small backup in localStorage (used only if playlists.json is missing or broken at the next start).
-    // Covers are file addresses now, so this stays small.
-    _saveBackup() {
+    // Covers are file addresses now, so this stays small. The loader reads only 'playlists' from it.
+    _saveBackup(json) {
         try {
-            localStorage.setItem('myPlaylists', JSON.stringify({ playlists: this.playlists }));
+            localStorage.setItem('myPlaylists', json);
         } catch (e) {
             console.error("Error saving playlist backup", e);
         }

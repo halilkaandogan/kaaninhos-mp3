@@ -310,6 +310,16 @@ function renderPlaylistsGrid() {
     addCard.ondrop = (e) => {
         e.preventDefault();
         addCard.classList.remove('drag-over');
+        // Files or a YouTube song dropped here -> make a new playlist for them.
+        // Name = the dropped folder (or file) name, max 12 characters like the other names.
+        if (dragHasFiles(e) || dragHasYtTrack(e)) {
+            const firstFile = dragHasFiles(e) && e.dataTransfer.files[0] ? e.dataTransfer.files[0].path : '';
+            const name = (firstFile ? path.basename(firstFile, path.extname(firstFile)) : 'New List').trim().substring(0, 12) || 'New List';
+            const newId = playlistMgr.createPlaylist(name);
+            handlePlaylistDrop(e, newId, true);
+            setTimeout(() => renderPlaylistsGrid(), 0);
+            return;
+        }
         const data = e.dataTransfer.getData('text/plain');
         if (data && data.startsWith('playlist_')) {
             const fromIndex = parseInt(data.replace('playlist_', ''));
@@ -370,6 +380,8 @@ function renderPlaylistsGrid() {
         card.ondrop = (e) => {
             e.preventDefault();
             card.classList.remove('drag-over');
+            // Files from Windows Explorer or a song from the YouTube search -> add to this playlist (playlistTools.js).
+            if (handlePlaylistDrop(e, p.id)) return;
             const data = e.dataTransfer.getData('text/plain');
             if (data && data.startsWith('playlist_')) {
                 const fromIndex = parseInt(data.replace('playlist_', ''));
@@ -380,10 +392,11 @@ function renderPlaylistsGrid() {
             } else if (data && data.startsWith('track_')) {
                 const trackIdx = parseInt(data.replace('track_', ''));
                 const activeP = playlistMgr.getPlaylist(playlistMgr.activeId);
-                if (activeP && p.id !== activeP.id) {
+                if (activeP && p.id !== activeP.id && activeP.tracks[trackIdx]) {
                     const track = activeP.tracks[trackIdx];
                     activeP.tracks.splice(trackIdx, 1);
-                    p.tracks.push(track);
+                    // Do not add the same song two times (a playlist must not have the same url twice).
+                    if (!p.tracks.some(t => t.url === track.url)) p.tracks.push(track);
                     playlistMgr.save();
                     renderPlaylistDetail(); 
                 }
@@ -574,6 +587,8 @@ el.listToggle.onclick = () => {
         if (typeof closeSettingsPanel === 'function') closeSettingsPanel(true);
         ipcRenderer.send('resize-window', 635, 545);
         el.playlistSidebar.classList.add('active');
+        // The lists are not drawn while the panel is closed (see refreshSidebarLists), so draw them now.
+        refreshSidebarLists();
     } else {
         el.playlistSidebar.classList.remove('active');
         playlistResizeTimeout = setTimeout(() => {
@@ -592,7 +607,21 @@ el.listToggle.onclick = () => {
 //   - LOCAL: read the cover from the file if there is none, then play the file path directly.
 //   - after it starts: update title, play button, heart, preload the next song, redraw lists, sync Mini Player
 // Effects 'slow'/'fast' are set again here because a new song can reset the speed.
+// playRequestId: every call gets a new number. After each await we check it, so if the user clicked
+// another song in the meantime, the old (slower) answer does not start the wrong song.
+let playRequestId = 0;
+
+// Redraw the song lists of the side panel, but only when the panel is open.
+// A big playlist has many rows, and building them on every song change is slow for nothing.
+function refreshSidebarLists() {
+    if (!isPlaylistOpen) return;
+    if (el.playlistDetailView.style.display !== 'none') renderPlaylistDetail();
+    renderQueue();
+}
+
 async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
+    const requestId = ++playRequestId;
+    streamRecoverTried = false;
     if (!isFromQueue) {
         let pId = forcePlaylistId || playlistMgr.activeId;
         let p = playlistMgr.getPlaylist(pId);
@@ -610,24 +639,21 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
     // YouTube song
     if (track.type === 'youtube') {
         let result = await ipcRenderer.invoke('yt-get-stream', track.url);
+        if (requestId !== playRequestId) return;
         if (!result.success) {
             result = await ipcRenderer.invoke('yt-get-stream', track.url, true);
+            if (requestId !== playRequestId) return;
         }
         if (result.success) {
-            player.play(result.url).catch(async () => {
-                const retry = await ipcRenderer.invoke('yt-get-stream', track.url, true);
-                if (retry.success) {
-                    player.play(retry.url).catch(() => {});
-                }
-            });
+            // If the link does not work, the 'error' event gets a new link (see recoverStream below).
+            player.play(result.url).catch(() => {});
             el.title.innerText = track.title.toUpperCase();
             
             currentTrackData = track;
             el.playBtn.innerText = "❚❚";
             checkFavStatus();
             preloadNextTrack();
-            renderPlaylistDetail();
-            renderQueue();
+            refreshSidebarLists();
             syncPipTrackInfo(track);
         } else {
             showCustomAlert("Broken link or no internet.", "Error");
@@ -643,16 +669,16 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
                     playlistMgr.save();
                 }
             } catch (e) { }
+            if (requestId !== playRequestId) return;
         }
         player.play(track.url);
         el.title.innerText = track.title.toUpperCase();
-        
+
         currentTrackData = track;
         el.playBtn.innerText = "❚❚";
         checkFavStatus();
         preloadNextTrack();
-        renderPlaylistDetail();
-        renderQueue();
+        refreshSidebarLists();
         syncPipTrackInfo(track);
     }
 }
@@ -819,6 +845,13 @@ el.ytSearchBtn.onclick = async () => {
                 </div>
             `;
             
+            // Drag the result onto a playlist card (or the open playlist) to add it there (see playlistTools.js).
+            div.draggable = true;
+            div.ondragstart = (e) => {
+                e.dataTransfer.setData(YT_DRAG_TYPE, JSON.stringify({ title: v.title, url: v.url, thumbnail: v.thumbnail }));
+                e.dataTransfer.effectAllowed = 'copy';
+            };
+
             div.onclick = (e) => {
                 if(e.target.closest('.add-fav-btn') || e.target.closest('.add-queue-btn-yt')) return;
                 playTrack({ title: v.title, url: v.url, thumbnail: v.thumbnail, type: 'youtube' });
@@ -864,6 +897,13 @@ if (el.restartBtn) el.restartBtn.onclick = () => player.setTime(0);
 let preloadedNextTrackData = null;
 let isShuffleEnabled = false;
 
+// The playlist that next/prev use: the last playlist a song was played from.
+// If that playlist was deleted, use the open (active) playlist, else next/prev would do nothing.
+function getPlayingPlaylistId() {
+    if (lastPlaylistId && playlistMgr.getPlaylist(lastPlaylistId)) return lastPlaylistId;
+    return playlistMgr.activeId;
+}
+
 // Preload: find the next song and ask main.js for its stream link now (it goes to the cache in main.js).
 // Order is the same as playNext: queue first, then playlist (random if shuffle is on).
 function preloadNextTrack() {
@@ -871,7 +911,7 @@ function preloadNextTrack() {
         if (queue[0].type === 'youtube') ipcRenderer.invoke('yt-get-stream', queue[0].url).catch(() => {});
         return;
     }
-    const pId = lastPlaylistId || playlistMgr.activeId;
+    const pId = getPlayingPlaylistId();
     const p = playlistMgr.getPlaylist(pId);
     if (!p || p.tracks.length === 0) return;
     const list = p.tracks;
@@ -879,11 +919,10 @@ function preloadNextTrack() {
     let refTrack = lastPlaylistTrack || currentTrackData;
     if (!refTrack) return;
     if (isShuffleEnabled) {
-        if (list.length > 1) {
-            let rIdx = Math.floor(Math.random() * list.length);
-            while (list[rIdx].url === refTrack.url) rIdx = Math.floor(Math.random() * list.length);
-            nextTrack = list[rIdx];
-        } else nextTrack = list[0];
+        // Pick a random song that is not the current one. (The old while loop never ended
+        // if every song in the list had the same url, and the app froze.)
+        const others = list.filter(t => t.url !== refTrack.url);
+        nextTrack = others.length ? others[Math.floor(Math.random() * others.length)] : list[0];
     } else {
         const idx = list.findIndex(t => t.url === refTrack.url);
         if (idx !== -1 && idx < list.length - 1) nextTrack = list[idx + 1];
@@ -902,7 +941,7 @@ function playNext() {
         playTrack(nextTrack, null, true);
         return;
     }
-    const pId = lastPlaylistId || playlistMgr.activeId;
+    const pId = getPlayingPlaylistId();
     const p = playlistMgr.getPlaylist(pId);
     if (!p || p.tracks.length === 0) return;
     const list = p.tracks;
@@ -925,7 +964,7 @@ function playNext() {
 
 // Go to the previous song in the playlist (from the first song it goes to the last one).
 function playPrev() {
-    const pId = lastPlaylistId || playlistMgr.activeId;
+    const pId = getPlayingPlaylistId();
     const p = playlistMgr.getPlaylist(pId);
     if (!p || p.tracks.length === 0) return;
     const list = p.tracks;
@@ -986,6 +1025,37 @@ el.shuffle.onclick = () => {
 player.onEnded(() => {
     if (!el.loop.classList.contains('active')) playNext();
 });
+
+// ---- Broken YouTube link ----
+// YouTube stream links stop working after some hours. If the song was paused for a long time
+// (or the link was bad from the start), the audio element gives an 'error'. Then we get a NEW link
+// and go on from the same second. Only one try, until the song plays again, so it never loops forever.
+let streamRecoverTried = false;
+player.audio.addEventListener('playing', () => { streamRecoverTried = false; });
+
+async function recoverStream() {
+    const track = currentTrackData;
+    if (!track || track.type !== 'youtube' || streamRecoverTried) return;
+    streamRecoverTried = true;
+    const requestId = playRequestId;
+    const resumeAt = player.currentTime || 0;
+    el.title.innerText = "LOADING...";
+    const result = await ipcRenderer.invoke('yt-get-stream', track.url, true);
+    // The user started another song in the meantime -> do nothing.
+    if (requestId !== playRequestId) return;
+    el.title.innerText = track.title.toUpperCase();
+    if (!result.success) {
+        el.playBtn.innerText = "▶";
+        updatePipPlayIcon(false);
+        return;
+    }
+    player.play(result.url).then(() => {
+        if (resumeAt > 0) player.currentTime = resumeAt;
+    }).catch(() => {});
+    el.playBtn.innerText = "❚❚";
+    updatePipPlayIcon(true);
+}
+player.onError(recoverStream);
 
 // ---- Progress bar ----
 // isDragging = user is moving the bar, so we do not update it from the audio time (it would jump).
@@ -1214,6 +1284,7 @@ function openImportModal() {
 function closeImportModal() {
     el.importModal.classList.add('hidden');
     importCancelled = true;
+    ipcRenderer.send('import-cancel');
 }
 
 el.importCloseBtn.onclick = closeImportModal;
@@ -1235,6 +1306,7 @@ el.importDoneBtn.onclick = () => {
 el.importCancelBtn.onclick = () => {
     importCancelled = true;
     el.importCancelBtn.style.display = 'none';
+    ipcRenderer.send('import-cancel');
 };
 
 // Add one line to the import log. status: 'ok' = ✓, 'fail' = ✗, anything else ('skip') = ⊘ (already in the playlist).
@@ -1286,7 +1358,7 @@ el.importStartBtn.onclick = async () => {
 };
 
 // YouTube import: ask main.js for ALL tracks ('import-youtube-tracks', waits until yt-dlp finishes),
-// make a new playlist, and add the songs one by one (45 ms delay so the progress bar can be seen).
+// make a new playlist, and add the songs one by one.
 // Duplicates are skipped (playlist.add returns false).
 // NOTE: main.js does not send 'title' for this call, so the playlist name is always 'YT Music' (max 12 chars).
 async function importYouTubePlaylist(url) {
@@ -1297,6 +1369,13 @@ async function importYouTubePlaylist(url) {
     const result = await ipcRenderer.invoke('import-youtube-tracks', url);
     const tracks = (result && result.tracks && Array.isArray(result.tracks)) ? result.tracks : [];
 
+    if (importCancelled) {
+        el.importProgressLabel.innerText = 'Import cancelled.';
+        el.importStats.innerText = '';
+        el.importCancelBtn.style.display = 'none';
+        el.importDoneBtn.style.display = 'block';
+        return;
+    }
     if (!result.success || tracks.length === 0) {
         el.importProgressLabel.innerText = 'Failed to load playlist.';
         el.importStats.innerText = result.error || 'No tracks found.';
@@ -1312,6 +1391,9 @@ async function importYouTubePlaylist(url) {
 
     let added = 0;
     let failed = 0;
+    // Small wait after every song, so you can see the list filling. Short lists use 45 ms per song (the old feel),
+    // long lists wait less, so the whole animation takes only about 4 seconds (min 8 ms per song).
+    const stepDelay = Math.max(8, Math.min(45, Math.round(4000 / tracks.length)));
 
     for (let i = 0; i < tracks.length; i++) {
         if (importCancelled) break;
@@ -1326,7 +1408,9 @@ async function importYouTubePlaylist(url) {
             url: track.url,
             thumbnail: track.thumbnail || 'assets/icon.png',
             type: 'youtube'
-        });
+        }, false);
+        // Save every 25 songs (not after every song), so a crash in a long import loses only a few songs.
+        if (i % 25 === 24) playlistMgr.save();
 
         if (wasAdded) {
             added++;
@@ -1337,8 +1421,9 @@ async function importYouTubePlaylist(url) {
         }
 
         el.importStats.innerText = added + ' added \u00B7 ' + failed + ' failed \u00B7 ' + (tracks.length - i - 1) + ' remaining';
-        await new Promise(r => setTimeout(r, 45));
+        await new Promise(r => setTimeout(r, stepDelay));
     }
+    playlistMgr.save();
 
     el.importProgressLabel.innerText = importCancelled ? 'Import cancelled.' : 'Import completed!';
     el.importProgressFill.style.width = '100%';
@@ -1359,6 +1444,15 @@ async function importSpotifyPlaylist(url) {
     const result = await ipcRenderer.invoke('import-spotify-tracks', url);
     const spotifyTracks = (result && result.tracks && Array.isArray(result.tracks)) ? result.tracks : (Array.isArray(result) ? result : []);
 
+    // Cancelled while the list was loading: do not make an empty playlist.
+    if (importCancelled) {
+        el.importProgressLabel.innerText = 'Import cancelled.';
+        el.importStats.innerText = '';
+        el.importCancelBtn.style.display = 'none';
+        el.importDoneBtn.style.display = 'block';
+        return;
+    }
+
     if (!result.success || spotifyTracks.length === 0) {
         el.importProgressLabel.innerText = 'Failed to load playlist.';
         el.importStats.innerText = result.error || 'No tracks found. Make sure the playlist is public.';
@@ -1375,8 +1469,22 @@ async function importSpotifyPlaylist(url) {
     let matched = 0;
     let failed = 0;
 
+    // Matching one song = one or two YouTube searches (about 1-2 seconds). We run SPOTIFY_PARALLEL searches
+    // at the same time, so the import is about 4 times faster. The songs are still added in the Spotify order:
+    // we wait for song i, and songs i+1 .. i+3 are already searching in the background.
+    // (Do not make this number much bigger: YouTube can block too many searches at once.)
+    const SPOTIFY_PARALLEL = 4;
+    const pending = [];
+    const startMatch = (j) => {
+        if (j < spotifyTracks.length && !pending[j]) {
+            pending[j] = ipcRenderer.invoke('import-match-spotify', spotifyTracks[j]).catch(() => ({ success: false }));
+        }
+    };
+
     for (let i = 0; i < spotifyTracks.length; i++) {
         if (importCancelled) break;
+
+        for (let j = i; j < i + SPOTIFY_PARALLEL; j++) startMatch(j);
 
         const st = spotifyTracks[i];
         const displayName = st.title + (st.artist ? ' - ' + st.artist : '');
@@ -1384,7 +1492,9 @@ async function importSpotifyPlaylist(url) {
         el.importProgressFill.style.width = pct + '%';
         el.importProgressLabel.innerText = 'Matched tracks: ' + (i + 1) + '/' + spotifyTracks.length;
 
-        const matchResult = await ipcRenderer.invoke('import-match-spotify', st);
+        const matchResult = await pending[i];
+        pending[i] = true; // the answer is used, do not keep it in memory (true = "already started")
+        if (importCancelled) break;
 
         if (matchResult.success && matchResult.track) {
             const wasAdded = playlistMgr.add({
@@ -1392,7 +1502,8 @@ async function importSpotifyPlaylist(url) {
                 url: matchResult.track.url,
                 thumbnail: matchResult.track.thumbnail || 'assets/icon.png',
                 type: 'youtube'
-            });
+            }, false);
+            if (i % 25 === 24) playlistMgr.save();
             if (wasAdded) {
                 matched++;
                 importLogAdd(displayName, 'ok');
@@ -1407,6 +1518,7 @@ async function importSpotifyPlaylist(url) {
 
         el.importStats.innerText = matched + ' added \u00B7 ' + failed + ' failed \u00B7 ' + (spotifyTracks.length - i - 1) + ' remaining';
     }
+    playlistMgr.save();
 
     el.importProgressLabel.innerText = importCancelled ? 'Import cancelled.' : 'Import completed!';
     el.importProgressFill.style.width = '100%';
