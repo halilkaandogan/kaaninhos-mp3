@@ -407,20 +407,25 @@ function createWindow() {
 //   MP3 (ID3 tag): frame 'APIC'    |    M4A/MP4: atom 'covr'
 // Returns a data URL string ("data:image/jpeg;base64,...") or null if no cover.
 // It is a simple way, so it may fail for some files (then the UI shows no cover).
-function extractLocalCover(filePath) {
-  let fd = null;
+// The file is read with async calls, so the main process (window, shortcuts) does not stop while it reads.
+// Files that have no cover are remembered in noCoverPaths, so the same file is not read again
+// every time the song plays (renderer.js and miniPlayer.js both ask for the cover).
+const noCoverPaths = new Set();
+
+async function extractLocalCover(filePath) {
+  // Only accept a string path with an audio file extension.
+  if (typeof filePath !== 'string' || !COVER_EXTENSIONS.includes(path.extname(filePath).toLowerCase())) return null;
+  if (noCoverPaths.has(filePath)) return null;
+  let handle = null;
   try {
-    // Only accept a string path with an audio file extension.
-    if (typeof filePath !== 'string' || !COVER_EXTENSIONS.includes(path.extname(filePath).toLowerCase())) return null;
-    if (!fs.existsSync(filePath)) return null;
-    const stat = fs.statSync(filePath);
+    const stat = await fs.promises.stat(filePath);
     if (!stat.isFile()) return null;
-    fd = fs.openSync(filePath, 'r');
+    handle = await fs.promises.open(filePath, 'r');
     const readLength = Math.min(1024 * 1024 * 4, stat.size);
     const buf = Buffer.alloc(readLength);
-    fs.readSync(fd, buf, 0, readLength, 0);
-    fs.closeSync(fd);
-    fd = null;
+    await handle.read(buf, 0, readLength, 0);
+    await handle.close();
+    handle = null;
 
     // MP3 way: find the APIC frame, read its size, then find the start of the image (JPEG or PNG signature).
     const apicIdx = buf.indexOf('APIC');
@@ -460,16 +465,18 @@ function extractLocalCover(filePath) {
         }
       }
     }
+    // The file was read without problems but has no cover.
+    noCoverPaths.add(filePath);
   } catch (e) {
-    // Close the file if an error happened before closeSync (stops a file handle leak).
-    if (fd !== null) { try { fs.closeSync(fd); } catch (err) { } }
+    // Close the file if an error happened before close (stops a file handle leak).
+    if (handle !== null) { try { await handle.close(); } catch (err) { } }
   }
   return null;
 }
 
 // IPC: renderer sends a file path, gets the cover (data URL) or null.
 ipcMain.handle('get-local-cover', async (event, filePath) => {
-  return extractLocalCover(filePath);
+  return await extractLocalCover(filePath);
 });
 
 // Seconds -> text. 75 -> '1:15', 3725 -> '1:02:05'. Used for yt-dlp search results.
@@ -488,10 +495,15 @@ function formatDurationSec(sec) {
 // searchYouTubeVideos() will use yt-dlp as a backup.
 // Returns [{ title, timestamp, channel, views, videoId, thumbnail, url }], max "limit" videos.
 // timestamp = text like "3:45". views = number. Timeout = 10 seconds.
+// keepAlive = the connection to YouTube stays open and the next search uses it again
+// (no new TLS handshake for every search, this helps a lot in the Spotify import with many searches).
+const youtubeAgent = new https.Agent({ keepAlive: true, maxSockets: 6 });
+
 function searchYouTubeDirect(query, limit = 15) {
   return new Promise((resolve, reject) => {
     const searchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query) + '&hl=en&gl=US';
     const req = https.get(searchUrl, {
+      agent: youtubeAgent,
       maxHeaderSize: 131072,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -635,6 +647,24 @@ ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) =>
     delete streamCache[videoUrl];
   }
 
+  // The same song is already asked (for example the preload of the next song is still running and the user
+  // presses next): wait for that answer, do not start a second yt-dlp.
+  const key = videoUrl + (forceRefresh ? '|refresh' : '');
+  if (streamRequests.has(key)) return streamRequests.get(key);
+  const request = getStreamWithYtDlp(videoUrl);
+  streamRequests.set(key, request);
+  try {
+    return await request;
+  } finally {
+    streamRequests.delete(key);
+  }
+});
+
+// Stream requests that are running now. key = video url (+ '|refresh'), value = the Promise of the answer.
+const streamRequests = new Map();
+
+// Ask yt-dlp for the direct audio link. Returns { success, url } or { success: false, error }.
+function getStreamWithYtDlp(videoUrl) {
   const ytDlpExecutable = getExecutablePath();
   // execFile does not use a shell, so the URL cannot run extra commands (command injection).
   // '--' tells yt-dlp that the next value is a URL, not an option.
@@ -656,6 +686,58 @@ ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) =>
       }
     });
   });
+}
+
+// ---- Playlist check (broken links and missing files) ----
+// 'check-track' gets one track and answers { status }:
+//   'ok'      = the song can be played
+//   'broken'  = local file is missing, or the YouTube video is deleted / private
+//   'unknown' = could not check (no internet, YouTube did not answer). The playlist checker does NOT delete these.
+// YouTube: first a fast oEmbed request (200 = ok, 400/404 = video does not exist).
+// 401/403 can mean "private" OR only "embedding is off" (such videos still play), so yt-dlp checks those again.
+
+// Small GET request that only returns the HTTP status code (or 0 on a network error).
+function getStatusCode(url) {
+  return new Promise((resolve) => {
+    const req = https.get(url, { agent: youtubeAgent, timeout: 10000 }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(0));
+  });
+}
+
+// Ask yt-dlp if the video can be played. Does not download anything.
+function checkVideoWithYtDlp(videoUrl) {
+  return new Promise((resolve) => {
+    const args = ['--skip-download', '--no-warnings', '--no-playlist', '--print', 'id', '--', videoUrl];
+    execFile(getExecutablePath(), args, { windowsHide: true, timeout: 30000 }, (error, stdout, stderr) => {
+      if (!error) { resolve('ok'); return; }
+      // These yt-dlp messages mean the video is really gone. Any other error = we do not know.
+      const text = String(stderr || '').toLowerCase();
+      const gone = ['private video', 'video unavailable', 'has been removed', 'account associated', 'terminated', 'does not exist'];
+      resolve(gone.some(w => text.includes(w)) ? 'broken' : 'unknown');
+    });
+  });
+}
+
+ipcMain.handle('check-track', async (event, track) => {
+  if (!track || typeof track.url !== 'string') return { status: 'unknown' };
+  if (track.type === 'local') {
+    try {
+      const stat = await fs.promises.stat(track.url);
+      return { status: stat.isFile() ? 'ok' : 'broken' };
+    } catch (e) {
+      return { status: 'broken' };
+    }
+  }
+  if (!isYouTubeUrl(track.url)) return { status: 'unknown' };
+  const code = await getStatusCode('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(track.url));
+  if (code === 200) return { status: 'ok' };
+  if (code === 400 || code === 404) return { status: 'broken' };
+  if (code === 401 || code === 403) return { status: await checkVideoWithYtDlp(track.url) };
+  return { status: 'unknown' };
 });
 
 // ---- Playlist import (IPC) ----
@@ -693,6 +775,11 @@ ipcMain.handle('import-youtube-tracks', async (event, url) => {
   }
 });
 
+// The user cancelled the import: stop yt-dlp, so it does not keep working in the background.
+ipcMain.on('import-cancel', () => {
+  importer.cancelYouTubeImport();
+});
+
 // Match ONE Spotify song to a YouTube video (renderer calls this for every song in a loop).
 // Uses searchYouTubeVideos (max 10 results) for the search. Returns { success, track } (track = null if not found).
 ipcMain.handle('import-match-spotify', async (event, spotifyTrack) => {
@@ -707,9 +794,27 @@ ipcMain.handle('import-match-spotify', async (event, spotifyTrack) => {
   }
 });
 
+// ---- Only one copy of the app ----
+// Two copies would both write playlists.json (one can delete the songs of the other)
+// and the second copy cannot get the global shortcuts. So if the app is opened again,
+// the new copy closes and the window of the first copy comes to the front.
+const gotSingleLock = app.requestSingleInstanceLock();
+if (!gotSingleLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+}
+
 // ---- App start ----
 // When Electron is ready: make the window, then prepare yt-dlp.
 app.whenReady().then(() => {
+  if (!gotSingleLock) return;
   // Same id as "appId" in package.json. Windows uses it for the taskbar button, so it shows our icon (not the Electron one).
   app.setAppUserModelId('com.kaaninho.mp3');
   createWindow();
