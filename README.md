@@ -25,7 +25,8 @@ kaaninho's mp3 is a small pixel-art music player for YouTube and for your own MP
 
 - **Play anything** - search YouTube or open your own MP3 files. Album covers are loaded for you.
 - **Mini Player** - a small window that always stays on top. Move it, resize it, and use the audio effects right from it.
-- **Playlists and queue** - create your own playlists, import them from Spotify or YouTube Music, and drag songs to change the queue order.
+- **Playlists and queue** - create your own playlists, import them from Spotify or YouTube Music, and drag songs to change the queue order. Drop MP3 files or whole folders on the app to add them to a playlist.
+- **Playlist check** - the `CHECK` button finds deleted YouTube videos and moved or deleted files. Fix them with one click or delete them.
 - **Audio effects** - Slow, Speed, Reverb, Bass, 8D and Muffle, each one a single click away.
 - **Customization** - open the settings panel (top right) to choose one of 16 color themes, switch the button style, change the UI size and set how strong each audio effect is. The app remembers your choices.
 - **Basketball mini-game** - a little game to play while the music is on. You can turn it off to save CPU.
@@ -50,10 +51,12 @@ The app is built with Electron, so you can try it on Linux or macOS too. However
 ### Project structure
 
 ```
-main.js                     Main process: window, UI size, shortcuts, yt-dlp, covers
+main.js                     Main process: window, UI size, shortcuts, yt-dlp, covers, link check
 index.html                  The page layout
 src/css/style.css           All styles and themes
-src/js/renderer.js          Main logic: playback, queue, playlists, Mini Player
+src/js/renderer.js          Main logic: playback, queue, playlists, import
+src/js/miniPlayer.js        Mini Player
+src/js/playlistTools.js     Drag and drop into playlists, playlist check
 src/js/settings.js          Settings panel
 src/js/audioManager.js      Audio chain and effects (Web Audio)
 src/js/playlist.js          Saving and loading playlists
@@ -64,7 +67,7 @@ assets/                     App icons and the screenshot
 
 ### Where your data is saved
 
-The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds your playlists and `settings.json` holds the UI size. Your theme, button style, game switch and effect strengths are stored in the app's local storage.
+The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds your playlists, the `covers` folder holds the album covers of your own files, and `settings.json` holds the UI size. Your theme, button style, game switch and effect strengths are stored in the app's local storage.
 
 ## License
 
