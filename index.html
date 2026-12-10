@@ -6,7 +6,7 @@
   Big parts of the page (top to bottom):
     1) main player (.player-container)      2) Mini Player (#pip-player-container, hidden at start)
     3) side panels: playlists + queue, and settings (logic of the settings panel is in src/js/settings.js)
-    4) popups (modals): prompt, confirm, add to playlist, alert, import
+    4) popups (modals): prompt, confirm, add to playlist, alert, import, check playlist (logic in src/js/playlistTools.js)
     5) scripts at the end
   Many inline style="..." are used here. If a style looks wrong, check the inline style first, it is stronger than the CSS file.
 -->
@@ -127,7 +127,7 @@
                 </div>
             </div>
             <!-- Hidden file input for local audio files. Opened from the 📂 button. -->
-            <input type="file" id="file-input" accept="audio/*" style="display: none;">
+            <input type="file" id="file-input" accept="audio/*,.mp4" style="display: none;">
         </div>
 
         <!-- ===== 2) MINI PLAYER (PiP) ===== Hidden at start. renderer.js shows it in enterPipMode() and adds 'pip-mode' on <body>. -->
@@ -243,8 +243,10 @@
                             <button id="back-to-grid-btn" style="padding: 0; background: transparent; border: none; color: #6c5ce7; cursor: pointer; font-size: 16px; font-weight: bold; min-width: 20px;">&lt;</button>
                             <h3 id="current-playlist-title" style="color: #6c5ce7; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-grow: 1; text-align: left;">List Name</h3>
                         </div>
-                        <div id="fav-list" style="flex-grow: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 5px; width: 100%; box-sizing: border-box;">
+                        <div id="fav-list" style="flex-grow: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 5px; width: 100%; box-sizing: border-box;">
                         </div>
+                        <!-- Under the song list: finds broken YouTube links and missing local files (src/js/playlistTools.js). -->
+                        <button id="check-playlist-btn" title="Find broken links and missing files" style="flex-shrink: 0; margin: 6px 5px 0; padding: 6px; background: transparent; border: 1px dashed #6c5ce7; border-radius: 4px; color: #6c5ce7; cursor: pointer; font-size: 9px; font-family: inherit;">CHECK BROKEN SONGS</button>
                     </div>
                 </div>
 
@@ -409,6 +411,30 @@
         </div>
     </div>
 
+    <!-- Playlist checker popup (logic in src/js/playlistTools.js). Uses the same look as the import popup.
+         The list shows only the broken songs. Each row: FIX (find a new link / pick the file again) and DEL. -->
+    <div id="check-playlist-modal" class="custom-modal hidden">
+        <div class="custom-modal-content import-modal-content">
+            <div class="import-modal-header">
+                <span class="import-modal-title">CHECK PLAYLIST</span>
+                <button id="check-close-btn" class="import-close-x">&times;</button>
+            </div>
+            <div class="import-step">
+                <div class="import-status-area">
+                    <div class="import-progress-label" id="check-progress-label">Checking...</div>
+                    <div class="import-progress-bar-wrap">
+                        <div class="import-progress-bar-fill" id="check-progress-fill" style="width: 0%"></div>
+                    </div>
+                    <div class="import-stats" id="check-stats"></div>
+                    <div class="import-log" id="check-list"></div>
+                </div>
+                <button id="check-cancel-btn" class="import-action-btn import-cancel-btn">CANCEL</button>
+                <button id="check-delete-all-btn" class="import-action-btn import-cancel-btn" style="display: none;">DELETE ALL BROKEN</button>
+                <button id="check-done-btn" class="import-action-btn" style="display: none;">DONE</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ===== 5) SCRIPTS ===== Order matters.
      These are normal scripts (not modules), so game.js and renderer.js share the same global names.
      Do not use the same top-level names in both (game.js already uses: canvas, ctx, scale, width, height, score, ball, hoop, update, draw, loop).
@@ -417,6 +443,7 @@
     <script src="src/js/renderer.js"></script>
     <script src="src/js/settings.js"></script>
     <script src="src/js/miniPlayer.js"></script>
+    <script src="src/js/playlistTools.js"></script>
 </body>
 
 </html>
