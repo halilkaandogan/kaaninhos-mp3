@@ -303,11 +303,187 @@ body.pip-switching {
     transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1), visibility 0s;
 }
 
+/* ---- SIDE PANEL CONTENT (playlists + queue) ---- */
+/* Tabs PLAYLISTS / QUEUE. The class .active (renderer.js) fills the open tab with the theme color. */
+.sidebar-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.tab-btn {
+    flex: 1;
+    padding: 6px;
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    border: 1px solid var(--accent-color);
+    background: transparent;
+    color: var(--accent-color);
+    border-radius: 4px;
+}
+
+.tab-btn.active {
+    background: var(--accent-color);
+    color: var(--light-bg);
+}
+
+/* One tab page (playlists or queue). 45px = height of the tabs above. JS changes only "display" (flex / none). */
+.sidebar-section {
+    display: flex;
+    flex-direction: column;
+    height: calc(100% - 45px);
+    overflow: hidden;
+}
+
+#playlists-grid-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+#playlists-grid {
+    flex-grow: 1;
+}
+
+#playlist-detail-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow-y: auto;
+}
+
+/* Header row of a view: back button (<), title, and buttons on the right (queue: SAVE, CLEAR). */
+.sidebar-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding: 0 5px;
+}
+
+.sidebar-back-btn {
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: var(--accent-color);
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: bold;
+    min-width: 20px;
+}
+
+.sidebar-heading {
+    color: var(--accent-color);
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-grow: 1;
+    text-align: left;
+}
+
+/* SAVE and CLEAR are a bit smaller, so "UP NEXT" still fits next to them. */
+#queue-container .sidebar-header {
+    gap: 6px;
+}
+
+.queue-header-btn {
+    background: transparent;
+    border: none;
+    color: var(--accent-color);
+    cursor: pointer;
+    font-size: 9px;
+    font-family: inherit;
+    padding: 0;
+}
+
+#clear-queue-btn {
+    color: #ff4757;
+}
+
+/* Search box of the open playlist. The × button is hidden while the box is empty (renderer.js). */
+.playlist-search {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 5px 6px;
+}
+
+#playlist-search-input {
+    flex-grow: 1;
+    min-width: 0;
+    padding: 6px 8px;
+    font-family: inherit;
+    font-size: 8px;
+    color: #555; /* white box in every theme, like the song rows */
+    background: #fff;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    outline: none;
+}
+
+#playlist-search-input:focus {
+    border-color: var(--accent-color);
+}
+
+#playlist-search-clear {
+    visibility: hidden;
+    background: transparent;
+    border: none;
+    color: var(--heart-color);
+    cursor: pointer;
+    font-size: 14px;
+    padding: 0 2px;
+}
+
+/* Song list of a playlist (#fav-list) and of the queue (#queue-list). */
+.song-list {
+    flex-grow: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 5px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+#check-playlist-btn {
+    flex-shrink: 0;
+    margin: 6px 5px 0;
+    padding: 6px;
+    background: transparent;
+    border: 1px dashed var(--accent-color);
+    border-radius: 4px;
+    color: var(--accent-color);
+    cursor: pointer;
+    font-size: 9px;
+    font-family: inherit;
+}
+
+/* Text like EMPTY LIST, NO MATCH, QUEUE EMPTY, NO RESULTS. */
+.list-empty {
+    text-align: center;
+    font-size: 10px;
+    margin-top: 20px;
+}
+
+.list-error {
+    color: red;
+    font-size: 8px;
+}
+
 /* ---- SETTINGS PANEL (uses .playlist-sidebar for the open/close animation) ---- */
 .settings-sidebar {
     width: 210px;
 }
 
+/* The inside of both side panels: same padding, a column. */
+.sidebar-inner,
 .settings-inner {
     width: 100%;
     height: 100%;
@@ -327,7 +503,7 @@ body.pip-switching {
     flex: 1;
     padding: 6px 0;
     font-family: inherit;
-    font-size: 9px;
+    font-size: 8px; /* 3 tabs (VISUAL, AUDIO, APP) must fit in the 210px panel */
     cursor: pointer;
     border: 1px solid var(--accent-color);
     background: transparent;
@@ -383,12 +559,78 @@ body.pip-switching {
     color: var(--accent-color);
 }
 
+/* A title under other settings (for example SLEEP TIMER under the yt-dlp part). */
+.settings-title-spaced {
+    margin-top: 12px;
+}
+
+/* Small help text and result text (sleep timer time left, yt-dlp update result). */
+.settings-info,
+.settings-status {
+    padding: 0 10px;
+    margin-bottom: 10px;
+    font-size: 7px;
+    line-height: 1.6;
+    word-break: break-word;
+}
+
+.settings-status {
+    margin-top: 6px;
+    color: var(--accent-color);
+}
+
+/* No result text yet: take no space, so the next part is not far away. */
+.settings-status:empty {
+    margin: 0;
+}
+
+.settings-reset-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* Fixed colors, the same in every theme: UPDATE is purple (like the LIST button), the sleep timer is red. */
+.settings-btn-blue {
+    background: #6c5ce7;
+    border-color: #6c5ce7;
+    color: white;
+}
+
+.settings-title.settings-red,
+.settings-status.settings-red {
+    color: #ff4757;
+}
+
+.settings-choice.settings-red button {
+    border-color: #ff4757;
+    color: #ff4757;
+}
+
+.settings-choice.settings-red button.selected {
+    background: #ff4757;
+    color: white;
+}
+
+/* Choice row with long names (SOUND MODE): 2 buttons per line. */
+.settings-choice-wrap {
+    flex-wrap: wrap;
+}
+
+.settings-choice.settings-choice-wrap button {
+    flex: 1 1 40%;
+}
+
 /* Padding: a dot gets bigger on hover/selected, the panel would cut it at the edge without this space. */
 .theme-grid {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
     padding: 6px 10px;
+}
+
+/* The title right after the theme dots needs a bit more space. */
+.theme-grid + .settings-title {
+    margin-top: 8px;
 }
 
 .settings-page .theme-dot {
@@ -598,6 +840,18 @@ body.pip-switching {
     color: var(--heart-color);
 }
 
+/* Top left group: YT and LIST buttons. */
+.top-left-btns {
+    position: absolute;
+    left: 20px;
+    top: 15px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 50;
+}
+
 .yt-icon-btn {
     position: relative;
     background: #ff4757;
@@ -615,6 +869,10 @@ body.pip-switching {
     align-items: center;
     font-family: inherit;
     box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+
+#list-toggle-btn {
+    background: #6c5ce7;
 }
 
 .yt-icon-btn:active {
@@ -863,11 +1121,11 @@ body.pip-switching {
 }
 .playlist-card:hover {
     transform: scale(1.05);
-    background: rgba(108, 92, 231, 0.2);
+    background: color-mix(in srgb, var(--accent-color) 20%, white);
 }
 .playlist-card.drag-over {
-    border-color: #6c5ce7;
-    background: rgba(108, 92, 231, 0.4);
+    border-color: var(--accent-color);
+    background: color-mix(in srgb, var(--accent-color) 40%, white);
 }
 
 .playlist-card-title {
@@ -885,6 +1143,19 @@ body.pip-switching {
 .playlist-card-icon {
     font-size: 24px;
     margin-bottom: 5px;
+}
+
+.playlist-card-count {
+    font-size: 8px;
+    color: #888;
+    margin-top: 2px;
+}
+
+/* Clicks and drops go to the card, not to the text inside it. */
+.playlist-card-icon,
+.playlist-card-title,
+.playlist-card-count {
+    pointer-events: none;
 }
 
 /* Small pencil/X buttons on a card. Hidden by default, they show when the mouse is over the card (see :hover rule below). */
@@ -916,6 +1187,24 @@ body.pip-switching {
 .theme-dot:hover {
     transform: scale(1.1);
 }
+
+/* Color of each dot = the main color of its theme. */
+.theme-dot[data-theme="default"] { background: #e2d5e7; }
+.theme-dot[data-theme="black"] { background: #333; }
+.theme-dot[data-theme="banana"] { background: #fdcb6e; }
+.theme-dot[data-theme="strawberry"] { background: #ffcccc; }
+.theme-dot[data-theme="blueberry"] { background: #64bff3; }
+.theme-dot[data-theme="cassette"] { background: #e8d9b5; }
+.theme-dot[data-theme="gameboy"] { background: #b3cf4a; }
+.theme-dot[data-theme="neon"] { background: #1a1a2e; }
+.theme-dot[data-theme="peach"] { background: #ffcfb3; }
+.theme-dot[data-theme="mint"] { background: #c8ecd9; }
+.theme-dot[data-theme="silver"] { background: #dcdde1; }
+.theme-dot[data-theme="midnight"] { background: #1b2a41; }
+.theme-dot[data-theme="ocean"] { background: #7fd1d6; }
+.theme-dot[data-theme="cherry"] { background: #e0707a; }
+.theme-dot[data-theme="vinyl"] { background: #3a3a3a; }
+.theme-dot[data-theme="grape"] { background: #8e6bb3; }
 
 
 /* ---- YOUTUBE SEARCH PANEL ---- */
@@ -1006,6 +1295,37 @@ body.pip-switching {
     transition: background-color 0.3s;
 }
 
+.yt-hint {
+    font-size: 8px;
+    color: #7a6a81;
+    text-align: center;
+    margin-top: 20px;
+}
+
+/* One search result: small cover, title + length. */
+.yt-thumb {
+    width: 40px;
+    height: 30px;
+    object-fit: cover;
+    border-radius: 4px;
+}
+
+.yt-meta {
+    flex-grow: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding-right: 4px;
+}
+
+.yt-meta-title {
+    margin-bottom: 2px;
+}
+
+.yt-meta-time {
+    color: #888;
+}
+
 .yt-item,
 /* ---- PLAYLIST SONG ROWS ---- */
 /* .fav-item = one song row in a playlist. */
@@ -1028,6 +1348,48 @@ body.pip-switching {
 .yt-item:hover,
 .fav-item:hover {
     background: #e8e0ed;
+}
+
+/* Parts of a song row: the name (cut with ...), the song that plays now, and the small emoji buttons. */
+.row-title {
+    flex-grow: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+/* The rows are white in every theme, so this color is fixed (a theme color can be too light on white).
+   The play sign comes from CSS, so a song change only moves the class (the rows are not built again). */
+.row-title.current {
+    color: #6c5ce7;
+    font-weight: bold;
+}
+
+.row-title.current::before {
+    content: "\25B6\FE0F  ";
+}
+
+.row-buttons {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+}
+
+.row-btn {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-size: 11px;
+    padding: 2px;
+}
+
+#queue-list .row-title {
+    padding: 4px 0;
+}
+
+#queue-list .row-btn {
+    padding: 4px 6px;
+    opacity: 0.7;
 }
 
 #yt-close-btn {
@@ -1078,13 +1440,49 @@ input[type=range]::-webkit-slider-thumb {
     cursor: pointer;
 }
 
-/* Time texts under the progress bar (current time left, duration right). */
+/* Time texts under the progress bar (current time left, duration right) and the A-B loop button in the middle. */
 .time-row {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     font-size: 7px;
     color: var(--text-color);
     padding: 5px 0;
+}
+
+/* A-B loop button. The negative margin keeps the row as high as before. .half = only A is set, .active = loop is on. */
+#ab-btn {
+    margin: -3px 0;
+    padding: 2px 5px;
+    font-family: inherit;
+    font-size: 7px;
+    line-height: 1;
+    color: var(--text-color);
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    cursor: pointer;
+    opacity: 0.7;
+}
+
+#ab-btn.half {
+    opacity: 1;
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+
+#ab-btn.active {
+    opacity: 1;
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+    color: var(--light-bg);
+}
+
+/* The A/B loop part is colored on the progress bar. --ab-a and --ab-b are set by playbackTools.js. */
+#progress-bar.ab-on::-webkit-slider-runnable-track {
+    background: linear-gradient(to right,
+        var(--border-color) var(--ab-a), var(--accent-color) var(--ab-a),
+        var(--accent-color) var(--ab-b), var(--border-color) var(--ab-b));
 }
 
 
@@ -1218,25 +1616,13 @@ input[type=range]::-webkit-slider-thumb {
     color: var(--text-color);
     cursor: pointer;
     font-family: inherit;
-    transition: all 0.1s;
+    transition: background 0.1s, color 0.1s, transform 0.1s;
 }
 
 .fx-btn.active {
     background: var(--border-color);
     color: white;
     transform: scale(0.95);
-}
-
-/* Small delete (X) button used in lists. */
-.delete-btn {
-    background: #ff4757;
-    color: white;
-    border: none;
-    border-radius: 4px;
-    padding: 4px 6px;
-    font-size: 8px;
-    cursor: pointer;
-    margin-left: auto;
 }
 
 /* ================= MINI PLAYER (PiP) =================
@@ -1657,7 +2043,7 @@ body.pip-mode .pip-player-container {
     padding: 4px 6px;
     border-radius: 4px;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .pip-fx-btn:hover {
@@ -2003,8 +2389,31 @@ body.pip-mode .pip-player-container {
     border-bottom: 1px solid rgba(0,0,0,0.05);
 }
 
+/* Song name in a log row, cut with ... */
+.import-log-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .import-log-item:last-child {
     border-bottom: none;
+}
+
+/* Rows of CHECK BROKEN SONGS (playlistTools.js). The color of a button or result text comes from the JS. */
+.check-row { gap: 4px; }
+.check-buttons { display: flex; align-items: center; white-space: nowrap; }
+.check-reason { font-size: 7px; opacity: 0.6; white-space: nowrap; }
+.check-note { font-size: 8px; }
+.check-note.dim { opacity: 0.7; }
+.check-row-btn {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 8px;
+    padding: 2px 4px;
 }
 
 /* Log colors: ok = success, fail = not found, skip = already in the playlist. (used by importLogAdd in renderer.js) */
@@ -2057,9 +2466,75 @@ body.pip-mode .pip-player-container {
     z-index: 2500 !important;
 }
 
+/* 'Add to playlist' popup: bigger card with a scrolling grid of playlists. */
+#add-to-playlist-modal .custom-modal-content {
+    width: 75%;
+    max-width: 330px;
+    max-height: 65vh;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+}
+
+#add-to-playlist-modal .modal-title {
+    text-align: center;
+}
+
+#modal-playlists-grid {
+    flex-grow: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    margin-bottom: 10px;
+}
+
+/* Hidden file input, opened by the folder button. */
+#file-input {
+    display: none;
+}
+
 #custom-alert-modal .custom-modal-content {
     max-width: 250px;
     width: 80%;
     text-align: center;
     box-sizing: border-box;
+}
+
+/* ---- UI size below 100% (settings > UI SIZE) ----
+   Then a text line can be 1 screen pixel lower than the letters, and a box that cuts its content
+   (overflow: hidden, or a text box) cuts the top pixel row of the letters (O looks like U, f like t).
+   These boxes get 2px more room inside, and the same 2px is taken back outside, so at 100% nothing moves. */
+.row-title,
+#song-title,
+.sidebar-heading,
+.yt-meta,
+.import-log-name,
+.pip-title-text {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    margin-top: -2px;
+    margin-bottom: -2px;
+}
+
+#queue-list .row-title {
+    margin-top: 0; /* has its own padding, so it has room already */
+    margin-bottom: 0;
+}
+
+.pip-song-artist {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    margin-top: 0; /* was 2px: the 2px is now inside */
+    margin-bottom: -2px;
+}
+
+/* Text boxes: a line of 10px (not 8px) and 1px less padding on top and bottom = same height as before. */
+#yt-search-input { line-height: 10px; padding: 9px 10px; }
+#playlist-search-input { line-height: 10px; padding: 5px 8px; }
+.modal-input { line-height: 10px; padding: 7px 10px; }
+.import-url-input { line-height: 10px; padding: 9px 12px; }
+
+/* The grey hint text of a text box is drawn in its own box, so it needs the same room. */
+input::placeholder {
+    padding-top: 2px;
+    margin-top: -2px;
 }
