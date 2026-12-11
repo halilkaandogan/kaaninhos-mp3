@@ -8,7 +8,8 @@
     3) side panels: playlists + queue, and settings (logic of the settings panel is in src/js/settings.js)
     4) popups (modals): prompt, confirm, add to playlist, alert, import, check playlist (logic in src/js/playlistTools.js)
     5) scripts at the end
-  Many inline style="..." are used here. If a style looks wrong, check the inline style first, it is stronger than the CSS file.
+  All looks are in style.css. The only inline styles left are style="display: none;" on elements that JS opens and closes
+  with element.style.display (the JS reads that value to know if the element is open), and the width of progress bars.
 -->
 <html>
 
@@ -46,10 +47,10 @@
                 </button>
             </div>
 
-            <div style="position: absolute; left: 20px; top: 15px; height: 24px; display: flex; align-items: center; gap: 8px; z-index: 50;">
-                <!-- Top left buttons: YT = open the YouTube search panel, LIST = open/close the side panel. Placed with inline style (absolute). -->
+            <div class="top-left-btns">
+                <!-- Top left buttons: YT = open the YouTube search panel, LIST = open/close the side panel. -->
                 <button id="yt-toggle-btn" class="yt-icon-btn">YT</button>
-                <button id="list-toggle-btn" class="yt-icon-btn" style="background: #6c5ce7;">LIST</button>
+                <button id="list-toggle-btn" class="yt-icon-btn">LIST</button>
             </div>
 
             <!-- Song title box. renderer.js changes the text of #song-title (LOADING..., ERROR, or the song name). -->
@@ -78,15 +79,17 @@
                     <button id="yt-search-btn" title="Search"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
                 </div>
                 <div id="yt-results" class="yt-results-list">
-                    <p style="font-size: 8px; color: #7a6a81; text-align:center; margin-top:20px;">SEARCH TO PLAY</p>
+                    <p class="yt-hint">SEARCH TO PLAY</p>
                 </div>
                 <button id="yt-close-btn">CLOSE PANEL</button>
             </div>
 
             <!-- Controls: time texts, progress bar, buttons, volume, effects. -->
             <div class="controls-area">
+                <!-- A-B = A/B loop button (src/js/playbackTools.js). The loop part is colored on the progress bar. -->
                 <div class="time-row">
                     <span id="current-time">0:00</span>
+                    <button id="ab-btn" title="A-B loop: click to set A">A-B</button>
                     <span id="duration">0:00</span>
                 </div>
                 <input type="range" id="progress-bar" value="0" min="0" max="100" step="0.1">
@@ -127,7 +130,7 @@
                 </div>
             </div>
             <!-- Hidden file input for local audio files. Opened from the 📂 button. -->
-            <input type="file" id="file-input" accept="audio/*,.mp4" style="display: none;">
+            <input type="file" id="file-input" accept="audio/*,.mp4">
         </div>
 
         <!-- ===== 2) MINI PLAYER (PiP) ===== Hidden at start. renderer.js shows it in enterPipMode() and adds 'pip-mode' on <body>. -->
@@ -222,82 +225,88 @@
 
         <!-- ===== 3) SIDE PANEL ===== Opens when you click LIST (class 'active' is added). Has 2 tabs: playlists and queue. -->
         <div id="playlist-sidebar" class="playlist-sidebar">
-            <div style="width: 100%; padding: 12px; height: 100%; display: flex; flex-direction: column; box-sizing: border-box;">
-                <!-- Tabs. Their colors are changed by renderer.js with inline style, so they look different when active. -->
-                <div class="sidebar-tabs" style="display: flex; gap: 8px; margin-bottom: 10px;">
-                    <button id="tab-playlists-btn" class="tab-btn active" style="flex: 1; padding: 6px; font-family: inherit; font-size: 11px; cursor: pointer; border: 1px solid #6c5ce7; background: #6c5ce7; color: white; border-radius: 4px;">PLAYLISTS</button>
-                    <button id="tab-queue-btn" class="tab-btn" style="flex: 1; padding: 6px; font-family: inherit; font-size: 11px; cursor: pointer; border: 1px solid #6c5ce7; background: transparent; color: #6c5ce7; border-radius: 4px;">QUEUE</button>
+            <div class="sidebar-inner">
+                <!-- Tabs. The class 'active' marks the open tab (renderer.js, showSidebarTab). Colors come from the theme. -->
+                <div class="sidebar-tabs">
+                    <button id="tab-playlists-btn" class="tab-btn active">PLAYLISTS</button>
+                    <button id="tab-queue-btn" class="tab-btn">QUEUE</button>
                 </div>
 
                 <!-- Playlists tab. Two views: the grid of all playlists, and the detail view (songs of one playlist). Only one is visible. -->
-                <div id="playlists-container" style="display: flex; flex-direction: column; height: calc(100% - 45px); overflow: hidden;">
-                    <div id="playlists-grid-view" style="display: flex; flex-direction: column; height: 100%; overflow-y: auto; overflow-x: hidden;">
+                <div id="playlists-container" class="sidebar-section">
+                    <div id="playlists-grid-view">
                         <!-- Grid of playlist cards. Filled by renderPlaylistsGrid() in renderer.js. -->
-                        <div id="playlists-grid" class="playlists-grid" style="flex-grow: 1;">
+                        <div id="playlists-grid" class="playlists-grid">
                         </div>
                     </div>
 
-                    <!-- Detail view: back button, playlist name, and the song list (#fav-list). Filled by renderPlaylistDetail(). -->
-                    <div id="playlist-detail-view" style="display: none; flex-direction: column; height: 100%; overflow-y: auto;">
-                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 0 5px;">
-                            <button id="back-to-grid-btn" style="padding: 0; background: transparent; border: none; color: #6c5ce7; cursor: pointer; font-size: 16px; font-weight: bold; min-width: 20px;">&lt;</button>
-                            <h3 id="current-playlist-title" style="color: #6c5ce7; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-grow: 1; text-align: left;">List Name</h3>
+                    <!-- Detail view: back button, playlist name, search box and the song list (#fav-list). Filled by renderPlaylistDetail(). -->
+                    <div id="playlist-detail-view" style="display: none;">
+                        <div class="sidebar-header">
+                            <button id="back-to-grid-btn" class="sidebar-back-btn">&lt;</button>
+                            <h3 id="current-playlist-title" class="sidebar-heading">List Name</h3>
                         </div>
-                        <div id="fav-list" style="flex-grow: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 5px; width: 100%; box-sizing: border-box;">
+                        <!-- Search inside the open playlist (renderer.js). × clears it. -->
+                        <div class="playlist-search">
+                            <input type="text" id="playlist-search-input" placeholder="Search in playlist..." spellcheck="false">
+                            <button id="playlist-search-clear" title="Clear search">&times;</button>
+                        </div>
+                        <div id="fav-list" class="song-list">
                         </div>
                         <!-- Under the song list: finds broken YouTube links and missing local files (src/js/playlistTools.js). -->
-                        <button id="check-playlist-btn" title="Find broken links and missing files" style="flex-shrink: 0; margin: 6px 5px 0; padding: 6px; background: transparent; border: 1px dashed #6c5ce7; border-radius: 4px; color: #6c5ce7; cursor: pointer; font-size: 9px; font-family: inherit;">CHECK BROKEN SONGS</button>
+                        <button id="check-playlist-btn" title="Find broken links and missing files">CHECK BROKEN SONGS</button>
                     </div>
                 </div>
 
-                <!-- Queue tab ('UP NEXT'). List is filled by renderQueue(). CLEAR button empties the queue. -->
-                <div id="queue-container" style="display: none; flex-direction: column; height: calc(100% - 45px); overflow: hidden;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 0 5px;">
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <button id="queue-back-btn" style="padding: 0; background: transparent; border: none; color: #6c5ce7; cursor: pointer; font-size: 16px; font-weight: bold; min-width: 20px;">&lt;</button>
-                            <h3 style="color: #6c5ce7; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;">UP NEXT</h3>
-                        </div>
-                        <button id="clear-queue-btn" style="background: transparent; border: none; color: #ff4757; cursor: pointer; font-size: 10px; font-family: inherit; padding: 0;">CLEAR</button>
+                <!-- Queue tab ('UP NEXT'). List is filled by renderQueue() in queue.js. SAVE makes a playlist from the queue, CLEAR empties it. -->
+                <div id="queue-container" class="sidebar-section" style="display: none;">
+                    <div class="sidebar-header">
+                        <button id="queue-back-btn" class="sidebar-back-btn">&lt;</button>
+                        <h3 class="sidebar-heading">UP NEXT</h3>
+                        <button id="save-queue-btn" class="queue-header-btn" title="Save the queue as a new playlist">SAVE</button>
+                        <button id="clear-queue-btn" class="queue-header-btn">CLEAR</button>
                     </div>
-                    <div id="queue-list" style="flex-grow: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 5px; width: 100%; box-sizing: border-box;">
+                    <div id="queue-list" class="song-list">
                     </div>
                 </div>
             </div>
         </div>
 
         <!-- ===== 3b) SETTINGS PANEL ===== Opens when you click the gear button. Uses the same box style as the side panel above.
-             Logic is in src/js/settings.js. Tabs: VISUAL (themes), AUDIO. Each tab is a div with class 'settings-page'. -->
+             Logic is in src/js/settings.js. Tabs: VISUAL (themes), AUDIO, APP. Each tab is a div with class 'settings-page'. -->
         <div id="settings-sidebar" class="playlist-sidebar settings-sidebar">
             <div class="settings-inner">
                 <div class="settings-tabs">
                     <button class="settings-tab active" data-page="visual">VISUAL</button>
                     <button class="settings-tab" data-page="audio">AUDIO</button>
+                    <button class="settings-tab" data-page="app">APP</button>
                 </div>
                 <div id="settings-page-visual" class="settings-page">
                 <!-- Theme dots. data-theme must be the same name as a [data-theme="..."] block in style.css
-                     ('default' = no data-theme attribute). To add a theme: new dot here + new block in the CSS.
+                     ('default' = no data-theme attribute). To add a theme: new dot here + new block in the CSS
+                     (the color of the dot itself is in the THEME DOTS part of style.css).
                      renderer.js finds the dots with the class 'theme-dot' and saves the choice. -->
                 <div class="settings-title">COLOR THEME</div>
                 <div class="theme-grid">
-                    <div class="theme-dot" style="background:#e2d5e7;" data-theme="default" title="Default"></div>
-                    <div class="theme-dot" style="background:#333;" data-theme="black" title="Black"></div>
-                    <div class="theme-dot" style="background:#fdcb6e;" data-theme="banana" title="Banana"></div>
-                    <div class="theme-dot" style="background:#ffcccc;" data-theme="strawberry" title="Strawberry"></div>
-                    <div class="theme-dot" style="background:#64bff3;" data-theme="blueberry" title="Blueberry"></div>
-                    <div class="theme-dot" style="background:#e8d9b5;" data-theme="cassette" title="Cassette"></div>
-                    <div class="theme-dot" style="background:#b3cf4a;" data-theme="gameboy" title="Gameboy"></div>
-                    <div class="theme-dot" style="background:#1a1a2e;" data-theme="neon" title="Neon"></div>
-                    <div class="theme-dot" style="background:#ffcfb3;" data-theme="peach" title="Peach"></div>
-                    <div class="theme-dot" style="background:#c8ecd9;" data-theme="mint" title="Mint"></div>
-                    <div class="theme-dot" style="background:#dcdde1;" data-theme="silver" title="Silver"></div>
-                    <div class="theme-dot" style="background:#1b2a41;" data-theme="midnight" title="Midnight"></div>
-                    <div class="theme-dot" style="background:#7fd1d6;" data-theme="ocean" title="Ocean"></div>
-                    <div class="theme-dot" style="background:#e0707a;" data-theme="cherry" title="Cherry"></div>
-                    <div class="theme-dot" style="background:#3a3a3a;" data-theme="vinyl" title="Vinyl"></div>
-                    <div class="theme-dot" style="background:#8e6bb3;" data-theme="grape" title="Grape"></div>
+                    <div class="theme-dot" data-theme="default" title="Default"></div>
+                    <div class="theme-dot" data-theme="black" title="Black"></div>
+                    <div class="theme-dot" data-theme="banana" title="Banana"></div>
+                    <div class="theme-dot" data-theme="strawberry" title="Strawberry"></div>
+                    <div class="theme-dot" data-theme="blueberry" title="Blueberry"></div>
+                    <div class="theme-dot" data-theme="cassette" title="Cassette"></div>
+                    <div class="theme-dot" data-theme="gameboy" title="Gameboy"></div>
+                    <div class="theme-dot" data-theme="neon" title="Neon"></div>
+                    <div class="theme-dot" data-theme="peach" title="Peach"></div>
+                    <div class="theme-dot" data-theme="mint" title="Mint"></div>
+                    <div class="theme-dot" data-theme="silver" title="Silver"></div>
+                    <div class="theme-dot" data-theme="midnight" title="Midnight"></div>
+                    <div class="theme-dot" data-theme="ocean" title="Ocean"></div>
+                    <div class="theme-dot" data-theme="cherry" title="Cherry"></div>
+                    <div class="theme-dot" data-theme="vinyl" title="Vinyl"></div>
+                    <div class="theme-dot" data-theme="grape" title="Grape"></div>
                 </div>
                 <!-- Button style: settings.js saves the choice and sets data-buttons on <html> (see the RETRO BUTTON STYLE part in style.css). -->
-                <div class="settings-title" style="margin-top: 8px;">BUTTON STYLE</div>
+                <div class="settings-title">BUTTON STYLE</div>
                 <div class="settings-choice" id="button-style-choice">
                     <button data-style="classic">CLASSIC</button>
                     <button data-style="retro">RETRO</button>
@@ -316,7 +325,10 @@
                     <button id="ui-scale-plus">+</button>
                 </div>
                 </div>
+                <!-- AUDIO page: effect strength, equalizer, sound mode, crossfade, end silence, A-B loop. Built by settings.js. -->
                 <div id="settings-page-audio" class="settings-page" style="display: none;"></div>
+                <!-- APP page: yt-dlp version and update button, sleep timer. Built by settings.js. -->
+                <div id="settings-page-app" class="settings-page" style="display: none;"></div>
             </div>
         </div>
     </div>
@@ -349,9 +361,9 @@
 
     <!-- 'Add to playlist' popup: shows the playlists as cards (#modal-playlists-grid). Used by openAddTrackModal(). -->
     <div id="add-to-playlist-modal" class="custom-modal hidden">
-        <div class="custom-modal-content" style="width: 75%; max-width: 330px; max-height: 65vh; padding: 18px; display: flex; flex-direction: column;">
-            <h3 class="modal-title" style="text-align: center;">ADD TO PLAYLIST</h3>
-            <div id="modal-playlists-grid" class="playlists-grid" style="flex-grow: 1; overflow-y: auto; overflow-x: hidden; margin-bottom: 10px;">
+        <div class="custom-modal-content">
+            <h3 class="modal-title">ADD TO PLAYLIST</h3>
+            <div id="modal-playlists-grid" class="playlists-grid">
             </div>
             <div class="modal-actions modal-actions-center">
                 <button id="close-add-modal-btn" class="modal-btn"><span>CANCEL</span></button>
@@ -437,10 +449,13 @@
 
     <!-- ===== 5) SCRIPTS ===== Order matters.
      These are normal scripts (not modules), so game.js and renderer.js share the same global names.
-     Do not use the same top-level names in both (game.js already uses: canvas, ctx, scale, width, height, score, ball, hoop, update, draw, loop).
+     Do not use the same top-level names in both (game.js already uses: canvas, ctx, scale, width, height, score, bestScore, ball, hoop, update, draw, loop).
      renderer.js can use require() because nodeIntegration is true in main.js. -->
     <script src="src/js/game.js"></script>
     <script src="src/js/renderer.js"></script>
+    <script src="src/js/queue.js"></script>
+    <script src="src/js/importUI.js"></script>
+    <script src="src/js/playbackTools.js"></script>
     <script src="src/js/settings.js"></script>
     <script src="src/js/miniPlayer.js"></script>
     <script src="src/js/playlistTools.js"></script>
