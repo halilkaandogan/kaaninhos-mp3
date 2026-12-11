@@ -7,12 +7,15 @@
 //   src/js/playlist.js      -> saves/loads playlists (object 'playlistMgr')
 //   main.js                 -> via ipcRenderer (YouTube search/stream, local cover, window resize, shortcuts, import)
 //   game.js                 -> separate file; we only call window.pauseGameLoop / resumeGameLoop
+// Other parts of the UI are in their own files (loaded after this one, they use the names from here):
+//   queue.js (QUEUE tab), importUI.js (import popup), playbackTools.js (A/B loop, crossfade, end silence),
+//   settings.js (settings panel),
+//   miniPlayer.js (Mini Player), playlistTools.js (drag and drop + playlist checker)
 //
 // MAP OF THIS FILE (search these words):
-//   1) State + element list ('el')       5) Controls: effects, volume, progress bar
-//   2) Modals (prompt/confirm/alert)     6) Queue (renderQueue)
-//   3) Playlists UI (grid + detail)      7) Mini Player (PiP) mode
-//   4) Playing: playTrack/playNext/Prev  8) Shortcuts + Import playlist (YouTube/Spotify)
+//   1) State + element list ('el')       4) Playing: playTrack/playNext/Prev
+//   2) Modals (prompt/confirm/alert)     5) Controls: effects, volume, progress bar
+//   3) Playlists UI (grid + detail)      6) Shortcuts + keyboard
 //
 // Track object (used everywhere):
 //   { title, url, thumbnail, type: 'youtube' | 'local' }   (url = YouTube link or local file path)
@@ -77,6 +80,7 @@ const el = {
     queueContainer: document.getElementById('queue-container'),
     queueList: document.getElementById('queue-list'),
     clearQueueBtn: document.getElementById('clear-queue-btn'),
+    saveQueueBtn: document.getElementById('save-queue-btn'),
     tabPlaylistBtn: document.getElementById('tab-playlists-btn'),
     playlistContainer: document.getElementById('playlists-container'),
     queueBackBtn: document.getElementById('queue-back-btn'),
@@ -87,6 +91,8 @@ const el = {
     playlistsGrid: document.getElementById('playlists-grid'),
     backToGridBtn: document.getElementById('back-to-grid-btn'),
     currentPlaylistTitle: document.getElementById('current-playlist-title'),
+    playlistSearchInput: document.getElementById('playlist-search-input'),
+    playlistSearchClear: document.getElementById('playlist-search-clear'),
 
     // Popup windows: prompt (input), confirm (ok/cancel), add-to-playlist, alert (message)
     promptModal: document.getElementById('custom-prompt-modal'),
@@ -173,7 +179,7 @@ const el = {
     pipFx8d: document.getElementById('pip-fx-8d'),
     pipFxMuffle: document.getElementById('pip-fx-muffle'),
 
-    // Import playlist popup elements
+    // Import playlist popup elements (used by importUI.js)
     importModal: document.getElementById('import-playlist-modal'),
     importUrlInput: document.getElementById('import-url-input'),
     importStartBtn: document.getElementById('import-start-btn'),
@@ -191,48 +197,19 @@ const el = {
 
 
 // ---- Tabs in the side panel: QUEUE and PLAYLISTS ----
-// The active tab is painted with inline style (purple #6c5ce7). Only one tab is visible at a time.
-if (el.tabQueueBtn) {
-    el.tabQueueBtn.onclick = () => {
-        el.tabQueueBtn.classList.add('active');
-        el.tabQueueBtn.style.background = '#6c5ce7';
-        el.tabQueueBtn.style.color = 'white';
-        if (el.tabPlaylistBtn) {
-            el.tabPlaylistBtn.classList.remove('active');
-            el.tabPlaylistBtn.style.background = 'transparent';
-            el.tabPlaylistBtn.style.color = '#6c5ce7';
-        }
-        el.queueContainer.style.display = 'flex';
-        if (el.playlistContainer) el.playlistContainer.style.display = 'none';
-        renderQueue();
-    };
+// Only one tab is visible at a time. The class 'active' paints the tab button (theme colors, see .tab-btn in style.css).
+function showSidebarTab(tab) {
+    const isQueue = tab === 'queue';
+    el.tabQueueBtn.classList.toggle('active', isQueue);
+    el.tabPlaylistBtn.classList.toggle('active', !isQueue);
+    el.queueContainer.style.display = isQueue ? 'flex' : 'none';
+    el.playlistContainer.style.display = isQueue ? 'none' : 'flex';
+    if (isQueue) renderQueue();
 }
-if (el.tabPlaylistBtn) {
-    el.tabPlaylistBtn.onclick = () => {
-        el.tabPlaylistBtn.classList.add('active');
-        el.tabPlaylistBtn.style.background = '#6c5ce7';
-        el.tabPlaylistBtn.style.color = 'white';
-        if (el.tabQueueBtn) {
-            el.tabQueueBtn.classList.remove('active');
-            el.tabQueueBtn.style.background = 'transparent';
-            el.tabQueueBtn.style.color = '#6c5ce7';
-        }
-        if (el.playlistContainer) el.playlistContainer.style.display = 'flex';
-        el.queueContainer.style.display = 'none';
-    };
-}
-// Back arrow in the queue tab goes to the playlists tab. 'Clear' button empties the queue.
-if (el.queueBackBtn) {
-    el.queueBackBtn.onclick = () => {
-        if (el.tabPlaylistBtn) el.tabPlaylistBtn.click();
-    };
-}
-if (el.clearQueueBtn) {
-    el.clearQueueBtn.onclick = () => {
-        queue = [];
-        renderQueue();
-    };
-}
+el.tabQueueBtn.onclick = () => showSidebarTab('queue');
+el.tabPlaylistBtn.onclick = () => showSidebarTab('playlists');
+// Back arrow in the queue tab goes to the playlists tab. (CLEAR and SAVE of the queue are in queue.js.)
+el.queueBackBtn.onclick = () => showSidebarTab('playlists');
 
 // ---- Custom modals ----
 // showPrompt(title, defaultValue, callback, maxLength): text input popup. callback gets the typed text.
@@ -297,14 +274,13 @@ el.alertOk.onclick = () => {
 // Draw the grid of playlist cards. First two cards are special: '+' (new) and IMPORT.
 // Playlist names are cut to 12 characters (UI is small).
 // Drag and drop: drag a playlist card to change the order, or drop a TRACK on a card to MOVE it to that playlist.
-// (NOTE: track names are put in innerHTML without cleaning. A weird title with HTML could break the layout.)
+// Names are cleaned with escapeHtml before they go into innerHTML.
 function renderPlaylistsGrid() {
     el.playlistsGrid.innerHTML = '';
 
-
     const addCard = document.createElement('div');
     addCard.className = 'playlist-card';
-    addCard.innerHTML = '<div class="playlist-card-icon" style="pointer-events: none;">+</div><div class="playlist-card-title" style="pointer-events: none;">NEW PLAYLIST</div>';
+    addCard.innerHTML = '<div class="playlist-card-icon">+</div><div class="playlist-card-title">NEW PLAYLIST</div>';
     addCard.ondragover = (e) => { e.preventDefault(); addCard.classList.add('drag-over'); };
     addCard.ondragleave = () => addCard.classList.remove('drag-over');
     addCard.ondrop = (e) => {
@@ -341,7 +317,7 @@ function renderPlaylistsGrid() {
     // IMPORT card -> opens the import popup
     const importCard = document.createElement('div');
     importCard.className = 'playlist-card';
-    importCard.innerHTML = '<div class="playlist-card-icon" style="pointer-events: none;"><span class="import-music-badge"><span class="import-music-badge-plus">+</span><span>🎵</span></span></div><div class="playlist-card-title" style="pointer-events: none;">IMPORT</div>';
+    importCard.innerHTML = '<div class="playlist-card-icon"><span class="import-music-badge"><span class="import-music-badge-plus">+</span><span>🎵</span></span></div><div class="playlist-card-title">IMPORT</div>';
     importCard.onclick = () => {
         if (isPlaylistDragging) return;
         openImportModal();
@@ -357,9 +333,9 @@ function renderPlaylistsGrid() {
         card.innerHTML = `
             <button class="card-action-btn edit" title="Rename">✏️</button>
             <button class="card-action-btn delete" title="Delete">❌</button>
-            <div class="playlist-card-icon" style="pointer-events: none;">🎵</div>
-            <div class="playlist-card-title" style="pointer-events: none;">${escapeHtml(p.name)}</div>
-            <div style="font-size: 8px; color: #888; margin-top: 2px; pointer-events: none;">${p.tracks.length} tracks</div>
+            <div class="playlist-card-icon">🎵</div>
+            <div class="playlist-card-title">${escapeHtml(p.name)}</div>
+            <div class="playlist-card-count">${p.tracks.length} tracks</div>
         `;
 
         card.ondragstart = (e) => {
@@ -437,9 +413,11 @@ function renderPlaylistsGrid() {
 }
 
 // Switch between the grid view and the detail view of the playlists panel.
+// A new playlist always opens with an empty search box.
 function openPlaylistDetail() {
     el.playlistsGridView.style.display = 'none';
     el.playlistDetailView.style.display = 'flex';
+    el.playlistSearchInput.value = '';
     renderPlaylistDetail();
 }
 
@@ -451,39 +429,44 @@ function openPlaylistsGrid() {
 
 el.backToGridBtn.onclick = openPlaylistsGrid;
 
-// Draw the songs of the ACTIVE playlist. Current song is purple + has a ▶️.
+// Draw the songs of the ACTIVE playlist. Current song has the 'current' class (color + a ▶️ from CSS).
 // Each row: click = play, ➕ = add to queue, ✏️ = rename, ❌ = remove. Rows can be dragged to reorder.
+// Search box: only the songs whose name has the typed text are shown (the numbers stay the real place in the list).
+// While a search is active, the rows cannot be dragged, because the order you see is not the full list.
 function renderPlaylistDetail() {
     const activeP = playlistMgr.getPlaylist(playlistMgr.activeId);
     if (!activeP) return;
-    
+
     el.currentPlaylistTitle.innerText = activeP.name;
     el.favList.innerHTML = '';
-    
+    const filter = el.playlistSearchInput.value.trim().toLowerCase();
+    el.playlistSearchClear.style.visibility = filter ? 'visible' : 'hidden';
+
     if (activeP.tracks.length === 0) {
-        el.favList.innerHTML = '<p style="text-align:center; margin-top:20px;">EMPTY LIST</p>';
+        el.favList.innerHTML = '<p class="list-empty">EMPTY LIST</p>';
         return;
     }
 
+    // The rows are built in a fragment and added to the page at once (one layout, not one for each row).
+    const rows = document.createDocumentFragment();
+    let shown = 0;
     activeP.tracks.forEach((track, index) => {
+        if (filter && !String(track.title || '').toLowerCase().includes(filter)) return;
+        shown++;
         const div = document.createElement('div');
         div.className = 'fav-item';
-        div.draggable = true;
-        div.style.display = 'flex';
-        div.style.alignItems = 'center';
-        
+        div.draggable = !filter;
+        div.trackUrl = track.url; // used by markCurrentRow
+
         // is this row the song that plays now?
-        let isCurrent = (currentTrackData && currentTrackData.url === track.url);
-        let indicator = isCurrent ? '▶️ ' : '';
+        const isCurrent = (currentTrackData && currentTrackData.url === track.url);
 
         div.innerHTML = `
-            <div style="flex-grow:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color: ${isCurrent ? '#6c5ce7' : 'inherit'}; font-weight: ${isCurrent ? 'bold' : 'normal'};">
-                ${indicator}${index + 1}. ${escapeHtml(track.title)}
-            </div>
-            <div style="display: flex; gap: 2px; align-items: center;">
-                <button class="add-queue-btn" style="background: transparent; border: none; cursor: pointer; font-size: 11px; padding: 2px;" title="Add to Queue">➕</button>
-                <button class="edit-track-btn" style="background: transparent; border: none; cursor: pointer; font-size: 11px; padding: 2px;" title="Rename">✏️</button>
-                <button class="delete-btn" style="background: transparent; border: none; cursor: pointer; font-size: 11px; padding: 2px;" title="Remove">❌</button>
+            <div class="row-title${isCurrent ? ' current' : ''}">${index + 1}. ${escapeHtml(track.title)}</div>
+            <div class="row-buttons">
+                <button class="row-btn add-queue-btn" title="Add to Queue">➕</button>
+                <button class="row-btn edit-track-btn" title="Rename">✏️</button>
+                <button class="row-btn delete-btn" title="Remove">❌</button>
             </div>
         `;
 
@@ -497,7 +480,7 @@ function renderPlaylistDetail() {
         div.ondrop = (e) => {
             e.preventDefault();
             const data = e.dataTransfer.getData('text/plain');
-            if (data.startsWith('track_')) {
+            if (data.startsWith('track_') && !filter) {
                 const fromIndex = parseInt(data.replace('track_', ''));
                 playlistMgr.move(fromIndex, index);
                 renderPlaylistDetail();
@@ -539,21 +522,49 @@ function renderPlaylistDetail() {
             });
         };
 
-        // add to queue; if the queue was empty and nothing plays yet, start playing it now
-        
-        const qBtn = div.querySelector('.add-queue-btn');
-        if (qBtn) {
-            qBtn.onclick = (e) => {
-                e.stopPropagation();
-                queue.push(track);
-                renderQueue();
-                if (queue.length === 1 && !currentTrackData) playNext();
-            };
-        }
+        // add to queue (queue.js); if the queue was empty and nothing plays yet, it starts playing now
+        div.querySelector('.add-queue-btn').onclick = (e) => {
+            e.stopPropagation();
+            addToQueue(track);
+        };
 
-        el.favList.appendChild(div);
+        rows.appendChild(div);
     });
+
+    if (shown === 0) el.favList.innerHTML = '<p class="list-empty">NO MATCH</p>';
+    else el.favList.appendChild(rows);
 }
+
+// Song changed: move the 'current' class to the new song's row. Much faster than drawing the list again.
+function markCurrentRow() {
+    const url = currentTrackData ? currentTrackData.url : null;
+    for (const row of el.favList.children) {
+        if (!row.trackUrl) continue;
+        const title = row.firstElementChild;
+        const isCurrent = row.trackUrl === url;
+        if (title.classList.contains('current') !== isCurrent) title.classList.toggle('current', isCurrent);
+    }
+}
+
+// Search box of the open playlist. The list is drawn again a moment after the last key
+// (not on every key), so typing stays fast in a big playlist. Escape or × = clear the search.
+let playlistSearchTimer = null;
+el.playlistSearchInput.oninput = () => {
+    clearTimeout(playlistSearchTimer);
+    playlistSearchTimer = setTimeout(renderPlaylistDetail, 120);
+};
+function clearPlaylistSearch() {
+    clearTimeout(playlistSearchTimer);
+    el.playlistSearchInput.value = '';
+    renderPlaylistDetail();
+}
+el.playlistSearchInput.onkeydown = (e) => {
+    if (e.key === 'Escape') {
+        clearPlaylistSearch();
+        el.playlistSearchInput.blur();
+    }
+};
+el.playlistSearchClear.onclick = clearPlaylistSearch;
 
 // Check if the current song is in ANY playlist, and update the heart button (main + Mini Player).
 // Call this every time the song or a playlist changes.
@@ -611,11 +622,11 @@ el.listToggle.onclick = () => {
 // another song in the meantime, the old (slower) answer does not start the wrong song.
 let playRequestId = 0;
 
-// Redraw the song lists of the side panel, but only when the panel is open.
-// A big playlist has many rows, and building them on every song change is slow for nothing.
+// Update the song lists of the side panel, but only when the panel is open.
+// The playlist rows are not built again, only the "now playing" mark moves (see markCurrentRow).
 function refreshSidebarLists() {
     if (!isPlaylistOpen) return;
-    if (el.playlistDetailView.style.display !== 'none') renderPlaylistDetail();
+    if (el.playlistDetailView.style.display !== 'none') markCurrentRow();
     renderQueue();
 }
 
@@ -650,6 +661,7 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
             el.title.innerText = track.title.toUpperCase();
             
             currentTrackData = track;
+            onTrackStarted(track); // A/B loop of this song + end checks (playbackTools.js)
             el.playBtn.innerText = "❚❚";
             checkFavStatus();
             preloadNextTrack();
@@ -675,6 +687,7 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
         el.title.innerText = track.title.toUpperCase();
 
         currentTrackData = track;
+        onTrackStarted(track);
         el.playBtn.innerText = "❚❚";
         checkFavStatus();
         preloadNextTrack();
@@ -728,7 +741,41 @@ function updateBorderWidths() {
     });
 }
 updateBorderWidths();
-window.addEventListener('resize', updateBorderWidths); // a zoom change also fires "resize"
+
+// ---- Font sizes for every UI size ----
+// The pixel font (Press Start 2P) looks right only when its size is a whole number of screen pixels.
+// With UI size 90%, 8px is 7.2 screen pixels and Windows drops one pixel row of the letters (B looks like D, f like t).
+// So every px font size in style.css is changed to the closest whole number of screen pixels, like the borders above.
+// Never under 7 screen pixels: this font cannot draw its letters with 6 pixels (BASS looks like DASS).
+// The sizes from the file are read once at start, so every zoom change starts from them.
+// (Sizes with clamp() in the Mini Player are not changed, they grow with the window.)
+const baseFontSizes = []; // [rule style, size in px from style.css]
+function collectFontSizes(rules) {
+    for (const rule of rules) {
+        if (rule.style && rule.style.fontSize.endsWith('px')) baseFontSizes.push([rule.style, parseFloat(rule.style.fontSize)]);
+        if (rule.cssRules) collectFontSizes(rule.cssRules); // rules inside @media and similar
+    }
+}
+for (const sheet of document.styleSheets) {
+    try { collectFontSizes(sheet.cssRules); } catch (e) { } // a sheet from another place cannot be read
+}
+let lastFontRatio = 0;
+function updateFontSizes() {
+    const ratio = window.devicePixelRatio || 1;
+    if (ratio === lastFontRatio) return;
+    lastFontRatio = ratio;
+    baseFontSizes.forEach(([style, px]) => {
+        const screenPixels = Math.max(Math.min(7, Math.round(px)), Math.round(px * ratio));
+        style.fontSize = (screenPixels / ratio) + 'px';
+    });
+}
+updateFontSizes();
+
+// a zoom change also fires "resize"
+window.addEventListener('resize', () => {
+    updateBorderWidths();
+    updateFontSizes();
+});
 
 let savedTheme = localStorage.getItem('pixel_theme');
 // Some themes were renamed or replaced. Move old saved choices to the new name:
@@ -804,7 +851,7 @@ el.closeAddModalBtn.onclick = () => {
 // Clear button: empty input + show default text. Enter key = search.
 el.ytClearBtn.onclick = () => {
     el.ytInput.value = '';
-    el.ytResults.innerHTML = '<p style="font-size: 8px; color: #7a6a81; text-align:center; margin-top:20px;">SEARCH TO PLAY</p>';
+    el.ytResults.innerHTML = '<p class="yt-hint">SEARCH TO PLAY</p>';
 };
 
 el.ytInput.onkeydown = (e) => {
@@ -817,29 +864,27 @@ el.ytSearchBtn.onclick = async () => {
     const query = el.ytInput.value;
     if (!query) return;
 
-    el.ytResults.innerHTML = '<p style="text-align:center; font-size:10px; margin-top:20px;">Searching...</p>';
-    
+    el.ytResults.innerHTML = '<p class="list-empty">Searching...</p>';
+
     try {
         const videos = await ipcRenderer.invoke('yt-search-list', query);
         el.ytResults.innerHTML = '';
-        
+
         if (!videos || videos.length === 0) {
-            el.ytResults.innerHTML = '<p style="text-align:center; font-size:10px; margin-top:20px;">NO RESULTS</p>';
+            el.ytResults.innerHTML = '<p class="list-empty">NO RESULTS</p>';
             return;
         }
 
         videos.forEach(v => {
             const div = document.createElement('div');
             div.className = 'yt-item';
-            div.style.display = 'flex';
-            div.style.alignItems = 'center';
-            
+
             const isFav = playlistMgr.getAllPlaylists().some(p => p.tracks.some(t => t.url === v.url));
-            
+
             div.innerHTML = `
-                <img src="${escapeHtml(v.thumbnail)}" referrerpolicy="no-referrer" class="yt-thumb" style="width:40px; height:30px; object-fit:cover; border-radius:4px;">
-                <div style="flex-grow: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 4px;"><div style="margin-bottom:2px;">${escapeHtml(v.title.substring(0, 30))}...</div><div style="color:#888;">${escapeHtml(v.timestamp)}</div></div>
-                <div style="display: flex; gap: 2px; align-items: center;">
+                <img src="${escapeHtml(v.thumbnail)}" referrerpolicy="no-referrer" class="yt-thumb">
+                <div class="yt-meta"><div class="yt-meta-title">${escapeHtml(v.title.substring(0, 30))}...</div><div class="yt-meta-time">${escapeHtml(v.timestamp)}</div></div>
+                <div class="row-buttons">
                     <button class="heart-btn add-queue-btn-yt" title="Add to Queue">➕</button>
                     <button class="heart-btn add-fav-btn ${isFav ? 'active' : ''}">❤</button>
                 </div>
@@ -857,15 +902,10 @@ el.ytSearchBtn.onclick = async () => {
                 playTrack({ title: v.title, url: v.url, thumbnail: v.thumbnail, type: 'youtube' });
             };
             
-            const ytQBtn = div.querySelector('.add-queue-btn-yt');
-            if (ytQBtn) {
-                ytQBtn.onclick = (e) => {
-                    e.stopPropagation();
-                    queue.push({ title: v.title, url: v.url, thumbnail: v.thumbnail, type: 'youtube' });
-                    renderQueue();
-                    if (queue.length === 1 && !currentTrackData) playNext();
-                };
-            }
+            div.querySelector('.add-queue-btn-yt').onclick = (e) => {
+                e.stopPropagation();
+                addToQueue({ title: v.title, url: v.url, thumbnail: v.thumbnail, type: 'youtube' });
+            };
             
             const heartBtn = div.querySelector('.add-fav-btn');
             if (heartBtn) {
@@ -878,7 +918,7 @@ el.ytSearchBtn.onclick = async () => {
             el.ytResults.appendChild(div);
         });
     } catch (err) {
-        el.ytResults.innerHTML = `<p style="text-align:center; color:red; font-size:8px;">ERROR</p>`;
+        el.ytResults.innerHTML = '<p class="list-empty list-error">ERROR</p>';
     }
 };
 
@@ -888,9 +928,6 @@ el.playBtn.onclick = () => {
     el.playBtn.innerText = isPlaying ? "❚❚" : "▶";
     updatePipPlayIcon(isPlaying);
 };
-
-// (this restartBtn line is replaced later by a new onclick at the 'previous' button part below)
-if (el.restartBtn) el.restartBtn.onclick = () => player.setTime(0);
 
 // ---- Next / Previous / Shuffle ----
 // preloadedNextTrackData = the song we guess will play next (we already asked for its stream link, so it starts fast).
@@ -975,13 +1012,17 @@ function playPrev() {
     else playTrack(list[list.length - 1], pId, false);
 }
 
-// 'add-btn' = next button. restartBtn = previous button:
+// 'add-btn' = next button. restartBtn = previous button.
+// Previous button, Alt+Left and the Mini Player previous button all use restartOrPlayPrev:
 // if the song is playing for more than 3 seconds, restart the song; if not, go to the previous song.
-if (el.addBtn) el.addBtn.onclick = playNext;
-if (el.restartBtn) el.restartBtn.onclick = () => {
-    if (player.currentTime > 3) player.setTime(0);
+// With an A/B loop (playbackTools.js) "restart" means: go back to A, not to 0:00.
+function restartOrPlayPrev() {
+    const start = isAbActive() ? abStart : 0;
+    if (player.currentTime > start + 3) player.currentTime = start;
     else playPrev();
-};
+}
+if (el.addBtn) el.addBtn.onclick = playNext;
+if (el.restartBtn) el.restartBtn.onclick = restartOrPlayPrev;
 
 // ---- Effect buttons ----
 // Slow and Speed cannot be ON together (turning one on turns the other off). Click again = normal speed.
@@ -1022,8 +1063,9 @@ el.shuffle.onclick = () => {
 };
 
 // When a song ends: go to the next one, but only if loop is OFF (with loop ON audio.loop repeats by itself).
+// handleSongEnd (playbackTools.js) also handles the A/B loop and the crossfade.
 player.onEnded(() => {
-    if (!el.loop.classList.contains('active')) playNext();
+    if (!el.loop.classList.contains('active')) handleSongEnd();
 });
 
 // ---- Broken YouTube link ----
@@ -1031,7 +1073,7 @@ player.onEnded(() => {
 // (or the link was bad from the start), the audio element gives an 'error'. Then we get a NEW link
 // and go on from the same second. Only one try, until the song plays again, so it never loops forever.
 let streamRecoverTried = false;
-player.audio.addEventListener('playing', () => { streamRecoverTried = false; });
+player.on('playing', () => { streamRecoverTried = false; });
 
 async function recoverStream() {
     const track = currentTrackData;
@@ -1060,20 +1102,30 @@ player.onError(recoverStream);
 // ---- Progress bar ----
 // isDragging = user is moving the bar, so we do not update it from the audio time (it would jump).
 // Updates both the main bar and the Mini Player bar, and the time texts.
+// The time texts change only once a second, so they are written only when the text is new (no work for nothing).
 let isDragging = false;
+let shownCurrTime = '';
+let shownDurTime = '';
 player.onTimeUpdate((curr, total) => {
+    onPlaybackTime(curr, total); // crossfade + end silence (playbackTools.js)
     if (!isDragging) {
         const pct = total ? (curr / total) * 100 : 0;
         const cTime = formatTime(curr);
         const dTime = formatTime(total);
         el.progressBar.value = pct;
-        el.currTime.innerText = cTime;
-        el.durTime.innerText = dTime;
         if (el.pipProgressBar) {
             el.pipProgressBar.value = pct;
             el.pipProgressBar.style.setProperty('--pip-prog-pct', pct + '%');
-            el.pipCurrTime.innerText = cTime;
-            el.pipDurTime.innerText = dTime;
+        }
+        if (cTime !== shownCurrTime) {
+            shownCurrTime = cTime;
+            el.currTime.textContent = cTime;
+            if (el.pipCurrTime) el.pipCurrTime.textContent = cTime;
+        }
+        if (dTime !== shownDurTime) {
+            shownDurTime = dTime;
+            el.durTime.textContent = dTime;
+            if (el.pipDurTime) el.pipDurTime.textContent = dTime;
         }
     }
 });
@@ -1081,6 +1133,7 @@ player.onTimeUpdate((curr, total) => {
 // While dragging: only show the new time text. When released (onchange): jump to that time.
 el.progressBar.oninput = () => {
     isDragging = true;
+    shownCurrTime = ''; // the text now shows the drag time, so write the real time again after it
     const val = el.progressBar.value;
     const duration = player.duration;
     if (duration) el.currTime.innerText = formatTime((val / 100) * duration);
@@ -1112,81 +1165,6 @@ if (el.pipVolSlider) {
 }
 
 renderPlaylistsGrid();
-// ---- QUEUE ----
-// Draw the queue list: current song on top (purple), then the 'Up Next' songs.
-// Click a song = play it now (and remove it from the queue). ❌ = remove. Drag = change the order.
-// After a change we call preloadNextTrack() because the next song may be different now.
-function renderQueue() {
-    if (!el.queueList) return;
-    el.queueList.innerHTML = '';
-    
-    if (currentTrackData) {
-        const div = document.createElement('div');
-        div.className = 'yt-item';
-        div.style.display = 'flex';
-        div.style.alignItems = 'center';
-        div.innerHTML = `
-            <div style="flex-grow:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color: #6c5ce7; font-weight: bold; padding: 4px 0;">
-                ▶️ ${escapeHtml(currentTrackData.title)}
-            </div>
-        `;
-        el.queueList.appendChild(div);
-    }
-    
-    if (queue.length === 0 && !currentTrackData) {
-        el.queueList.innerHTML = '<p style="text-align:center; font-size:10px; margin-top:20px;">QUEUE EMPTY</p>';
-        return;
-    }
-    
-    queue.forEach((track, index) => {
-        const div = document.createElement('div');
-        div.className = 'yt-item';
-        div.draggable = true;
-        div.style.display = 'flex';
-        div.style.alignItems = 'center';
-        
-        div.innerHTML = `
-            <div style="flex-grow:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color: inherit; font-weight: normal; padding: 4px 0;">
-                ${index + 1}. ${escapeHtml(track.title)}
-            </div>
-            <button class="delete-btn" style="background:transparent; color:white; border:none; padding:4px 6px; font-size:11px; opacity:0.7; cursor:pointer;" title="Remove">❌</button>
-        `;
-
-        div.ondragstart = (e) => {
-            e.dataTransfer.setData('text/plain', 'queue_' + index);
-            div.style.opacity = '0.5';
-        };
-        div.ondragend = () => div.style.opacity = '1';
-        div.ondragover = (e) => e.preventDefault();
-        div.ondrop = (e) => {
-            e.preventDefault();
-            const data = e.dataTransfer.getData('text/plain');
-            if (data.startsWith('queue_')) {
-                const fromIndex = parseInt(data.replace('queue_', ''));
-                if (fromIndex !== index) {
-                    const movedItem = queue.splice(fromIndex, 1)[0];
-                    queue.splice(index, 0, movedItem);
-                    renderQueue();
-                    preloadNextTrack();
-                }
-            }
-        };
-
-        div.onclick = (e) => {
-            if (e.target.closest('.delete-btn')) {
-                e.stopPropagation();
-                queue.splice(index, 1);
-                renderQueue();
-                preloadNextTrack();
-                return;
-            }
-            const t = queue.splice(index, 1)[0];
-            renderQueue();
-            playTrack(t, null, true);
-        };
-        el.queueList.appendChild(div);
-    });
-}
 
 
 // ---- Global shortcuts ----
@@ -1198,10 +1176,7 @@ ipcRenderer.on('global-shortcut-play-pause', () => {
 ipcRenderer.on('global-shortcut-next', () => {
     playNext();
 });
-ipcRenderer.on('global-shortcut-prev', () => {
-    if (player.currentTime > 3) player.setTime(0);
-    else playPrev();
-});
+ipcRenderer.on('global-shortcut-prev', restartOrPlayPrev);
 
 // Change the volume by 'delta' percent (limit 0-100). Keeps both sliders and the mute icon in sync. Shortcuts use +2 / -2.
 function changeVolume(delta) {
@@ -1260,270 +1235,3 @@ window.addEventListener('keydown', (e) => {
         }
     }
 });
-
-
-
-// ---- IMPORT PLAYLIST (popup) ----
-// importCancelled = user pressed cancel/close. The loops below check it and stop.
-let importCancelled = false;
-
-// Open the popup at step 1 (paste a link) and clean old errors.
-function openImportModal() {
-    el.importModal.classList.remove('hidden');
-    el.importStep1.style.display = 'flex';
-    el.importStep2.style.display = 'none';
-    if (el.importErrorMsg) {
-        el.importErrorMsg.style.display = 'none';
-        el.importErrorMsg.innerText = '';
-    }
-    el.importUrlInput.value = '';
-    el.importUrlInput.focus();
-}
-
-// Close the popup and cancel any running YouTube import in main.js.
-function closeImportModal() {
-    el.importModal.classList.add('hidden');
-    importCancelled = true;
-    ipcRenderer.send('import-cancel');
-}
-
-el.importCloseBtn.onclick = closeImportModal;
-
-el.importUrlInput.oninput = () => {
-    if (el.importErrorMsg) el.importErrorMsg.style.display = 'none';
-};
-
-el.importUrlInput.onkeydown = (e) => {
-    if (e.key === 'Enter') el.importStartBtn.click();
-    if (e.key === 'Escape') closeImportModal();
-};
-
-el.importDoneBtn.onclick = () => {
-    closeImportModal();
-    renderPlaylistsGrid();
-};
-
-el.importCancelBtn.onclick = () => {
-    importCancelled = true;
-    el.importCancelBtn.style.display = 'none';
-    ipcRenderer.send('import-cancel');
-};
-
-// Add one line to the import log. status: 'ok' = ✓, 'fail' = ✗, anything else ('skip') = ⊘ (already in the playlist).
-function importLogAdd(text, status) {
-    const item = document.createElement('div');
-    item.className = 'import-log-item';
-    const label = status === 'ok' ? '✓' : (status === 'fail' ? '✗' : '⊘');
-    const cls = status === 'ok' ? 'import-log-ok' : (status === 'fail' ? 'import-log-fail' : 'import-log-skip');
-    item.innerHTML = '<span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHtml(text) + '</span><span class="' + cls + '">' + label + '</span>';
-    el.importLog.appendChild(item);
-    el.importLog.scrollTop = el.importLog.scrollHeight;
-}
-
-// Start button: check the link ('import-detect-platform' in main.js -> 'youtube' or 'spotify'), show step 2 (progress),
-// and run the right import function.
-el.importStartBtn.onclick = async () => {
-    const url = el.importUrlInput.value.trim();
-    if (!url) {
-        if (el.importErrorMsg) {
-            el.importErrorMsg.innerText = 'Please enter a playlist URL.';
-            el.importErrorMsg.style.display = 'block';
-        }
-        return;
-    }
-
-    const platform = await ipcRenderer.invoke('import-detect-platform', url);
-    if (!platform) {
-        if (el.importErrorMsg) {
-            el.importErrorMsg.innerText = 'Invalid link. Paste a Spotify or YouTube Music playlist URL.';
-            el.importErrorMsg.style.display = 'block';
-        }
-        return;
-    }
-
-    importCancelled = false;
-    el.importStep1.style.display = 'none';
-    el.importStep2.style.display = 'flex';
-    el.importLog.innerHTML = '';
-    el.importProgressFill.style.width = '0%';
-    el.importStats.innerText = '';
-    el.importDoneBtn.style.display = 'none';
-    el.importCancelBtn.style.display = 'block';
-
-    if (platform === 'youtube') {
-        await importYouTubePlaylist(url);
-    } else {
-        await importSpotifyPlaylist(url);
-    }
-};
-
-// YouTube import: ask main.js for ALL tracks ('import-youtube-tracks', waits until yt-dlp finishes),
-// make a new playlist, and add the songs one by one.
-// Duplicates are skipped (playlist.add returns false).
-// NOTE: main.js does not send 'title' for this call, so the playlist name is always 'YT Music' (max 12 chars).
-async function importYouTubePlaylist(url) {
-    el.importProgressLabel.innerText = 'Fetching YouTube playlist...';
-    el.importProgressFill.style.width = '10%';
-    el.importStats.innerText = '';
-
-    const result = await ipcRenderer.invoke('import-youtube-tracks', url);
-    const tracks = (result && result.tracks && Array.isArray(result.tracks)) ? result.tracks : [];
-
-    if (importCancelled) {
-        el.importProgressLabel.innerText = 'Import cancelled.';
-        el.importStats.innerText = '';
-        el.importCancelBtn.style.display = 'none';
-        el.importDoneBtn.style.display = 'block';
-        return;
-    }
-    if (!result.success || tracks.length === 0) {
-        el.importProgressLabel.innerText = 'Failed to load playlist.';
-        el.importStats.innerText = result.error || 'No tracks found.';
-        el.importCancelBtn.style.display = 'none';
-        el.importDoneBtn.style.display = 'block';
-        return;
-    }
-
-    const rawName = result.title || 'YT Music';
-    const playlistName = rawName.trim().substring(0, 12);
-    const newId = playlistMgr.createPlaylist(playlistName);
-    playlistMgr.setActive(newId);
-
-    let added = 0;
-    let failed = 0;
-    // Small wait after every song, so you can see the list filling. Short lists use 45 ms per song (the old feel),
-    // long lists wait less, so the whole animation takes only about 4 seconds (min 8 ms per song).
-    const stepDelay = Math.max(8, Math.min(45, Math.round(4000 / tracks.length)));
-
-    for (let i = 0; i < tracks.length; i++) {
-        if (importCancelled) break;
-
-        const track = tracks[i];
-        const pct = Math.round(((i + 1) / tracks.length) * 100);
-        el.importProgressFill.style.width = pct + '%';
-        el.importProgressLabel.innerText = 'Imported tracks: ' + (i + 1) + '/' + tracks.length;
-
-        const wasAdded = playlistMgr.add({
-            title: track.title,
-            url: track.url,
-            thumbnail: track.thumbnail || 'assets/icon.png',
-            type: 'youtube'
-        }, false);
-        // Save every 25 songs (not after every song), so a crash in a long import loses only a few songs.
-        if (i % 25 === 24) playlistMgr.save();
-
-        if (wasAdded) {
-            added++;
-            importLogAdd(track.title, 'ok');
-        } else {
-            failed++;
-            importLogAdd(track.title, 'skip');
-        }
-
-        el.importStats.innerText = added + ' added \u00B7 ' + failed + ' failed \u00B7 ' + (tracks.length - i - 1) + ' remaining';
-        await new Promise(r => setTimeout(r, stepDelay));
-    }
-    playlistMgr.save();
-
-    el.importProgressLabel.innerText = importCancelled ? 'Import cancelled.' : 'Import completed!';
-    el.importProgressFill.style.width = '100%';
-    el.importStats.innerText = added + ' added \u00B7 ' + failed + ' failed';
-    el.importCancelBtn.style.display = 'none';
-    el.importDoneBtn.style.display = 'block';
-    renderPlaylistsGrid();
-}
-
-// Spotify import: get the song list (names only), make a new playlist, then for EACH song ask main.js to find
-// the best YouTube video ('import-match-spotify'). It is slow because it is one search per song.
-// Songs that were not found are logged as fail, duplicates as skip. Playlist name = Spotify name (max 12 chars).
-async function importSpotifyPlaylist(url) {
-    el.importProgressLabel.innerText = 'Fetching Spotify playlist...';
-    el.importProgressFill.style.width = '5%';
-    el.importStats.innerText = '';
-
-    const result = await ipcRenderer.invoke('import-spotify-tracks', url);
-    const spotifyTracks = (result && result.tracks && Array.isArray(result.tracks)) ? result.tracks : (Array.isArray(result) ? result : []);
-
-    // Cancelled while the list was loading: do not make an empty playlist.
-    if (importCancelled) {
-        el.importProgressLabel.innerText = 'Import cancelled.';
-        el.importStats.innerText = '';
-        el.importCancelBtn.style.display = 'none';
-        el.importDoneBtn.style.display = 'block';
-        return;
-    }
-
-    if (!result.success || spotifyTracks.length === 0) {
-        el.importProgressLabel.innerText = 'Failed to load playlist.';
-        el.importStats.innerText = result.error || 'No tracks found. Make sure the playlist is public.';
-        el.importCancelBtn.style.display = 'none';
-        el.importDoneBtn.style.display = 'block';
-        return;
-    }
-
-    const rawName = result.title || 'Spotify';
-    const playlistName = rawName.trim().substring(0, 12);
-    const newId = playlistMgr.createPlaylist(playlistName);
-    playlistMgr.setActive(newId);
-
-    let matched = 0;
-    let failed = 0;
-
-    // Matching one song = one or two YouTube searches (about 1-2 seconds). We run SPOTIFY_PARALLEL searches
-    // at the same time, so the import is about 4 times faster. The songs are still added in the Spotify order:
-    // we wait for song i, and songs i+1 .. i+3 are already searching in the background.
-    // (Do not make this number much bigger: YouTube can block too many searches at once.)
-    const SPOTIFY_PARALLEL = 4;
-    const pending = [];
-    const startMatch = (j) => {
-        if (j < spotifyTracks.length && !pending[j]) {
-            pending[j] = ipcRenderer.invoke('import-match-spotify', spotifyTracks[j]).catch(() => ({ success: false }));
-        }
-    };
-
-    for (let i = 0; i < spotifyTracks.length; i++) {
-        if (importCancelled) break;
-
-        for (let j = i; j < i + SPOTIFY_PARALLEL; j++) startMatch(j);
-
-        const st = spotifyTracks[i];
-        const displayName = st.title + (st.artist ? ' - ' + st.artist : '');
-        const pct = Math.round(10 + ((i + 1) / spotifyTracks.length) * 90);
-        el.importProgressFill.style.width = pct + '%';
-        el.importProgressLabel.innerText = 'Matched tracks: ' + (i + 1) + '/' + spotifyTracks.length;
-
-        const matchResult = await pending[i];
-        pending[i] = true; // the answer is used, do not keep it in memory (true = "already started")
-        if (importCancelled) break;
-
-        if (matchResult.success && matchResult.track) {
-            const wasAdded = playlistMgr.add({
-                title: matchResult.track.title,
-                url: matchResult.track.url,
-                thumbnail: matchResult.track.thumbnail || 'assets/icon.png',
-                type: 'youtube'
-            }, false);
-            if (i % 25 === 24) playlistMgr.save();
-            if (wasAdded) {
-                matched++;
-                importLogAdd(displayName, 'ok');
-            } else {
-                failed++;
-                importLogAdd(displayName, 'skip');
-            }
-        } else {
-            failed++;
-            importLogAdd(displayName, 'fail');
-        }
-
-        el.importStats.innerText = matched + ' added \u00B7 ' + failed + ' failed \u00B7 ' + (spotifyTracks.length - i - 1) + ' remaining';
-    }
-    playlistMgr.save();
-
-    el.importProgressLabel.innerText = importCancelled ? 'Import cancelled.' : 'Import completed!';
-    el.importProgressFill.style.width = '100%';
-    el.importStats.innerText = matched + ' added \u00B7 ' + failed + ' failed';
-    el.importCancelBtn.style.display = 'none';
-    el.importDoneBtn.style.display = 'block';
-    renderPlaylistsGrid();
-}
