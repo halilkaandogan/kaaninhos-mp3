@@ -21,6 +21,9 @@ const height = canvas.height;
 
 
 let score = 0;
+// Best score of all time, saved in localStorage. newBestShown = the "NEW BEST!" text was shown in this game already.
+let bestScore = Number(localStorage.getItem('pixel_game_best')) || 0;
+let newBestShown = false;
 let bubbles = [];  // small white circles (water effect)
 let popups = [];   // floating text like "+1"
 
@@ -60,6 +63,19 @@ function createPopup(text, color) {
     popups.push({ text, color, x: width/2, y: height/2, timer: 45 });
 }
 
+// After a point: if the score is higher than the best score, save it.
+// "NEW BEST!" is shown one time, when the old best is passed (not in the very first game, when the best is 0).
+function updateBestScore() {
+    if (score <= bestScore) return;
+    if (bestScore > 0 && !newBestShown) {
+        newBestShown = true;
+        // A bit later, so it does not cover the "+1" text.
+        setTimeout(() => createPopup("NEW BEST!", "rgba(29, 29, 29, 0.7)"), 400);
+    }
+    bestScore = score;
+    localStorage.setItem('pixel_game_best', String(bestScore));
+}
+
 // Add one water bubble. If speed is not given, it is random.
 function createBubble(x, y, speed) {
     bubbles.push({ x: x, y: y, speed: speed || (1 + Math.random() * 3), size: Math.random() * 4 * scale });
@@ -91,6 +107,7 @@ function update() {
         if (ball.y > hoop.netBottomY) {
             score++; createPopup("+1", "rgba(29, 29, 29, 0.7)");
             for (let i = 0; i < 15; i++) createBubble(ball.x, ball.y, 4);
+            updateBestScore();
             hoop.ballInNet = false;
         }
         // ball went back up over the rim -> no score, leave net mode
@@ -199,10 +216,14 @@ function drawBubblesAndScore() {
     });
     ctx.textAlign = 'left';
 
-    // Score at the top-left corner
+    // Score at the top-left corner, the best score at the bottom-left corner
     ctx.font = '16px "Press Start 2P", cursive';
     ctx.fillStyle = 'rgba(29, 29, 29, 0.7)';
     ctx.fillText("PTS:" + score, 15, 25);
+    // Same size as PTS: a smaller size is under 7 screen pixels, and this font cannot draw its letters there.
+    ctx.font = '16px "Press Start 2P", cursive';
+    ctx.fillStyle = 'rgba(29, 29, 29, 0.45)';
+    ctx.fillText("BEST:" + bestScore, 15, height - 12);
 }
 
 // ---- Game loop ----
