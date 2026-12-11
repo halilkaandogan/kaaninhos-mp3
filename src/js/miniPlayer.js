@@ -2,7 +2,7 @@
 // miniPlayer.js = the Mini Player (PiP) mode. Moved out of renderer.js.
 // This is a normal script (not a module), loaded after renderer.js, so it can use
 // the names from renderer.js: el, player, playlistMgr, ipcRenderer, currentTrackData,
-// isShuffleEnabled, isPlaylistOpen, playlistResizeTimeout, isDragging, formatTime, playNext, playPrev, checkFavStatus.
+// isShuffleEnabled, isPlaylistOpen, playlistResizeTimeout, isDragging, formatTime, playNext, restartOrPlayPrev, checkFavStatus.
 // renderer.js calls syncPipTrackInfo, updatePipPlayIcon and syncPipVolume from this file (only when the app runs, not at load).
 // ===================================================================
  
@@ -296,10 +296,7 @@ if (el.pipPlayBtn) el.pipPlayBtn.onclick = () => {
 };
 
 if (el.pipNextBtn) el.pipNextBtn.onclick = () => playNext();
-if (el.pipPrevBtn) el.pipPrevBtn.onclick = () => {
-    if (player.currentTime > 3) player.setTime(0);
-    else playPrev();
-};
+if (el.pipPrevBtn) el.pipPrevBtn.onclick = restartOrPlayPrev;
 
 // Loop and shuffle buttons: click the main button, then sync the look.
 if (el.pipLoopBtn) el.pipLoopBtn.onclick = () => {
@@ -366,6 +363,7 @@ if (el.pipMuteBtn) {
 if (el.pipProgressBar) {
     el.pipProgressBar.oninput = () => {
         isDragging = true;
+        shownCurrTime = '';
         const val = el.pipProgressBar.value;
         el.pipProgressBar.style.setProperty('--pip-prog-pct', val + '%');
         const duration = player.duration;
