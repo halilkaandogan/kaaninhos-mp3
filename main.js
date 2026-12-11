@@ -31,6 +31,8 @@ const YT_DLP_NAME = isWin ? 'yt-dlp.exe' : 'yt-dlp';
 // We copy yt-dlp here, so it can update itself (the install folder is often read-only).
 const USER_DATA_PATH = app.getPath('userData');
 const YT_DLP_TARGET_PATH = path.join(USER_DATA_PATH, YT_DLP_NAME);
+// Time of the last yt-dlp update check (auto update at start, and the update button in the settings).
+const UPDATE_CHECK_FILE = path.join(USER_DATA_PATH, 'last_update_check.json');
 
 // ---- Stream link cache ----
 // YouTube audio links expire. We keep them in memory for 1 hour, so the same song starts fast.
@@ -633,11 +635,10 @@ ipcMain.handle('yt-search-list', async (event, query) => {
 //   forceRefresh = true -> ignore the cache (used when an old link stopped working)
 // 'yt-dlp -f bestaudio -g' prints the direct link of the best audio. We take the last line that starts with http.
 // Returns { success: true, url } or { success: false, error }.
-// NOTE: the error texts are in Turkish and can be shown to the user (they are not translated yet).
 ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) => {
   // Only YouTube links are allowed.
   if (!isYouTubeUrl(videoUrl)) {
-    return { success: false, error: "Geçersiz link." };
+    return { success: false, error: "Invalid link." };
   }
   const now = Date.now();
   if (!forceRefresh && streamCache[videoUrl] && now - streamCache[videoUrl].time < CACHE_EXPIRY) {
@@ -673,7 +674,7 @@ function getStreamWithYtDlp(videoUrl) {
   return new Promise((resolve) => {
     execFile(ytDlpExecutable, args, { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) {
-        resolve({ success: false, error: "Dönüştürme hatası!" });
+        resolve({ success: false, error: "Could not get the audio link." });
         return;
       }
       const lines = stdout.trim().split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -682,7 +683,7 @@ function getStreamWithYtDlp(videoUrl) {
         addToCache(videoUrl, streamUrl);
         resolve({ success: true, url: streamUrl });
       } else {
-        resolve({ success: false, error: "Link bulunamadı." });
+        resolve({ success: false, error: "No audio link found." });
       }
     });
   });
@@ -794,6 +795,51 @@ ipcMain.handle('import-match-spotify', async (event, spotifyTrack) => {
   }
 });
 
+// ---- yt-dlp version and update (settings panel > APP page) ----
+// 'ytdlp-version' -> the version text of yt-dlp (like "2025.01.15"), or null if yt-dlp cannot run.
+// 'ytdlp-update'  -> runs 'yt-dlp -U' and waits for it. Returns { success, status, version, error }:
+//   status 'updated' = a new version was installed, 'latest' = it was already the newest version.
+// Only one update runs at a time (a second click gets the answer of the running one).
+function getYtDlpVersion() {
+  return new Promise((resolve) => {
+    execFile(getExecutablePath(), ['--version'], { windowsHide: true, timeout: 15000 }, (error, stdout) => {
+      const version = String(stdout || '').trim().split(/\r?\n/)[0];
+      resolve(error || !version ? null : version);
+    });
+  });
+}
+
+function updateYtDlp() {
+  return new Promise((resolve) => {
+    execFile(getExecutablePath(), ['-U'], { windowsHide: true, timeout: 120000, maxBuffer: 1024 * 1024 }, async (error, stdout, stderr) => {
+      const output = String(stdout || '') + '\n' + String(stderr || '');
+      const text = output.toLowerCase();
+      const version = await getYtDlpVersion();
+      if (text.includes('is up to date')) {
+        resolve({ success: true, status: 'latest', version });
+      } else if (text.includes('updated yt-dlp')) {
+        // The daily auto update at start (see app.whenReady) does not need to run again today.
+        try { fs.writeFileSync(UPDATE_CHECK_FILE, JSON.stringify({ lastCheck: Date.now() })); } catch (e) { }
+        resolve({ success: true, status: 'updated', version });
+      } else {
+        // Show the first ERROR line of yt-dlp (for example "Unable to write to ..."), so the user knows why.
+        const errorLine = output.split(/\r?\n/).find(l => l.startsWith('ERROR:'));
+        resolve({ success: false, version, error: errorLine ? errorLine.slice(0, 140) : 'Update failed.' });
+      }
+    });
+  });
+}
+
+ipcMain.handle('ytdlp-version', () => getYtDlpVersion());
+
+let ytDlpUpdateRequest = null;
+ipcMain.handle('ytdlp-update', () => {
+  if (!ytDlpUpdateRequest) {
+    ytDlpUpdateRequest = updateYtDlp().finally(() => { ytDlpUpdateRequest = null; });
+  }
+  return ytDlpUpdateRequest;
+});
+
 // ---- Only one copy of the app ----
 // Two copies would both write playlists.json (one can delete the songs of the other)
 // and the second copy cannot get the global shortcuts. So if the app is opened again,
@@ -836,12 +882,12 @@ app.whenReady().then(() => {
     const execPath = fs.existsSync(YT_DLP_TARGET_PATH) ? YT_DLP_TARGET_PATH : (fs.existsSync(sourcePath) ? sourcePath : null);
     if (execPath) {
       // Auto update of yt-dlp (it breaks often when YouTube changes, so we update it).
-      // Only once every 24 hours (time is saved in last_update_check.json).
-      const updateCheckFile = path.join(USER_DATA_PATH, 'last_update_check.json');
+      // Only once every 24 hours (time is saved in last_update_check.json). The user can also update by hand
+      // in the settings panel (APP page, see 'ytdlp-update').
       let shouldCheck = true;
       try {
-        if (fs.existsSync(updateCheckFile)) {
-          const data = JSON.parse(fs.readFileSync(updateCheckFile, 'utf8'));
+        if (fs.existsSync(UPDATE_CHECK_FILE)) {
+          const data = JSON.parse(fs.readFileSync(UPDATE_CHECK_FILE, 'utf8'));
           // 86400000 ms = 24 hours
           if (Date.now() - data.lastCheck < 86400000) {
             shouldCheck = false;
@@ -854,7 +900,7 @@ app.whenReady().then(() => {
       if (shouldCheck) {
         setTimeout(() => {
           try {
-            fs.writeFileSync(updateCheckFile, JSON.stringify({ lastCheck: Date.now() }));
+            fs.writeFileSync(UPDATE_CHECK_FILE, JSON.stringify({ lastCheck: Date.now() }));
             const updateProcess = spawn(execPath, ['-U'], {
               detached: true,
               stdio: 'ignore',
