@@ -171,7 +171,8 @@ let brokenTracks = [];
 function makeCheckRowButton(text, color) {
     const btn = document.createElement('button');
     btn.textContent = text;
-    btn.style.cssText = 'background: transparent; border: none; cursor: pointer; font-family: inherit; font-size: 8px; padding: 2px 4px; color: ' + color + ';';
+    btn.className = 'check-row-btn';
+    btn.style.color = color;
     return btn;
 }
 
@@ -186,7 +187,8 @@ function finishBrokenRow(item, resultText, color) {
     item.buttons.innerHTML = '';
     const done = document.createElement('span');
     done.textContent = resultText;
-    done.style.cssText = 'font-size: 8px; color: ' + color + ';';
+    done.className = 'check-note';
+    done.style.color = color;
     item.buttons.appendChild(done);
     updateCheckButtons();
 }
@@ -222,7 +224,7 @@ async function fixYouTubeTrack(item) {
     item.buttons.innerHTML = '';
     const wait = document.createElement('span');
     wait.textContent = 'SEARCHING...';
-    wait.style.fontSize = '8px';
+    wait.className = 'check-note';
     item.buttons.appendChild(wait);
 
     let results = [];
@@ -234,7 +236,7 @@ async function fixYouTubeTrack(item) {
         item.buttons.innerHTML = '';
         const notFound = document.createElement('span');
         notFound.textContent = 'NOT FOUND';
-        notFound.style.cssText = 'font-size: 8px; opacity: 0.7;';
+        notFound.className = 'check-note dim';
         item.buttons.appendChild(notFound);
         item.buttons.appendChild(item.delBtn);
         return;
@@ -252,20 +254,19 @@ async function fixYouTubeTrack(item) {
 // One row in the list for a broken song: name + reason, and the FIX / DEL buttons.
 function addBrokenRow(track) {
     const row = document.createElement('div');
-    row.className = 'import-log-item';
-    row.style.gap = '4px';
+    row.className = 'import-log-item check-row';
 
     const name = document.createElement('span');
-    name.style.cssText = 'flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+    name.className = 'import-log-name';
     name.textContent = track.title;
     name.title = track.type === 'local' ? 'File not found: ' + track.url : 'Video is deleted or private';
 
     const reason = document.createElement('span');
-    reason.style.cssText = 'font-size: 7px; opacity: 0.6; white-space: nowrap;';
+    reason.className = 'check-reason';
     reason.textContent = track.type === 'local' ? 'NO FILE' : 'BROKEN';
 
     const buttons = document.createElement('span');
-    buttons.style.cssText = 'display: flex; align-items: center; white-space: nowrap;';
+    buttons.className = 'check-buttons';
     const fixBtn = makeCheckRowButton('FIX', 'var(--accent-color)');
     const delBtn = makeCheckRowButton('DEL', 'var(--heart-color)');
     buttons.appendChild(fixBtn);
