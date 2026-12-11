@@ -2,7 +2,12 @@
 // Runs in the renderer process (it uses window.AudioContext, so it needs the browser side of Electron).
 // This class controls the music: play/pause, volume, loop, seek and all audio effects.
 // The effects use the Web Audio API. Signal flow is explained in the constructor.
-// Used by: renderer.js (creates one AudioManager and calls the methods below).
+// Used by: renderer.js (creates one AudioManager and calls the methods below), playbackTools.js, settings.js.
+//
+// Two players ("decks"): there are two <audio> elements. Only one is the ACTIVE one (this.audio). The other one is used
+// only for a crossfade: the next song starts on it, gets loud while the old song gets quiet, and then it is the active one.
+// Events (time update, ended, error, and the ones from on()) come only from the active deck, so the old song can never
+// start "song ended" logic while it fades out.
 
 class AudioManager {
     constructor() {
@@ -10,13 +15,7 @@ class AudioManager {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         this.ctx = new AudioContext();
 
-        // Normal HTML Audio element. This one really plays the file/stream.
-        this.audio = new Audio();
-        // anonymous = needed so Web Audio can read a stream from another domain (YouTube stream etc.)
-        this.audio.crossOrigin = "anonymous";
-
         // ---- Create all the audio nodes (like small boxes that change the sound) ----
-        this.source = this.ctx.createMediaElementSource(this.audio); // takes sound from the <audio> element
         this.gainNode = this.ctx.createGain();            // MAIN VOLUME (setVolume changes this)
         this.muffleFilter = this.ctx.createBiquadFilter(); // lowpass filter -> "muffle" effect
         this.bassNode = this.ctx.createBiquadFilter();     // lowshelf filter -> "bass boost" effect
@@ -29,10 +28,68 @@ class AudioManager {
         this.leftGain.gain.value = 1;
         this.rightGain.gain.value = 1;
 
+        // Equalizer: 3 bands, always in the chain. 0 dB = no change (settings panel > AUDIO > EQUALIZER).
+        this.eqLow = this.ctx.createBiquadFilter();   // lowshelf: sounds under 200 Hz
+        this.eqMid = this.ctx.createBiquadFilter();   // peaking: sounds around 1000 Hz
+        this.eqHigh = this.ctx.createBiquadFilter();  // highshelf: sounds over 4000 Hz
+        this.eqLow.type = 'lowshelf';
+        this.eqLow.frequency.value = 200;
+        this.eqMid.type = 'peaking';
+        this.eqMid.frequency.value = 1000;
+        this.eqMid.Q.value = 0.9;
+        this.eqHigh.type = 'highshelf';
+        this.eqHigh.frequency.value = 4000;
+        [this.eqLow, this.eqMid, this.eqHigh].forEach(f => { f.gain.value = 0; });
+
+        // Sound modes (RADIO, VINYL, CLUB): two filters that cut, two that boost, a level trim
+        // and a "shaper" that makes the wave a bit round (warm sound).
+        // In the OFF mode no filter changes anything and the shaper has no curve, so the sound does not change.
+        this.retroHighpass = this.ctx.createBiquadFilter();
+        this.retroLowpass = this.ctx.createBiquadFilter();
+        this.retroShaper = this.ctx.createWaveShaper();
+        this.retroHighpass.type = 'highpass';
+        this.retroHighpass.frequency.value = 10;
+        this.retroLowpass.type = 'lowpass';
+        this.retroLowpass.frequency.value = 22000;
+        this.modeLow = this.ctx.createBiquadFilter();   // lowshelf: more bass (CLUB)
+        this.modeHigh = this.ctx.createBiquadFilter();  // highshelf: more clear highs (CLUB)
+        this.modeLow.type = 'lowshelf';
+        this.modeLow.frequency.value = 90;
+        this.modeHigh.type = 'highshelf';
+        this.modeHigh.frequency.value = 7000;
+        this.modeLow.gain.value = 0;
+        this.modeHigh.gain.value = 0;
+        this.modeTrim = this.ctx.createGain();          // a mode that boosts gets a bit quieter here, so it does not clip
+        this.modeTrim.gain.value = 1;
+        this.retroMode = 'off';
+        // Background noise of a mode (record crackle). It does not go through the effects, only through the volume.
+        // The highpass keeps only the sharp part of the crackle (low "thump" sounds are cut).
+        this.noiseHighpass = this.ctx.createBiquadFilter();
+        this.noiseHighpass.type = 'highpass';
+        this.noiseHighpass.frequency.value = 1200;
+        this.noiseGain = this.ctx.createGain();
+        this.noiseGain.gain.value = 0;
+        this.noiseSource = null;   // runs only in a mode with noise (see setRetroMode)
+        this.noiseLevel = 0;
+
+        // Analyser: reads the level of the songs (used to find the silence at the end of a song, see playbackTools.js).
+        this.analyser = this.ctx.createAnalyser();
+        this.analyser.fftSize = 2048;
+        this.levelData = new Float32Array(this.analyser.fftSize);
+
         // ---- Connect the nodes ----
         // Main path (dry sound):
-        // source -> bass -> muffle -> splitter -> left/right gain -> merger -> main volume -> speakers
-        this.source.connect(this.bassNode);
+        // deck A / deck B -> equalizer (low, mid, high) -> sound mode (highpass, lowpass, low boost, high boost, trim, shaper)
+        //        -> bass -> muffle -> splitter -> left/right gain -> merger -> main volume -> speakers
+        this.eqLow.connect(this.eqMid);
+        this.eqMid.connect(this.eqHigh);
+        this.eqHigh.connect(this.retroHighpass);
+        this.retroHighpass.connect(this.retroLowpass);
+        this.retroLowpass.connect(this.modeLow);
+        this.modeLow.connect(this.modeHigh);
+        this.modeHigh.connect(this.modeTrim);
+        this.modeTrim.connect(this.retroShaper);
+        this.retroShaper.connect(this.bassNode);
         this.bassNode.connect(this.muffleFilter);
         this.muffleFilter.connect(this.splitter);
         this.splitter.connect(this.leftGain, 0);
@@ -42,12 +99,16 @@ class AudioManager {
         this.merger.connect(this.gainNode);
         this.gainNode.connect(this.ctx.destination);
 
-        // Reverb path (side path, comes from source directly):
-        // source -> convolver -> reverbGain -> main volume
-        // Note: reverb does NOT go through bass/muffle, it takes the original sound.
-        this.source.connect(this.convolver);
+        // Reverb path (side path, comes after the equalizer and the retro mode):
+        // retro shaper -> convolver -> reverbGain -> main volume
+        // Note: reverb does NOT go through bass/muffle.
+        this.retroShaper.connect(this.convolver);
         this.convolver.connect(this.reverbGain);
         this.reverbGain.connect(this.gainNode);
+
+        // Noise path: noise -> highpass -> noiseGain -> main volume.
+        this.noiseHighpass.connect(this.noiseGain);
+        this.noiseGain.connect(this.gainNode);
 
         // ---- Default values (all effects OFF at start) ----
         this.muffleFilter.type = 'lowpass';
@@ -65,7 +126,8 @@ class AudioManager {
 
         // Strength of the effects. The settings panel (settings.js) can change these with setAmount().
         //   reverb = echo volume, bass = boost in dB, slow/fast = speed, panSpeed = how fast 8D moves, muffle = lowpass Hz
-        this.amounts = { reverb: 1.5, bass: 15, slow: 0.90, fast: 1.20, panSpeed: 0.015, muffle: 600 };
+        //   eqLow/eqMid/eqHigh = equalizer bands in dB (always used, 0 = no change)
+        this.amounts = { reverb: 1.5, bass: 15, slow: 0.90, fast: 1.20, panSpeed: 0.015, muffle: 600, eqLow: 0, eqMid: 0, eqHigh: 0 };
         // Which effects are ON now (needed to apply a new strength at once).
         this.reverbOn = false;
         this.bassOn = false;
@@ -76,50 +138,92 @@ class AudioManager {
         this.panAngle = 0;           // where the 8D sound is now (kept, so it goes on from the same place after a pause)
         this.suspendTimeout = null;  // timer id for auto-suspend after pause (save CPU)
         this.currentSpeedMode = 'normal'; // 'normal' | 'slow' | 'fast'
+        this.loopOn = false;         // LOOP button (repeat the song)
+        this.crossfadePending = 0;   // > 0 = the next play(url) crossfades in this many seconds (see crossfadeNext)
+
+        // Callbacks from renderer.js (onTimeUpdate, onEnded, onError) and from on(). Called only for the active deck.
+        this.handlers = { timeupdate: [], ended: [], error: [] };
+
+        // ---- The two decks ----
+        // deck = { audio, source, gain, fadeIn, stopTimer }. gain = level of this deck (1 normally, changes in a crossfade).
+        this.decks = [this._makeDeck(), this._makeDeck()];
+        this.active = 0;
+    }
+
+    // The <audio> element of the active deck. Other files use player.audio (for example audio.playbackRate).
+    get audio() { return this.decks[this.active].audio; }
+
+    _makeDeck() {
+        const audio = new Audio();
+        // anonymous = needed so Web Audio can read a stream from another domain (YouTube stream etc.)
+        audio.crossOrigin = "anonymous";
+        const source = this.ctx.createMediaElementSource(audio); // takes sound from the <audio> element
+        const gain = this.ctx.createGain();
+        gain.gain.value = 1;
+        source.connect(gain);
+        gain.connect(this.eqLow);
+        source.connect(this.analyser);
+        const deck = { audio, source, gain, fadeIn: 0, stopTimer: null };
+        const isActive = () => this.decks[this.active] === deck;
 
         // Browser sometimes resets playbackRate when a new song loads,
-        // so we set the speed again on these events.
-        this.audio.addEventListener('loadedmetadata', () => this._applySpeed());
-        this.audio.addEventListener('canplay', () => this._applySpeed());
-        this.audio.addEventListener('play', () => this._applySpeed());
-        this.audio.addEventListener('playing', () => this._applySpeed());
-        // The 8D timer runs only while the music plays (no CPU work when paused or when the song ended).
-        this.audio.addEventListener('playing', () => { if (this.panOn) this._start8DTimer(); });
-        this.audio.addEventListener('pause', () => this._stop8DTimer());
-        this.audio.addEventListener('ended', () => this._stop8DTimer());
+        // so we set the speed again on these events (on both decks: the next song needs the speed too).
+        ['loadedmetadata', 'canplay', 'play', 'playing'].forEach(name => audio.addEventListener(name, () => this._applySpeed(audio)));
         // If something changes the rate to a wrong value, put it back.
-        this.audio.addEventListener('ratechange', () => {
-            if (this.currentSpeedMode === 'slow' && this.audio.playbackRate !== this.amounts.slow) {
-                this._applySpeed();
-            } else if (this.currentSpeedMode === 'fast' && this.audio.playbackRate !== this.amounts.fast) {
-                this._applySpeed();
-            }
+        audio.addEventListener('ratechange', () => {
+            if (this.currentSpeedMode === 'slow' && audio.playbackRate !== this.amounts.slow) this._applySpeed(audio);
+            else if (this.currentSpeedMode === 'fast' && audio.playbackRate !== this.amounts.fast) this._applySpeed(audio);
         });
+
+        audio.addEventListener('playing', () => {
+            // A crossfade starts when the new song really plays (not while its stream is still loading).
+            if (deck.fadeIn > 0) {
+                this._startCrossfade(deck, deck.fadeIn);
+                deck.fadeIn = 0;
+            }
+            if (!isActive()) return;
+            // The 8D timer and the noise of a retro mode run only while the music plays (no CPU work when paused).
+            if (this.panOn) this._start8DTimer();
+            this._setNoiseOn(true);
+        });
+        ['pause', 'ended'].forEach(name => audio.addEventListener(name, () => {
+            if (!isActive()) return;
+            this._stop8DTimer();
+            this._setNoiseOn(false);
+        }));
+
+        // Events for the other files: only from the active deck.
+        ['timeupdate', 'ended', 'error', 'playing', 'loadedmetadata'].forEach(name => audio.addEventListener(name, () => {
+            if (!isActive()) return;
+            (this.handlers[name] || []).forEach(cb => cb());
+        }));
+        return deck;
     }
 
     // Set playback speed from currentSpeedMode.
     // preservesPitch = false means pitch changes with speed (like old tape / nightcore style).
-    _applySpeed() {
-        this.audio.preservesPitch = false;
-        this.audio.mozPreservesPitch = false;
-        this.audio.webkitPreservesPitch = false;
+    _applySpeed(audio = this.audio) {
+        audio.preservesPitch = false;
+        audio.mozPreservesPitch = false;
+        audio.webkitPreservesPitch = false;
 
         if (this.currentSpeedMode === 'slow') {
-            this.audio.defaultPlaybackRate = this.amounts.slow;
-            this.audio.playbackRate = this.amounts.slow;
+            audio.defaultPlaybackRate = this.amounts.slow;
+            audio.playbackRate = this.amounts.slow;
         } else if (this.currentSpeedMode === 'fast') {
-            this.audio.defaultPlaybackRate = this.amounts.fast;
-            this.audio.playbackRate = this.amounts.fast;
+            audio.defaultPlaybackRate = this.amounts.fast;
+            audio.playbackRate = this.amounts.fast;
         } else {
             // normal speed: keep the pitch normal
-            this.audio.preservesPitch = true;
-            this.audio.defaultPlaybackRate = 1.0;
-            this.audio.playbackRate = 1.0;
+            audio.preservesPitch = true;
+            audio.defaultPlaybackRate = 1.0;
+            audio.playbackRate = 1.0;
         }
     }
 
     // Start playing. If url is given, load this new song first.
     // If url is empty, it just continues the current song (resume).
+    // If crossfadeNext() was called and a song plays now, the new song starts on the other deck (crossfade).
     // Returns the Promise from audio.play() (caller can use .catch).
     play(url) {
         // cancel the "suspend after pause" timer, because we play again
@@ -130,14 +234,38 @@ class AudioManager {
         // Browser can suspend the AudioContext, so wake it up
         if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
         if (url) {
+            const seconds = this.crossfadePending;
+            this.crossfadePending = 0;
+            const old = this.decks[this.active];
+            if (seconds > 0 && !old.audio.paused && old.audio.src) {
+                // Crossfade: the old song keeps playing, the new one starts silent on the other deck.
+                this._stopDeck(this.decks[1 - this.active]); // a crossfade before this one may still be running
+                this.active = 1 - this.active;
+                const next = this.decks[this.active];
+                this._setDeckGain(next, 0);
+                next.fadeIn = seconds;
+                old.audio.loop = false;
+                next.audio.loop = this.loopOn;
+                next.audio.src = url;
+                this._applySpeed(next.audio);
+                return next.audio.play();
+            }
+            // Normal: stop a crossfade that may be running, the new song is at full level.
+            this._stopDeck(this.decks[1 - this.active]);
+            this._setDeckGain(old, 1);
+            old.fadeIn = 0;
+            this.audio.loop = this.loopOn;
             this.audio.src = url;
             this._applySpeed();
         }
         return this.audio.play();
     }
 
-    // Pause the music. After 2.5 seconds, suspend the AudioContext to save CPU/battery.
+    // Pause the music. A running crossfade ends at once (the old song stops).
+    // After 2.5 seconds, suspend the AudioContext to save CPU/battery.
     pause() {
+        this._stopDeck(this.decks[1 - this.active]);
+        this._setDeckGain(this.decks[this.active], 1);
         this.audio.pause();
         if (this.suspendTimeout) clearTimeout(this.suspendTimeout);
         this.suspendTimeout = setTimeout(() => {
@@ -156,6 +284,47 @@ class AudioManager {
         return !this.audio.paused;
     }
 
+    // ---- Crossfade (see playbackTools.js) ----
+
+    // The next play(url) starts the new song on the other deck and mixes the two songs in "seconds".
+    crossfadeNext(seconds) {
+        this.crossfadePending = seconds;
+    }
+
+    // The new deck gets loud, the other one gets quiet and stops at the end.
+    _startCrossfade(newDeck, seconds) {
+        const oldDeck = this.decks.find(d => d !== newDeck);
+        this._rampDeckGain(newDeck, 0, 1, seconds);
+        this._rampDeckGain(oldDeck, oldDeck.gain.gain.value, 0, seconds);
+        clearTimeout(oldDeck.stopTimer);
+        oldDeck.stopTimer = setTimeout(() => this._stopDeck(oldDeck), seconds * 1000 + 100);
+    }
+
+    // Stop a deck that is not active (after or in the middle of a crossfade) and free its stream.
+    _stopDeck(deck) {
+        if (deck === this.decks[this.active]) return;
+        clearTimeout(deck.stopTimer);
+        deck.stopTimer = null;
+        deck.fadeIn = 0;
+        if (deck.audio.src) {
+            deck.audio.pause();
+            deck.audio.removeAttribute('src');
+            deck.audio.load();
+        }
+    }
+
+    _setDeckGain(deck, value) {
+        this._rampDeckGain(deck, value, value, 0);
+    }
+
+    _rampDeckGain(deck, from, to, seconds) {
+        const g = deck.gain.gain;
+        const now = this.ctx.currentTime;
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(from, now);
+        if (seconds > 0) g.linearRampToValueAtTime(to, now + seconds);
+    }
+
     // ---- Effects (each one has on/off with "active") ----
 
     // Bass boost: low sounds (under 60 Hz) get louder by amounts.bass dB (15 by default).
@@ -167,7 +336,7 @@ class AudioManager {
     // mode = 'normal' | 'slow' | 'fast'  (slow = 0.90x, fast = 1.20x)
     setSpeed(mode) {
         this.currentSpeedMode = mode;
-        this._applySpeed();
+        this.decks.forEach(d => this._applySpeed(d.audio));
     }
 
     // Reverb: amounts.reverb = how loud the echo is (1.5 by default). Bigger number = more reverb.
@@ -191,11 +360,114 @@ class AudioManager {
         if (key === 'reverb' && this.reverbOn) this.setReverb(true);
         else if (key === 'bass' && this.bassOn) this.setBass(true);
         else if (key === 'muffle' && this.muffleOn) this.setMuffled(true);
-        else if ((key === 'slow' || key === 'fast') && this.currentSpeedMode === key) this._applySpeed();
+        else if ((key === 'slow' || key === 'fast') && this.currentSpeedMode === key) this.setSpeed(key);
+        else if (key === 'eqLow') this.eqLow.gain.value = value;
+        else if (key === 'eqMid') this.eqMid.gain.value = value;
+        else if (key === 'eqHigh') this.eqHigh.gain.value = value;
+    }
+
+    // ---- Sound modes ----
+    // highpass/lowpass = which sounds are cut (Hz). low/high = boost of the bass / highs (dB). trim = level after the boost.
+    // drive = how much the wave is made round (warm sound, 0 = none). noiseLevel = how loud the record crackle is (0 = none).
+    static get RETRO_MODES() {
+        return {
+            off:   { highpass: 10,  lowpass: 22000, low: 0, high: 0, trim: 1,    drive: 0,   noiseLevel: 0 },
+            radio: { highpass: 450, lowpass: 3800,  low: 0, high: 0, trim: 1,    drive: 3,   noiseLevel: 0.25 },
+            vinyl: { highpass: 35,  lowpass: 11000, low: 2, high: 0, trim: 0.9,  drive: 1.2, noiseLevel: 1 },
+            club:  { highpass: 25,  lowpass: 22000, low: 6, high: 3, trim: 0.7,  drive: 1,   noiseLevel: 0 }
+        };
+    }
+
+    // mode = 'off' | 'radio' | 'vinyl' | 'club'. An unknown name (for example an old saved 'tape') = 'off'.
+    setRetroMode(mode) {
+        const modes = AudioManager.RETRO_MODES;
+        if (!modes[mode]) mode = 'off';
+        const m = modes[mode];
+        this.retroMode = mode;
+        const now = this.ctx.currentTime;
+        this.retroHighpass.frequency.setTargetAtTime(m.highpass, now, 0.02);
+        this.retroLowpass.frequency.setTargetAtTime(m.lowpass, now, 0.02);
+        this.modeLow.gain.setTargetAtTime(m.low, now, 0.02);
+        this.modeHigh.gain.setTargetAtTime(m.high, now, 0.02);
+        this.modeTrim.gain.setTargetAtTime(m.trim, now, 0.02);
+        this.retroShaper.curve = this._makeShaperCurve(m.drive);
+        this.noiseLevel = m.noiseLevel;
+        // The crackle runs only in a mode that has it (so it uses no CPU in the other modes).
+        if (!m.noiseLevel && this.noiseSource) {
+            this.noiseSource.stop();
+            this.noiseSource.disconnect();
+            this.noiseSource = null;
+        }
+        if (m.noiseLevel && !this.noiseSource) {
+            if (!this.crackleBuffer) this.crackleBuffer = this._createCrackle(); // made only once
+            this.noiseSource = this.ctx.createBufferSource();
+            this.noiseSource.buffer = this.crackleBuffer;
+            this.noiseSource.loop = true;
+            this.noiseSource.connect(this.noiseHighpass);
+            this.noiseSource.start();
+        }
+        this._setNoiseOn(!this.audio.paused);
+    }
+
+    _setNoiseOn(on) {
+        this.noiseGain.gain.setTargetAtTime(on ? this.noiseLevel : 0, this.ctx.currentTime, 0.05);
+    }
+
+    // The curve of the shaper: x = input level (-1..1), curve value = output level.
+    // A soft round top (tanh) with the same peak level as before. drive 0 = no curve = the sound does not change.
+    _makeShaperCurve(drive) {
+        if (!drive) return null;
+        const n = 2048;
+        const curve = new Float32Array(n);
+        const norm = Math.tanh(drive);
+        for (let i = 0; i < n; i++) {
+            const x = (i / (n - 1)) * 2 - 1;
+            curve[i] = Math.tanh(drive * x) / norm;
+        }
+        return curve;
+    }
+
+    // 6 seconds of record crackle that loops: a very quiet hiss, many tiny "ticks" (dust) and a few louder "pops".
+    // Every tick/pop is a very short burst of noise (1-3 ms), not one push in one direction,
+    // so it sounds sharp and dry. The highpass on the noise path (noiseHighpass) cuts what is left of the low sound.
+    _createCrackle() {
+        const rate = this.ctx.sampleRate;
+        const length = rate * 6;
+        const buffer = this.ctx.createBuffer(2, length, rate);
+        for (let ch = 0; ch < 2; ch++) {
+            const data = buffer.getChannelData(ch);
+            let level = 0;   // level of the tick/pop that sounds now
+            let decay = 0;   // how fast it gets quiet
+            for (let i = 0; i < length; i++) {
+                const r = Math.random();
+                if (r < 1.5 / rate) {            // a pop: about 1.5 in a second
+                    level = 0.08 + Math.random() * 0.07;
+                    decay = 0.93;
+                } else if (r < 25 / rate) {      // a tick: about 25 in a second
+                    level = 0.015 + Math.random() * 0.03;
+                    decay = 0.75;
+                }
+                data[i] = (Math.random() * 2 - 1) * (0.0015 + level);
+                level *= decay;
+            }
+        }
+        return buffer;
+    }
+
+    // Level of the songs now (0 = silent, 1 = loudest). Reads only a few ms of sound, so it is cheap.
+    getLevel() {
+        this.analyser.getFloatTimeDomainData(this.levelData);
+        let peak = 0;
+        for (let i = 0; i < this.levelData.length; i++) {
+            const v = Math.abs(this.levelData[i]);
+            if (v > peak) peak = v;
+        }
+        return peak;
     }
 
     // 8D audio: sound moves left <-> right slowly (use headphones).
-    // We change left and right volume with a timer (every 25 ms). The timer runs only while the music plays.
+    // We change left and right volume with a timer (every 50 ms, the smooth change fills the time between).
+    // The timer runs only while the music plays.
     set8D(active) {
         this.panOn = active;
         this._stop8DTimer();
@@ -215,16 +487,16 @@ class AudioManager {
     _start8DTimer() {
         if (this.panInterval) return;
         this.panInterval = setInterval(() => {
-            this.panAngle += this.amounts.panSpeed; // speed of moving. Bigger = faster (0.015 by default)
+            this.panAngle += this.amounts.panSpeed * 2; // panSpeed is for 25 ms, the timer is 50 ms. Bigger = faster
             const pos = (Math.sin(this.panAngle) + 1) / 2; // goes between 0 (left) and 1 (right)
             const now = this.ctx.currentTime;
             // 0.15 = minimum volume on a side, so the other ear never gets full silence
             const lVal = 0.15 + 0.85 * Math.cos(pos * (Math.PI / 2));
             const rVal = 0.15 + 0.85 * Math.sin(pos * (Math.PI / 2));
             // setTargetAtTime = smooth change (no clicking sound)
-            this.leftGain.gain.setTargetAtTime(lVal, now, 0.03);
-            this.rightGain.gain.setTargetAtTime(rVal, now, 0.03);
-        }, 25);
+            this.leftGain.gain.setTargetAtTime(lVal, now, 0.04);
+            this.rightGain.gain.setTargetAtTime(rVal, now, 0.04);
+        }, 50);
     }
 
     _stop8DTimer() {
@@ -240,7 +512,10 @@ class AudioManager {
     setVolume(val) { this.gainNode.gain.value = val; }
 
     // true = repeat the same song
-    setLoop(active) { this.audio.loop = active; }
+    setLoop(active) {
+        this.loopOn = active;
+        this.audio.loop = active;
+    }
 
     // Seek by percent (0-100). Used by the progress bar.
     setTime(percent) {
@@ -249,27 +524,31 @@ class AudioManager {
         }
     }
 
-    // ---- Event callbacks (renderer.js gives a function, we call it) ----
-    // Note: we use "on..." properties, so only ONE callback per event (new one replaces old one).
+    // ---- Event callbacks (only from the active deck) ----
+    // onTimeUpdate / onEnded / onError: ONE callback each (a new one replaces the old one), used by renderer.js.
+    // on(name, callback): more callbacks, for 'playing' and 'loadedmetadata' too.
 
     // callback(currentTime, duration) is called many times while the song plays
     onTimeUpdate(callback) {
-        this.audio.ontimeupdate = () => {
-            if (this.audio.duration) {
-                callback(this.audio.currentTime, this.audio.duration);
-            }
-        };
+        this.handlers.timeupdate = [() => {
+            if (this.audio.duration) callback(this.audio.currentTime, this.audio.duration);
+        }];
     }
 
     // callback is called when the song finishes (usually play next song here)
     onEnded(callback) {
-        this.audio.onended = callback;
+        this.handlers.ended = [callback];
     }
 
     // callback is called when the song cannot load or stops with an error
     // (for example an old YouTube link that does not work any more).
     onError(callback) {
-        this.audio.onerror = callback;
+        this.handlers.error = [callback];
+    }
+
+    on(name, callback) {
+        if (!this.handlers[name]) this.handlers[name] = [];
+        this.handlers[name].push(callback);
     }
 
 
