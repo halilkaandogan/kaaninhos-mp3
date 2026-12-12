@@ -3,12 +3,13 @@
 //   1) A/B loop: the A-B button between the two time texts. Click 1 = point A, click 2 = point B (the part
 //      A..B now plays again and again), click 3 = loop off. The loop is saved for every song (by url).
 //      settings > AUDIO: A-B LOOP BUTTON (show / hide the button) and A-B REPEAT (how many times the part plays,
-//      then the next song starts; ALWAYS = it never stops).
+//      then the next song starts; ALWAYS = it never stops, ONCE = it plays one time).
 //   2) Crossfade: the next song starts some seconds before the end, and the two songs are mixed
 //      (settings > AUDIO, OFF / 3S / 5S). The two players for this are in audioManager.js (crossfadeNext).
 //   3) Skip end silence: if a song is silent for 2 seconds in its last 30 seconds, the next song starts at once.
 // This is a normal script (not a module), loaded after renderer.js, so it can use the names from renderer.js:
 // el, player, currentTrackData, formatTime, playNext.
+// The sleep timer choices END SONG / END QUEUE (settings.js) are checked here too: sleepStopsNow and stopForSleep.
 // renderer.js calls onTrackStarted (a new song plays), onPlaybackTime (every time update) and handleSongEnd (song ended).
 // ===================================================================
 
@@ -135,15 +136,21 @@ function showAbState() {
 
 // B is reached: play the part again, or (after the last repeat) start the next song.
 // With crossfade the song goes on after B while the next song gets loud.
+// Returns true if the part plays again now.
 function abReachedEnd() {
     abPasses++;
     if (abRepeatTarget > 0 && abPasses >= abRepeatTarget) {
         abFinished = true;
-        if (crossfadeSeconds > 0) startNextSongMixed(crossfadeSeconds);
-        else playNext();
-        return;
+        startFollowingSong();
+        return false;
     }
     player.currentTime = abStart;
+    // The sleep timer also stops a loop that would never stop (ALWAYS). The loop stays on for the next play.
+    if (abRepeatTarget === 0 && sleepStopsNow()) {
+        stopForSleep();
+        return false;
+    }
+    return true;
 }
 
 abBtn.onclick = () => {
@@ -207,7 +214,7 @@ function onPlaybackTime(curr, total) {
 
     // 2) Crossfade: when the song has "crossfadeSeconds" left (real seconds, SLOW/SPEED change them), start the next
     // song now. The two songs are mixed until this one ends. Very short songs (less than 3 crossfades long) do not mix.
-    if (crossfadeSeconds > 0 && !repeating && !crossfadeStarted && total > crossfadeSeconds * 3) {
+    if (crossfadeSeconds > 0 && !repeating && !crossfadeStarted && !sleepStopsNow() && total > crossfadeSeconds * 3) {
         const realLeft = left / (player.audio.playbackRate || 1);
         if (realLeft <= crossfadeSeconds && realLeft > 0.3) startNextSongMixed(realLeft);
     }
@@ -234,11 +241,16 @@ function handleSongEnd() {
     if (crossfadeStarted) return;
     if (isAbActive() && !abFinished) {
         // B is at the very end of the song: the song ended before the timer saw B.
-        abReachedEnd();
-        if (!abFinished) player.play().catch(() => {});
+        if (abReachedEnd()) player.play().catch(() => {});
         return;
     }
-    if (crossfadeSeconds > 0) startNextSongMixed(crossfadeSeconds);
+    startFollowingSong();
+}
+
+// This song is over: stop here (sleep timer) or start the next song.
+function startFollowingSong() {
+    if (sleepStopsNow()) stopForSleep();
+    else if (crossfadeSeconds > 0) startNextSongMixed(crossfadeSeconds);
     else playNext();
 }
 
