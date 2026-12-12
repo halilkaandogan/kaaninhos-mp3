@@ -385,6 +385,31 @@ body.pip-switching {
     text-align: left;
 }
 
+/* The header above the playlist cards stays on top while the cards scroll. */
+#playlists-grid-view .sidebar-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--light-bg);
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+}
+
+/* The close arrow shares the row with the 3 tabs, so it is narrow. */
+.settings-inner .settings-tabs {
+    gap: 4px;
+}
+
+.settings-tabs .sidebar-back-btn {
+    margin-left: -7px; /* a bit to the left, so VISUAL has room */
+    min-width: 12px;
+}
+
+/* VISUAL page: a bit less space between the parts, so UI SIZE is not cut off. */
+#settings-page-visual .settings-choice {
+    padding-bottom: 8px;
+}
+
 /* SAVE and CLEAR are a bit smaller, so "UP NEXT" still fits next to them. */
 #queue-container .sidebar-header {
     gap: 6px;
@@ -589,6 +614,65 @@ body.pip-switching {
     cursor: default;
 }
 
+/* Result of the yt-dlp update: the room for two lines is always there, so the sleep timer does not move. */
+.settings-status.ytdlp-status,
+.settings-status.ytdlp-status:empty {
+    min-height: 23px;
+    margin: 6px 0 2px;
+}
+
+/* END OF SONG / END OF QUEUE: one under the other, so the long words have room. */
+.settings-choice.sleep-end-choice {
+    flex-direction: column;
+}
+
+/* APP page: a column, so the version and the owner stay at the bottom. */
+#settings-page-app {
+    display: flex;
+    flex-direction: column;
+}
+
+#settings-page-app > * {
+    flex-shrink: 0;
+}
+
+/* A text or a button row that belongs to the thing right under it. */
+.settings-info.settings-info-tight {
+    margin-bottom: 0;
+}
+
+.settings-choice.settings-choice-tight {
+    padding-bottom: 4px;
+}
+
+#settings-page-app .settings-choice + .settings-choice {
+    padding-bottom: 8px;
+}
+
+#settings-page-app .settings-status.settings-red {
+    margin-top: 0;
+    font-size: 8px;
+    text-align: center;
+}
+
+.app-footer {
+    margin-top: auto;
+    padding-top: 8px;
+    font-size: 7px;
+    line-height: 1.8;
+    text-align: center;
+}
+
+.app-footer-status {
+    color: var(--accent-color);
+    padding: 0 6px;
+}
+
+.app-footer-owner {
+    margin-top: 8px;
+    opacity: 0.7;
+}
+
 /* Fixed colors, the same in every theme: UPDATE is purple (like the LIST button), the sleep timer is red. */
 .settings-btn-blue {
     background: #6c5ce7;
@@ -618,6 +702,66 @@ body.pip-switching {
 
 .settings-choice.settings-choice-wrap button {
     flex: 1 1 40%;
+}
+
+/* There is a new version of the app: a red dot on the settings button and on the APP tab. */
+.has-update {
+    position: relative;
+}
+
+.has-update::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ff4757;
+}
+
+/* GAME SCREEN colors: round dots, the last one is the color input of the browser. */
+.game-color-choice {
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 10px 14px;
+}
+
+.game-color-choice .game-color-dot,
+#game-color-input {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 50%;
+    border: var(--b2) solid var(--border-color);
+    cursor: pointer;
+}
+
+/* Rainbow = "pick your own". When it is selected, the chosen color is shown instead. */
+#game-color-input {
+    -webkit-appearance: none;
+    appearance: none;
+    overflow: hidden;
+    background: conic-gradient(#ff4757, #fdcb6e, #28c840, #4b7bec, #a55eea, #ff4757);
+}
+
+#game-color-input::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+
+#game-color-input::-webkit-color-swatch {
+    border: none;
+    opacity: 0;
+}
+
+#game-color-input.selected::-webkit-color-swatch {
+    opacity: 1;
+}
+
+.game-color-choice .game-color-dot.selected,
+#game-color-input.selected {
+    border-color: var(--accent-color);
+    transform: scale(1.15);
 }
 
 /* Padding: a dot gets bigger on hover/selected, the panel would cut it at the edge without this space. */
@@ -663,7 +807,8 @@ body.pip-switching {
 [data-buttons="retro"] .nav-btn,
 [data-buttons="retro"] .heart-btn,
 [data-buttons="retro"] #loop-btn,
-[data-buttons="retro"] #shuffle-btn {
+[data-buttons="retro"] #shuffle-btn,
+[data-buttons="retro"] #play-btn {
     background: var(--light-bg);
     padding: 3px 6px;
 }
@@ -682,15 +827,16 @@ body.pip-switching {
     background: transparent;
     border: none;
     box-shadow: none;
-    width: 64px;
+    width: 40px;
     height: 60px; /* same height as the classic play frame, so the rows below do not move up */
     border-radius: 0;
 }
 
 [data-buttons="retro"] #play-btn {
-    width: 56px;
-    height: 42px;
-    background: var(--border-color);
+    width: 40px;
+    height: 30px; /* same as previous / next and the heart */
+    padding: 0;
+    color: var(--border-color); /* same colors as previous / next */
 }
 
 [data-buttons="retro"] #loop-btn,
@@ -721,6 +867,23 @@ body.pip-switching {
 [data-buttons="retro"] .heart-btn.active {
     color: #ff4757;
     transform: none;
+}
+
+/* YouTube panel: search, clear and close keys. */
+[data-buttons="retro"] #yt-search-btn,
+[data-buttons="retro"] #yt-clear-btn,
+[data-buttons="retro"] #yt-close-btn {
+    border-radius: 3px;
+    border: var(--b2) solid var(--border-color);
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.22), 0 3px 0 var(--border-color);
+    transition: transform 0.05s, box-shadow 0.05s;
+}
+
+[data-buttons="retro"] #yt-search-btn:active,
+[data-buttons="retro"] #yt-clear-btn:active,
+[data-buttons="retro"] #yt-close-btn:active {
+    transform: translateY(3px);
+    box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
 }
 
 /* UI size: [-] 100% [+] */
@@ -908,7 +1071,7 @@ body.pip-switching {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 200px;
+    width: 100%; /* the whole box, a short name stays in the middle */
 }
 
 /* Heart/favorite button. Class .active (set from renderer.js, checkFavStatus) = the song is in a playlist. */
@@ -991,9 +1154,34 @@ body.pip-switching {
     height: 100%;
 }
 
-/* Hide scrollbars everywhere (the lists can still be scrolled with the mouse wheel and the keyboard). */
+/* Every box that can scroll (lists, settings pages, YouTube results, popups) has a thin scrollbar on the right.
+   It only shows when the content does not fit. */
 ::-webkit-scrollbar {
-    display: none;
+    width: 4px;
+    height: 0;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--border-color);
+    border-radius: 2px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+/* YouTube results have a frame around them: keep the thumb a bit away from it and from the round corners. */
+.yt-results-list::-webkit-scrollbar {
+    width: 7px;
+}
+
+.yt-results-list::-webkit-scrollbar-thumb {
+    border-right: 3px solid transparent;
+    background-clip: padding-box;
+}
+
+.yt-results-list::-webkit-scrollbar-track {
+    margin: 8px 0;
 }
 
 /* ---- POPUPS (modals) ---- */
@@ -2507,6 +2695,7 @@ body.pip-mode .pip-player-container {
 #song-title,
 .sidebar-heading,
 .yt-meta,
+.yt-meta-title,
 .import-log-name,
 .pip-title-text {
     padding-top: 2px;
@@ -2533,8 +2722,40 @@ body.pip-mode .pip-player-container {
 .modal-input { line-height: 10px; padding: 7px 10px; }
 .import-url-input { line-height: 10px; padding: 9px 12px; }
 
+/* Text boxes use the theme colors, the edge gets the accent color while you type. */
+#yt-search-input,
+#playlist-search-input,
+.import-url-input {
+    background: var(--light-bg);
+    color: var(--text-color);
+}
+
+#yt-search-input:focus,
+#playlist-search-input:focus {
+    border-color: var(--accent-color);
+}
+
+input::placeholder {
+    color: var(--text-color);
+    opacity: 0.55;
+}
+
 /* The grey hint text of a text box is drawn in its own box, so it needs the same room. */
 input::placeholder {
     padding-top: 2px;
     margin-top: -2px;
+}
+
+/* ---- SONG NAME SCROLL (titleScroll.js) ----
+   A name needs a fixed width and one line, so it can move inside it. */
+.yt-meta-title,
+.playlist-card-title {
+    width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.pip-song-title {
+    display: block;
 }
