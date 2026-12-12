@@ -19,9 +19,9 @@ const AB_MAX_SAVED = 300; // the oldest saved loops are removed after this many 
 
 let abStart = null; // seconds, null = not set
 let abEnd = null;
-let abTimer = null;
-// The A-B button is shown (settings > AUDIO, on by default). Off = no button and no A/B loops (saved loops are kept for later).
-let abButtonOn = localStorage.getItem('pixel_ab_button') !== 'off';
+let abTick = null; // the running check of point B (null = no A/B loop)
+// The A-B button is shown (settings > AUDIO, off by default). Off = no button and no A/B loops (saved loops are kept for later).
+let abButtonOn = localStorage.getItem('pixel_ab_button') === 'on';
 // How many times the A..B part plays before the next song starts (0 = always, it never stops).
 let abRepeatTarget = Number(localStorage.getItem('pixel_ab_repeat')) || 0;
 let abPasses = 0;        // how many times B was reached in this song
@@ -123,15 +123,24 @@ function showAbState() {
         el.progressBar.style.setProperty('--ab-b', (abEnd / duration * 100) + '%');
     }
 
-    // The timer checks 20 times per second if B is passed (time updates come only 4 times per second, too late).
-    if (isAbActive() && !abTimer) {
-        abTimer = setInterval(() => {
-            if (isAbActive() && !abFinished && !player.paused && player.currentTime >= abEnd) abReachedEnd();
-        }, 50);
-    } else if (!isAbActive() && abTimer) {
-        clearInterval(abTimer);
-        abTimer = null;
+    if (isAbActive() && !abTick) watchAbEnd();
+    else if (!isAbActive() && abTick) {
+        abTick.onended = null;
+        abTick = null;
     }
+}
+
+// Checks about 20 times per second if B is passed (time updates come only 4 times per second, too late).
+// A silent sound of 50 ms tells when to check: a normal timer runs only once a second in a minimized window.
+function watchAbEnd() {
+    abTick = player.ctx.createConstantSource();
+    const tick = abTick;
+    tick.onended = () => {
+        if (isAbActive() && !abFinished && !player.paused && player.currentTime >= abEnd) abReachedEnd();
+        if (abTick === tick) watchAbEnd();
+    };
+    abTick.start();
+    abTick.stop(player.ctx.currentTime + 0.05);
 }
 
 // B is reached: play the part again, or (after the last repeat) start the next song.
