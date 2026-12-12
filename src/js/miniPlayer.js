@@ -176,7 +176,6 @@ function enterPipMode() {
         el.pipVolSlider.value = el.vol.value;
         el.pipVolSlider.style.setProperty('--pip-vol-pct', el.vol.value + '%');
     }
-    pipSizePreset = 0;
     ipcRenderer.send('set-always-on-top', true);
     // First make the window small, then show the Mini Player.
     resizeThenSwitch(290, 340, 'pip-enter', () => {
