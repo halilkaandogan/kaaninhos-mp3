@@ -210,6 +210,8 @@ el.tabQueueBtn.onclick = () => showSidebarTab('queue');
 el.tabPlaylistBtn.onclick = () => showSidebarTab('playlists');
 // Back arrow in the queue tab goes to the playlists tab. (CLEAR and SAVE of the queue are in queue.js.)
 el.queueBackBtn.onclick = () => showSidebarTab('playlists');
+// Arrow above the playlist cards: close the panel (same as the LIST button).
+document.getElementById('playlists-close-btn').onclick = () => el.listToggle.click();
 
 // ---- Custom modals ----
 // showPrompt(title, defaultValue, callback, maxLength): text input popup. callback gets the typed text.
@@ -883,7 +885,7 @@ el.ytSearchBtn.onclick = async () => {
 
             div.innerHTML = `
                 <img src="${escapeHtml(v.thumbnail)}" referrerpolicy="no-referrer" class="yt-thumb">
-                <div class="yt-meta"><div class="yt-meta-title">${escapeHtml(v.title.substring(0, 30))}...</div><div class="yt-meta-time">${escapeHtml(v.timestamp)}</div></div>
+                <div class="yt-meta"><div class="yt-meta-title">${escapeHtml(v.title)}</div><div class="yt-meta-time">${escapeHtml(v.timestamp)}</div></div>
                 <div class="row-buttons">
                     <button class="heart-btn add-queue-btn-yt" title="Add to Queue">➕</button>
                     <button class="heart-btn add-fav-btn ${isFav ? 'active' : ''}">❤</button>
@@ -1054,6 +1056,14 @@ el.vol.oninput = () => {
         el.pipVolSlider.style.setProperty('--pip-vol-pct', el.vol.value + '%');
     }
 };
+// Mouse wheel = volume, only after a click on the volume slider (it has the focus until you click something else).
+// Without the click the wheel does nothing, so the volume cannot change by accident.
+document.querySelector('.controls-area').addEventListener('wheel', (e) => {
+    if (document.activeElement !== el.vol || !e.deltaY) return;
+    e.preventDefault();
+    changeVolume(e.deltaY < 0 ? 4 : -4);
+}, { passive: false });
+
 // Loop: repeat the same song. Shuffle: random next song (preload again because the next song can change).
 el.loop.onclick = () => { el.loop.classList.toggle('active'); player.setLoop(el.loop.classList.contains('active')); };
 el.shuffle.onclick = () => {
