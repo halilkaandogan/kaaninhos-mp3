@@ -15,7 +15,7 @@
 global.File = class File { };
 
 // ---- Imports ----
-const { app, BrowserWindow, ipcMain, screen, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, globalShortcut, shell } = require('electron');
 const path = require('path');
 const https = require('https');
 const { execFile, spawn } = require('child_process');
@@ -838,6 +838,52 @@ ipcMain.handle('ytdlp-update', () => {
     ytDlpUpdateRequest = updateYtDlp().finally(() => { ytDlpUpdateRequest = null; });
   }
   return ytDlpUpdateRequest;
+});
+
+// ---- Is there a new version of the app? ----
+// 'app-version-check' -> { current, latest, isNewer }. latest = null when GitHub cannot be reached.
+// 'open-release-page' -> opens the download page in the browser (a fixed address, nothing is installed by itself).
+const REPO = 'halilkaandogan/kaaninhos-mp3';
+
+function getLatestRelease() {
+  return new Promise((resolve) => {
+    const options = { headers: { 'User-Agent': 'kaaninhos-mp3' }, timeout: 10000 };
+    const req = https.get('https://api.github.com/repos/' + REPO + '/releases/latest', options, (res) => {
+      let data = '';
+      res.on('data', chunk => { data += chunk; });
+      res.on('end', () => {
+        try {
+          const tag = String(JSON.parse(data).tag_name || '').replace(/^v/i, '');
+          resolve(/^\d+(\.\d+)*$/.test(tag) ? tag : null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
+      res.on('error', () => resolve(null));
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(null));
+  });
+}
+
+// '1.10.0' is newer than '1.9.3', so the parts are compared as numbers.
+function isNewerVersion(latest, current) {
+  const a = latest.split('.').map(Number);
+  const b = current.split('.').map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  }
+  return false;
+}
+
+ipcMain.handle('app-version-check', async () => {
+  const current = app.getVersion();
+  const latest = await getLatestRelease();
+  return { current, latest, isNewer: latest !== null && isNewerVersion(latest, current) };
+});
+
+ipcMain.on('open-release-page', () => {
+  shell.openExternal('https://github.com/' + REPO + '/releases/latest');
 });
 
 // ---- Only one copy of the app ----
