@@ -2,10 +2,10 @@
 // settings.js = the settings panel (opens on the right, like the playlist panel).
 // This is a normal script (not a module), loaded after renderer.js, so it can use
 // the names from renderer.js: el, ipcRenderer, player, formatTime, isPlaylistOpen, playlistResizeTimeout
-// (and updatePipPlayIcon from miniPlayer.js, only when the sleep timer ends).
+// (and updatePipPlayIcon from miniPlayer.js, only when the sleep timer ends; queue is used by the sleep timer too).
 // Only one panel (playlists or settings) is open at a time.
 // Pages: VISUAL (theme, buttons, game, UI size),
-// AUDIO (effect strength, equalizer, sound mode, crossfade, end silence, A-B loop), APP (yt-dlp update, sleep timer).
+// AUDIO (effect strength, equalizer, sound mode, crossfade, end silence, A-B loop), APP (yt-dlp update, sleep timer, app version at the bottom).
 // ===================================================================
 
 const settingsSidebar = document.getElementById('settings-sidebar');
@@ -50,6 +50,9 @@ settingsToggleBtn.onclick = () => {
     else openSettingsPanel();
 };
 
+// Arrow left of the tabs: close the panel.
+document.getElementById('settings-close-btn').onclick = () => closeSettingsPanel();
+
 // Tabs: show the page that matches data-page.
 // The APP page asks yt-dlp for its version only when the page is opened (running yt-dlp at every start costs time).
 settingsTabs.forEach(tab => {
@@ -58,7 +61,10 @@ settingsTabs.forEach(tab => {
         settingsPages.forEach(page => {
             page.style.display = page.id === 'settings-page-' + tab.dataset.page ? '' : 'none';
         });
-        if (tab.dataset.page === 'app') showYtDlpVersion();
+        if (tab.dataset.page === 'app') {
+            showYtDlpVersion();
+            checkAppVersion();
+        }
     };
 });
 
@@ -229,10 +235,10 @@ function buildChoiceRow(page, titleText, options, current, onPick, spaced = fals
 
     buildChoiceRow(page, 'SKIP END SILENCE', [[true, 'ON'], [false, 'OFF']], skipEndSilence, setSkipEndSilence);
 
-    // A-B loop (playbackTools.js): show the button, and how many times the part plays before the next song.
+    // A-B loop (playbackTools.js): show the button, and if the part plays once (then the next song) or always.
     buildChoiceRow(page, 'A-B LOOP BUTTON', [[true, 'ON'], [false, 'OFF']], abButtonOn, setAbButtonOn);
-    if (![0, 2, 4, 8].includes(abRepeatTarget)) setAbRepeat(0);
-    buildChoiceRow(page, 'A-B REPEAT', [[0, 'ALWAYS'], [2, '2X'], [4, '4X'], [8, '8X']], abRepeatTarget, setAbRepeat, false, true);
+    if (![0, 1].includes(abRepeatTarget)) setAbRepeat(0);
+    buildChoiceRow(page, 'A-B REPEAT', [[1, 'ONCE'], [0, 'ALWAYS']], abRepeatTarget, setAbRepeat);
 })();
 
 // ---- App page: yt-dlp (at the top of the page) ----
@@ -282,7 +288,7 @@ async function runYtDlpUpdate() {
     page.appendChild(info);
 
     ytDlpVersionText = document.createElement('div');
-    ytDlpVersionText.className = 'settings-info';
+    ytDlpVersionText.className = 'settings-info settings-info-tight';
     ytDlpVersionText.textContent = 'VERSION: ...';
     page.appendChild(ytDlpVersionText);
 
@@ -293,7 +299,7 @@ async function runYtDlpUpdate() {
     page.appendChild(ytDlpUpdateBtn);
 
     ytDlpStatusText = document.createElement('div');
-    ytDlpStatusText.className = 'settings-status';
+    ytDlpStatusText.className = 'settings-status ytdlp-status';
     page.appendChild(ytDlpStatusText);
 })();
 
@@ -341,6 +347,38 @@ gameToggleButtons.forEach(b => {
 });
 applyGameSetting(localStorage.getItem('pixel_game') === 'off' ? 'off' : 'on');
 
+// ---- Visual page: game screen color ----
+// GREY is the normal look. The last dot opens the color window of Windows. game.js picks the colors of the
+// score, net, board and bubbles, so they can be seen on every background.
+const gameColorDots = document.querySelectorAll('#game-color-choice .game-color-dot');
+const gameColorInput = document.getElementById('game-color-input');
+
+// value = 'default' or '#rrggbb'
+function applyGameColor(value) {
+    const color = /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : 'default';
+    window.setGameColor(color);
+    let preset = false;
+    gameColorDots.forEach(dot => {
+        const selected = dot.dataset.color === color;
+        if (selected) preset = true;
+        dot.classList.toggle('selected', selected);
+    });
+    gameColorInput.classList.toggle('selected', !preset);
+    if (color !== 'default') gameColorInput.value = color;
+}
+
+function saveGameColor(value) {
+    applyGameColor(value);
+    localStorage.setItem('pixel_game_color', value);
+}
+
+gameColorDots.forEach(dot => {
+    dot.style.background = dot.dataset.color === 'default' ? '#c6c6c6' : dot.dataset.color;
+    dot.onclick = () => saveGameColor(dot.dataset.color);
+});
+gameColorInput.oninput = () => saveGameColor(gameColorInput.value);
+applyGameColor(localStorage.getItem('pixel_game_color') || 'default');
+
 // ---- Visual page: UI size ----
 // - and + change the size by 5% (from 85% to 115%). main.js keeps the choice and changes the window size and the zoom.
 const UI_SCALE_STEP_MIN = 85;
@@ -374,25 +412,46 @@ showScalePercent();
 // ---- App page: sleep timer (under yt-dlp) ----
 // OFF / 15 / 30 / 60 minutes. When the time is over, the music fades out in 5 seconds and pauses.
 // The fade only uses player.setVolume, so the volume slider does not move. After the pause the slider volume is set again.
+// END SONG / END QUEUE: no fade, the music stops when this song (or the last song of the queue) is over.
+// playbackTools.js asks sleepStopsNow() at the end of every song.
 const SLEEP_CHOICES = [0, 15, 30, 60];
 const SLEEP_FADE_MS = 5000;
 let sleepEndTime = 0;    // Date.now() value when the music stops (0 = the timer is off)
 let sleepTicker = null;  // updates the text and checks the time, once per second
+let sleepAtEnd = null;   // 'song' | 'queue' | null
 let sleepButtons = [];
 let sleepStatusText = null;
 
-function setSleepTimer(minutes) {
+// choice = minutes (0 = off), 'song' or 'queue'. Only one choice is active.
+function setSleepTimer(choice) {
     clearInterval(sleepTicker);
     sleepTicker = null;
-    sleepEndTime = minutes > 0 ? Date.now() + minutes * 60000 : 0;
-    sleepButtons.forEach(b => b.classList.toggle('selected', Number(b.dataset.sleep) === minutes));
+    sleepAtEnd = typeof choice === 'string' ? choice : null;
+    sleepEndTime = choice > 0 ? Date.now() + choice * 60000 : 0;
+    sleepButtons.forEach(b => b.classList.toggle('selected', b.dataset.sleep === String(choice)));
+    // A song with LOOP on never ends, so END SONG / END QUEUE turn LOOP off.
+    if (sleepAtEnd && el.loop.classList.contains('active')) el.loop.click();
     if (sleepEndTime) sleepTicker = setInterval(sleepTick, 1000);
     sleepTick();
 }
 
+// Should the music stop when the song that plays now is over?
+function sleepStopsNow() {
+    return sleepAtEnd === 'song' || (sleepAtEnd === 'queue' && queue.length === 0);
+}
+
+function stopForSleep() {
+    setSleepTimer(0);
+    player.pause();
+    el.playBtn.innerText = '▶';
+    updatePipPlayIcon(false);
+}
+
 function sleepTick() {
     if (!sleepEndTime) {
-        sleepStatusText.textContent = '';
+        if (sleepAtEnd === 'song') sleepStatusText.textContent = 'STOPS AFTER THIS SONG';
+        else if (sleepAtEnd === 'queue') sleepStatusText.textContent = 'STOPS AFTER THE QUEUE';
+        else sleepStatusText.textContent = '';
         return;
     }
     const left = sleepEndTime - Date.now();
@@ -434,7 +493,7 @@ function fadeOutAndPause() {
     page.appendChild(title);
 
     const choice = document.createElement('div');
-    choice.className = 'settings-choice settings-red';
+    choice.className = 'settings-choice settings-choice-tight settings-red';
     SLEEP_CHOICES.forEach(minutes => {
         const b = document.createElement('button');
         b.dataset.sleep = minutes;
@@ -446,9 +505,83 @@ function fadeOutAndPause() {
     });
     page.appendChild(choice);
 
+    const endChoice = document.createElement('div');
+    endChoice.className = 'settings-choice settings-red sleep-end-choice';
+    [['song', 'END OF SONG', 'Stop when this song is over'],
+     ['queue', 'END OF QUEUE', 'Stop when the queue (UP NEXT) is over']].forEach(([value, label, hint]) => {
+        const b = document.createElement('button');
+        b.dataset.sleep = value;
+        b.textContent = label;
+        b.title = hint;
+        b.onclick = () => setSleepTimer(value);
+        endChoice.appendChild(b);
+        sleepButtons.push(b);
+    });
+    page.appendChild(endChoice);
+
     sleepStatusText = document.createElement('div');
     sleepStatusText.className = 'settings-status settings-red';
     page.appendChild(sleepStatusText);
 
+    // LOOP turned on again: the song would never end, so END SONG / END QUEUE are turned off.
+    el.loop.addEventListener('click', () => {
+        if (sleepAtEnd && el.loop.classList.contains('active')) setSleepTimer(0);
+    });
+
     setSleepTimer(0);
+})();
+
+// ---- App page: app version (at the bottom of the page) ----
+// main.js asks GitHub for the newest release. Nothing is installed by itself: DOWNLOAD opens the release page.
+// The check runs once at start (a red dot on the settings button = there is a new version).
+let appVersionText = null;
+let appUpdateStatusText = null;
+let appDownloadBtn = null;
+let appVersionRequest = null;
+let appVersionKnown = false; // GitHub answered, no need to ask again
+
+function checkAppVersion() {
+    if (appVersionKnown || appVersionRequest) return;
+    appUpdateStatusText.textContent = 'CHECKING...';
+    appVersionRequest = ipcRenderer.invoke('app-version-check').catch(() => null).then(result => {
+        appVersionRequest = null;
+        if (result) appVersionText.textContent = 'VERSION ' + result.current;
+        if (!result || !result.latest) {
+            appUpdateStatusText.textContent = 'COULD NOT CHECK';
+            return;
+        }
+        appVersionKnown = true;
+        appUpdateStatusText.textContent = result.isNewer ? 'IS OUT OF DATE. NEW: ' + result.latest : 'IS UP TO DATE';
+        appDownloadBtn.hidden = !result.isNewer;
+        settingsToggleBtn.classList.toggle('has-update', result.isNewer);
+        document.querySelector('.settings-tab[data-page="app"]').classList.toggle('has-update', result.isNewer);
+    });
+}
+
+(function buildAppVersion() {
+    const footer = document.createElement('div');
+    footer.className = 'app-footer';
+    document.getElementById('settings-page-app').appendChild(footer);
+
+    appVersionText = document.createElement('div');
+    footer.appendChild(appVersionText);
+
+    appUpdateStatusText = document.createElement('div');
+    appUpdateStatusText.className = 'app-footer-status';
+    footer.appendChild(appUpdateStatusText);
+
+    appDownloadBtn = document.createElement('button');
+    appDownloadBtn.className = 'settings-reset-btn settings-btn-blue';
+    appDownloadBtn.textContent = 'DOWNLOAD';
+    appDownloadBtn.hidden = true;
+    appDownloadBtn.onclick = () => ipcRenderer.send('open-release-page');
+    footer.appendChild(appDownloadBtn);
+
+    const owner = document.createElement('div');
+    owner.className = 'app-footer-owner';
+    owner.textContent = '\u00A9 2026 @halilkaandogan';
+    footer.appendChild(owner);
+
+    // A bit after the start, so it does not slow the start down.
+    setTimeout(checkAppVersion, 3000);
 })();
