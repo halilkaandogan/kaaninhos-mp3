@@ -74,7 +74,7 @@
             <!-- YouTube search panel. Class 'hidden' = closed (toggled by renderer.js). Results are added into #yt-results. -->
             <div id="yt-panel" class="yt-panel hidden">
                 <div class="yt-search-box">
-                    <input type="text" id="yt-search-input" placeholder="Search YouTube...">
+                    <input type="text" id="yt-search-input" placeholder="SEARCH YOUTUBE" spellcheck="false">
                     <button id="yt-clear-btn" title="Clear Search"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
                     <button id="yt-search-btn" title="Search"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
                 </div>
@@ -235,6 +235,11 @@
                 <!-- Playlists tab. Two views: the grid of all playlists, and the detail view (songs of one playlist). Only one is visible. -->
                 <div id="playlists-container" class="sidebar-section">
                     <div id="playlists-grid-view">
+                        <!-- The arrow closes the panel (renderer.js). -->
+                        <div class="sidebar-header">
+                            <button id="playlists-close-btn" class="sidebar-back-btn" title="Close">&lt;</button>
+                            <h3 class="sidebar-heading">MY LISTS</h3>
+                        </div>
                         <!-- Grid of playlist cards. Filled by renderPlaylistsGrid() in renderer.js. -->
                         <div id="playlists-grid" class="playlists-grid">
                         </div>
@@ -248,7 +253,7 @@
                         </div>
                         <!-- Search inside the open playlist (renderer.js). × clears it. -->
                         <div class="playlist-search">
-                            <input type="text" id="playlist-search-input" placeholder="Search in playlist..." spellcheck="false">
+                            <input type="text" id="playlist-search-input" placeholder="SEARCH IN PLAYLIST" spellcheck="false">
                             <button id="playlist-search-clear" title="Clear search">&times;</button>
                         </div>
                         <div id="fav-list" class="song-list">
@@ -277,33 +282,36 @@
         <div id="settings-sidebar" class="playlist-sidebar settings-sidebar">
             <div class="settings-inner">
                 <div class="settings-tabs">
+                    <!-- The arrow closes the panel (settings.js). -->
+                    <button id="settings-close-btn" class="sidebar-back-btn" title="Close">&lt;</button>
                     <button class="settings-tab active" data-page="visual">VISUAL</button>
                     <button class="settings-tab" data-page="audio">AUDIO</button>
                     <button class="settings-tab" data-page="app">APP</button>
                 </div>
                 <div id="settings-page-visual" class="settings-page">
                 <!-- Theme dots. data-theme must be the same name as a [data-theme="..."] block in style.css
-                     ('default' = no data-theme attribute). To add a theme: new dot here + new block in the CSS
+                     ('default' = no data-theme attribute). The default dot is first, the others go from the lightest to the darkest color.
+                     To add a theme: new dot here + new block in the CSS
                      (the color of the dot itself is in the THEME DOTS part of style.css).
                      renderer.js finds the dots with the class 'theme-dot' and saves the choice. -->
                 <div class="settings-title">COLOR THEME</div>
                 <div class="theme-grid">
                     <div class="theme-dot" data-theme="default" title="Default"></div>
-                    <div class="theme-dot" data-theme="black" title="Black"></div>
-                    <div class="theme-dot" data-theme="banana" title="Banana"></div>
-                    <div class="theme-dot" data-theme="strawberry" title="Strawberry"></div>
-                    <div class="theme-dot" data-theme="blueberry" title="Blueberry"></div>
-                    <div class="theme-dot" data-theme="cassette" title="Cassette"></div>
-                    <div class="theme-dot" data-theme="gameboy" title="Gameboy"></div>
-                    <div class="theme-dot" data-theme="neon" title="Neon"></div>
-                    <div class="theme-dot" data-theme="peach" title="Peach"></div>
                     <div class="theme-dot" data-theme="mint" title="Mint"></div>
                     <div class="theme-dot" data-theme="silver" title="Silver"></div>
-                    <div class="theme-dot" data-theme="midnight" title="Midnight"></div>
+                    <div class="theme-dot" data-theme="cassette" title="Cassette"></div>
+                    <div class="theme-dot" data-theme="peach" title="Peach"></div>
+                    <div class="theme-dot" data-theme="strawberry" title="Strawberry"></div>
+                    <div class="theme-dot" data-theme="banana" title="Banana"></div>
                     <div class="theme-dot" data-theme="ocean" title="Ocean"></div>
+                    <div class="theme-dot" data-theme="gameboy" title="Gameboy"></div>
+                    <div class="theme-dot" data-theme="blueberry" title="Blueberry"></div>
                     <div class="theme-dot" data-theme="cherry" title="Cherry"></div>
-                    <div class="theme-dot" data-theme="vinyl" title="Vinyl"></div>
                     <div class="theme-dot" data-theme="grape" title="Grape"></div>
+                    <div class="theme-dot" data-theme="vinyl" title="Vinyl"></div>
+                    <div class="theme-dot" data-theme="black" title="Black"></div>
+                    <div class="theme-dot" data-theme="midnight" title="Midnight"></div>
+                    <div class="theme-dot" data-theme="neon" title="Neon"></div>
                 </div>
                 <!-- Button style: settings.js saves the choice and sets data-buttons on <html> (see the RETRO BUTTON STYLE part in style.css). -->
                 <div class="settings-title">BUTTON STYLE</div>
@@ -317,6 +325,23 @@
                     <button data-game="on">ON</button>
                     <button data-game="off">OFF</button>
                 </div>
+                <!-- Background of the game screen (settings.js). 'default' = the grey one. The last one opens a color window. -->
+                <div class="settings-title">GAME SCREEN</div>
+                <div class="game-color-choice" id="game-color-choice">
+                    <button class="game-color-dot" data-color="default" title="Grey"></button>
+                    <button class="game-color-dot" data-color="#f4ecd8" title="Cream"></button>
+                    <button class="game-color-dot" data-color="#9ed8f0" title="Sky"></button>
+                    <button class="game-color-dot" data-color="#7fbf7a" title="Grass"></button>
+                    <button class="game-color-dot" data-color="#2b2d42" title="Night"></button>
+                    <input type="color" id="game-color-input" value="#c86bd1" title="Your own color">
+                </div>
+                <!-- A song name that does not fit moves left and right (titleScroll.js). OFF = it is cut with "...". -->
+                <div class="settings-title">SONG NAME SCROLL</div>
+                <div class="settings-choice" id="title-scroll-choice">
+                    <button data-scroll="off">OFF</button>
+                    <button data-scroll="slow">SLOW</button>
+                    <button data-scroll="fast">FAST</button>
+                </div>
                 <!-- UI size: - and + change the size in steps of 5%. main.js saves it (settings.json), so it is used at the next start too. -->
                 <div class="settings-title">UI SIZE</div>
                 <div class="settings-stepper">
@@ -327,7 +352,7 @@
                 </div>
                 <!-- AUDIO page: effect strength, equalizer, sound mode, crossfade, end silence, A-B loop. Built by settings.js. -->
                 <div id="settings-page-audio" class="settings-page" style="display: none;"></div>
-                <!-- APP page: yt-dlp version and update button, sleep timer. Built by settings.js. -->
+                <!-- APP page: yt-dlp version and update button, sleep timer, app version. Built by settings.js. -->
                 <div id="settings-page-app" class="settings-page" style="display: none;"></div>
             </div>
         </div>
@@ -402,7 +427,7 @@
                         <span>YT MUSIC</span>
                     </div>
                 </div>
-                <input type="text" id="import-url-input" class="import-url-input" placeholder="Paste playlist link..." spellcheck="false" />
+                <input type="text" id="import-url-input" class="import-url-input" placeholder="PASTE PLAYLIST LINK" spellcheck="false" />
                 <div id="import-error-msg" class="import-error-msg" style="display: none;"></div>
                 <button id="import-start-btn" class="import-action-btn">IMPORT</button>
             </div>
@@ -457,6 +482,7 @@
     <script src="src/js/importUI.js"></script>
     <script src="src/js/playbackTools.js"></script>
     <script src="src/js/settings.js"></script>
+    <script src="src/js/titleScroll.js"></script>
     <script src="src/js/miniPlayer.js"></script>
     <script src="src/js/playlistTools.js"></script>
 </body>
