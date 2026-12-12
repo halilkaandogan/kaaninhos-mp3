@@ -30,14 +30,16 @@ kaaninho's mp3 is a small pixel-art music player for YouTube and for your own MP
 - **Audio effects** - Slow, Speed, Reverb, Bass, 8D and Muffle, each one a single click away. There is also a 3-band equalizer and sound modes (Radio, Vinyl, Club).
 - **A-B loop** - repeat one part of a song again and again. The loop is saved for every song.
 - **Smooth song changes** - songs can fade into each other (crossfade), and long silence at the end of a song is skipped.
-- **Sleep timer** - the music fades out and stops after 15, 30 or 60 minutes.
-- **Customization** - open the settings panel (top right) to choose one of 16 color themes, switch the button style, change the UI size and set how strong each audio effect is. If YouTube songs stop playing, update yt-dlp with one click on the APP page. The app remembers your choices.
+- **Sleep timer** - the music fades out and stops after 15, 30 or 60 minutes, or it stops at the end of the song or the queue.
+- **Customization** - open the settings panel (top right) to choose one of 16 color themes, switch the button style, pick the color of the game screen, change the UI size and set how strong each audio effect is. A long song name slides across its box (slow, fast or off). If YouTube songs stop playing, update yt-dlp with one click on the APP page. The APP page also tells you when there is a new version of the app. The app remembers your choices.
 - **Basketball mini-game** - a little game to play while the music is on. Your best score is saved. You can turn it off to save CPU.
 - **Global shortcuts** - control your music from any app or game: `Alt + P` play/pause, `Alt + Right` / `Alt + Left` next/previous song, `Alt + +` / `Alt + -` volume.
 
 ## Download
 
 There is nothing to install. Download the `.exe` file from the **[Releases](https://github.com/halilkaandogan/kaaninhos-mp3/releases/latest)** page and double-click it. The ready-made app works on Windows.
+
+**Windows SmartScreen:** the app is not signed, so Windows may say "Windows protected your PC" the first time. Click **More info**, then **Run anyway**.
 
 ## Run it from the source
 
@@ -63,7 +65,8 @@ src/js/importUI.js          The import playlist popup
 src/js/playbackTools.js     A-B loop, crossfade, skipping the end silence
 src/js/miniPlayer.js        Mini Player
 src/js/playlistTools.js     Drag and drop into playlists, playlist check
-src/js/settings.js          Settings panel, yt-dlp update, sleep timer
+src/js/settings.js          Settings panel, yt-dlp update, sleep timer, version check
+src/js/titleScroll.js       Scrolling of long song names
 src/js/audioManager.js      Audio chain, effects, equalizer and sound modes (Web Audio)
 src/js/playlist.js          Saving and loading playlists
 src/js/playlistImporter.js  Spotify / YouTube Music import
@@ -73,7 +76,7 @@ assets/                     App icons and the screenshot
 
 ### Where your data is saved
 
-The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds your playlists, the `covers` folder holds the album covers of your own files, and `settings.json` holds the UI size. Your theme, button style, game switch, sound settings, A-B loops and best game score are stored in the app's local storage.
+The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds your playlists, the `covers` folder holds the album covers of your own files, and `settings.json` holds the UI size. Your theme, button style, game switch, game screen color, sound settings, A-B loops and best game score are stored in the app's local storage.
 
 ## License
 
