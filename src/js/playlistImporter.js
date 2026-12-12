@@ -51,6 +51,7 @@ class PlaylistImporter {
                     return;
                 }
                 let data = '';
+                res.setEncoding('utf8'); // a letter like "ş" must not be cut between two parts
                 res.on('data', chunk => {
                     data += chunk;
                     // Do not keep pages bigger than 10 MB in memory.
@@ -171,9 +172,8 @@ class PlaylistImporter {
 
     // Read a YouTube playlist with yt-dlp. Waits for yt-dlp to finish, then returns ALL tracks.
     // maxBuffer 50MB = for very big playlists.
-    // progressCb(current, total) is called but only after yt-dlp finished (so it is not real progress).
     // Rejects with an error if yt-dlp fails.
-    async extractYouTubeTracks(url, progressCb) {
+    async extractYouTubeTracks(url) {
         const ytDlp = this.getYtDlpPath();
         // execFile has no shell, so the URL cannot run extra commands (command injection).
         const args = ['--flat-playlist', '--dump-json', '--no-warnings', '--', url];
@@ -201,7 +201,6 @@ class PlaylistImporter {
                             type: 'youtube',
                             durationSec: info.duration || 0
                         });
-                        if (progressCb) progressCb(tracks.length, lines.length);
                     } catch (e) { }
                 });
                 resolve(tracks);
