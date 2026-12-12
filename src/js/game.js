@@ -28,6 +28,46 @@ let bubbles = [];  // small white circles (water effect)
 let popups = [];   // floating text like "+1"
 
 
+// ---- Colors on the screen ----
+// The background is CSS (#water-game-container). These are the things drawn on it, they depend on the background.
+const GREY_COLORS = {
+    text: 'rgba(29, 29, 29, 0.7)', best: 'rgba(29, 29, 29, 0.45)', board: '#999',
+    netThin: 'rgba(255, 255, 255, 0.3)', net: 'rgba(255, 255, 255, 0.8)', bubble: 'rgba(255, 255, 255, 0.5)'
+};
+let colors = GREY_COLORS;
+
+// color = 'default' (grey) or '#rrggbb'. Called by settings.js.
+function setGameColor(color) {
+    const box = document.getElementById('water-game-container');
+    if (color === 'default') {
+        box.style.background = ''; // the grey from style.css
+        box.style.borderColor = '';
+        colors = GREY_COLORS;
+    } else {
+        const rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+        const bottom = rgb.map(v => Math.round(v * 0.8)); // a bit darker at the bottom, like the grey one
+        box.style.background = 'linear-gradient(to bottom, ' + color + ', rgb(' + bottom.join(', ') + '))';
+        box.style.borderColor = 'rgb(' + rgb.map(v => Math.round(v * 0.6)).join(', ') + ')'; // the edge in the same color
+        // How light the color is: 0 = black, 255 = white.
+        const light = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+        if (light < 120) {
+            colors = {
+                text: 'rgba(255, 255, 255, 0.85)', best: 'rgba(255, 255, 255, 0.55)', board: '#ccc',
+                netThin: 'rgba(255, 255, 255, 0.3)', net: 'rgba(255, 255, 255, 0.8)', bubble: 'rgba(255, 255, 255, 0.35)'
+            };
+        } else if (light > 205) { // a white net cannot be seen on a very light color
+            colors = {
+                text: 'rgba(29, 29, 29, 0.7)', best: 'rgba(29, 29, 29, 0.45)', board: '#888',
+                netThin: 'rgba(0, 0, 0, 0.18)', net: 'rgba(0, 0, 0, 0.4)', bubble: 'rgba(0, 0, 0, 0.15)'
+            };
+        } else {
+            colors = { ...GREY_COLORS, board: '#666' };
+        }
+    }
+    draw(); // the ball may be resting, so draw again now
+}
+window.setGameColor = setGameColor;
+
 // ---- Physics settings (change these to change how the ball feels) ----
 const gravity = 0.07;      // pulls the ball down
 const buoyancy = -0.03;    // pushes up (water). Real force = gravity + buoyancy = 0.04
@@ -59,8 +99,8 @@ const hoop = {
 };
 
 // Show a text (like "+1") in the middle. It moves up and disappears (timer = frames).
-function createPopup(text, color) {
-    popups.push({ text, color, x: width/2, y: height/2, timer: 45 });
+function createPopup(text) {
+    popups.push({ text, x: width/2, y: height/2, timer: 45 });
 }
 
 // After a point: if the score is higher than the best score, save it.
@@ -70,7 +110,7 @@ function updateBestScore() {
     if (bestScore > 0 && !newBestShown) {
         newBestShown = true;
         // A bit later, so it does not cover the "+1" text.
-        setTimeout(() => createPopup("NEW BEST!", "rgba(29, 29, 29, 0.7)"), 400);
+        setTimeout(() => createPopup("NEW BEST!"), 400);
     }
     bestScore = score;
     localStorage.setItem('pixel_game_best', String(bestScore));
@@ -105,7 +145,7 @@ function update() {
         ball.y += ball.vy; ball.x += ball.vx;
         // ball passed the bottom of the net -> SCORE
         if (ball.y > hoop.netBottomY) {
-            score++; createPopup("+1", "rgba(29, 29, 29, 0.7)");
+            score++; createPopup("+1");
             for (let i = 0; i < 15; i++) createBubble(ball.x, ball.y, 4);
             updateBestScore();
             hoop.ballInNet = false;
@@ -160,7 +200,7 @@ function draw() {
     ctx.clearRect(0, 0, width, height);
 
     // Backboard (grey) + small red square on it
-    ctx.fillStyle = '#999'; ctx.fillRect(hoop.backboardX, hoop.rimY - 35, 6, 50);
+    ctx.fillStyle = colors.board; ctx.fillRect(hoop.backboardX, hoop.rimY - 35, 6, 50);
     ctx.fillStyle = '#c0392b'; ctx.fillRect(hoop.backboardX + 2, hoop.rimY - 10, 4, 4);
 
     // Net, thin lines (3 lines inside, transparent white)
@@ -170,7 +210,7 @@ function draw() {
         let xTop = hoop.x + (hoop.w / 4) * i; let xBot = (hoop.x + 10) + ((hoop.w - 20) / 4) * i;
         ctx.moveTo(xTop, netTopY); ctx.lineTo(xBot, netBotY);
     }
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = colors.netThin; ctx.lineWidth = 1; ctx.stroke();
     
     // Net, thick lines (outer lines + the middle horizontal line)
     ctx.beginPath();
@@ -180,7 +220,7 @@ function draw() {
     }
     const midY = netTopY + (netBotY - netTopY) / 2;
     ctx.moveTo(hoop.x + 5, midY); ctx.lineTo(hoop.x + hoop.w - 5, midY);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = colors.net; ctx.lineWidth = 1.5; ctx.stroke();
 
     // Rim (red thick line)
     ctx.beginPath();
@@ -202,7 +242,7 @@ function draw() {
 // in the same frame, but it is not visible in practice.
 function drawBubblesAndScore() {
     // Bubbles go up. Remove when they leave the top of the canvas.
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.fillStyle = colors.bubble;
     bubbles.forEach((b, i) => {
         ctx.beginPath(); ctx.arc(b.x, b.y, b.size, 0, Math.PI * 2); ctx.fill();
         b.y -= b.speed; if (b.y < -10) bubbles.splice(i, 1);
@@ -210,7 +250,7 @@ function drawBubblesAndScore() {
 
     // Popup texts (like "+1") go up slowly. Removed when timer ends.
     popups.forEach((p, i) => {
-        ctx.fillStyle = p.color; ctx.font = '10px "Press Start 2P", cursive';
+        ctx.fillStyle = colors.text; ctx.font = '10px "Press Start 2P", cursive';
         ctx.textAlign = 'center'; ctx.fillText(p.text, p.x, p.y);
         p.y -= 0.5; p.timer--; if (p.timer <= 0) popups.splice(i, 1);
     });
@@ -218,11 +258,11 @@ function drawBubblesAndScore() {
 
     // Score at the top-left corner, the best score at the bottom-left corner
     ctx.font = '16px "Press Start 2P", cursive';
-    ctx.fillStyle = 'rgba(29, 29, 29, 0.7)';
+    ctx.fillStyle = colors.text;
     ctx.fillText("PTS:" + score, 15, 25);
     // Same size as PTS: a smaller size is under 7 screen pixels, and this font cannot draw its letters there.
     ctx.font = '16px "Press Start 2P", cursive';
-    ctx.fillStyle = 'rgba(29, 29, 29, 0.45)';
+    ctx.fillStyle = colors.best;
     ctx.fillText("BEST:" + bestScore, 15, height - 12);
 }
 
