@@ -10,7 +10,7 @@
 function addToQueue(track) {
     queue.push(track);
     renderQueue();
-    if (queue.length === 1 && !currentTrackData) playNext();
+    if (queue.length === 1 && !player.src) playNext(); // no song is loaded
 }
 
 // Draw the queue list: current song on top (accent color), then the 'Up Next' songs.
