@@ -1,6 +1,6 @@
 {
   "name": "kaaninhos-mp3",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "kaaninho's mp3",
   "main": "main.js",
   "scripts": {
@@ -21,6 +21,7 @@
     "copyright": "Copyright © 2026 halilkaandogan",
     "artifactName": "kaaninhos-mp3.exe",
     "compression": "maximum",
+    "electronLanguages": ["en-US", "tr"],
     "directories": {
       "output": "dist_build"
     },

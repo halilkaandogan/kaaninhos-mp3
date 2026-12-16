@@ -19,21 +19,85 @@
 **No ads. No account. No login panel.**
 **Just open the app and listen to your songs.**
 
-kaaninho's mp3 is a small pixel-art music player for YouTube and for your own MP3 files. It is light on your computer, using very little CPU and memory, and its Mini Player can stay on top of your game while you play.
+kaaninho's mp3 is a small pixel-art music player for YouTube and for your own MP3 files. Its Mini Player can stay on top of your game while you play.
 
-## What you get
+## Features
 
-- **Play anything** - search YouTube or open your own MP3 files. Album covers are loaded for you.
-- **Mini Player** - a small window that always stays on top. Move it, resize it, and use the audio effects right from it.
-- **Playlists and queue** - create your own playlists, import them from Spotify or YouTube Music, and drag songs to change the queue order. Drop MP3 files or whole folders on the app to add them to a playlist, search for a song inside a playlist, and save your queue as a new playlist.
-- **Playlist check** - the `CHECK` button finds deleted YouTube videos and moved or deleted files. Fix them with one click or delete them.
-- **Audio effects** - Slow, Speed, Reverb, Bass, 8D and Muffle, each one a single click away. There is also a 3-band equalizer and sound modes (Radio, Vinyl, Club).
-- **A-B loop** - repeat one part of a song again and again. The loop is saved for every song.
-- **Smooth song changes** - songs can fade into each other (crossfade), and long silence at the end of a song is skipped.
-- **Sleep timer** - the music fades out and stops after 15, 30 or 60 minutes, or it stops at the end of the song or the queue.
-- **Customization** - open the settings panel (top right) to choose one of 16 color themes, switch the button style, pick the color of the game screen, change the UI size and set how strong each audio effect is. A long song name slides across its box (slow, fast or off). If YouTube songs stop playing, update yt-dlp with one click on the APP page. The APP page also tells you when there is a new version of the app. The app remembers your choices.
-- **Basketball mini-game** - a little game to play while the music is on. Your best score is saved. You can turn it off to save CPU.
-- **Global shortcuts** - control your music from any app or game: `Alt + P` play/pause, `Alt + Right` / `Alt + Left` next/previous song, `Alt + +` / `Alt + -` volume.
+<details open>
+<summary><b>🎵 Music and playlists</b></summary>
+<br>
+
+YouTube and your own MP3 files, playlists and a queue, import from Spotify or YouTube Music, and a broken song check. Without internet, a song from your computer plays.
+
+<div align="center">
+  <img src="assets/features/playlists.png" alt="playlists, queue and import" width="800">
+</div>
+
+</details>
+
+<details>
+<summary><b>🎛️ Sound</b></summary>
+<br>
+
+Slow, Speed, Reverb, Bass, 8D and Muffle, an equalizer, sound modes, A-B loop, crossfade and a sleep timer.
+
+<div align="center">
+  <img src="assets/features/sound.png" alt="effect buttons, effect strength and equalizer" width="800">
+</div>
+
+</details>
+
+<details>
+<summary><b>🪟 Mini Player</b></summary>
+<br>
+
+A small window that stays on top of your game or your work.
+
+<div align="center">
+  <img src="assets/features/mini-player.png" alt="Mini Player and its buttons" width="800">
+</div>
+
+</details>
+
+<details>
+<summary><b>📌 Taskbar widget and keys</b></summary>
+<br>
+
+A small widget on the taskbar or anywhere on the screen. Media keys and global shortcuts work too: `Alt + P` play/pause, `Alt + Left / Right` previous/next, `Alt + + / -` volume.
+
+<div align="center">
+  <img src="assets/features/widget.png" alt="widget styles: card, line and mini" width="800">
+</div>
+
+</details>
+
+<details>
+<summary><b>🎨 Themes and look</b></summary>
+<br>
+
+16 color themes, two button styles, your own game screen color and UI size.
+
+<div align="center">
+  <img src="assets/features/themes.png" alt="five looks of the main view" width="800">
+</div>
+
+</details>
+
+<details>
+<summary><b>⚙️ Settings</b></summary>
+<br>
+
+Everything in one panel, one button back to default, and one click to update yt-dlp. The basketball game can be turned off to use less CPU.
+
+<div align="center">
+  <img src="assets/features/settings.png" alt="settings pages and the basketball game on and off" width="800">
+</div>
+
+</details>
+
+### What you will not find
+
+No ads · No account · No login panel
 
 ## Download
 
@@ -41,7 +105,9 @@ There is nothing to install. Download the `.exe` file from the **[Releases](http
 
 **Windows SmartScreen:** the app is not signed, so Windows may say "Windows protected your PC" the first time. Click **More info**, then **Run anyway**.
 
-## Run it from the source
+<details>
+<summary><b>Run it from the source</b></summary>
+<br>
 
 You need [Node.js](https://nodejs.org/) and a copy of `yt-dlp.exe` in the project folder (the app updates it once a day).
 
@@ -53,13 +119,21 @@ npm run dist    # build the portable .exe (the result is in dist_build)
 
 The app is built with Electron, so you can try it on Linux or macOS too. However, I only test and build it on Windows, so a few things (global shortcuts, the icon, `yt-dlp.exe`) may need small changes on other systems. If you see the error `Electron failed to install correctly`, run `npm rebuild electron`.
 
-### Project structure
+</details>
+
+<details>
+<summary><b>Project structure</b></summary>
+<br>
 
 ```
-main.js                     Main process: window, UI size, shortcuts, yt-dlp, covers, link check
+main.js                     Main process: window, UI size, shortcuts, covers, link check
 index.html                  The page layout
-src/css/style.css           All styles and themes
-src/js/renderer.js          Main logic: playback, playlists, controls
+widget.html                 The taskbar widget
+src/css/                    All styles and themes (one file for each part)
+src/js/renderer.js          Main logic: playback, controls, YouTube search
+src/js/playlistsUI.js       The playlists panel
+src/js/ytdlp.js             YouTube search, audio links, yt-dlp update
+src/js/taskbar.js           Widget mode and taskbar preview buttons
 src/js/queue.js             The queue (Up Next)
 src/js/importUI.js          The import playlist popup
 src/js/playbackTools.js     A-B loop, crossfade, skipping the end silence
@@ -71,12 +145,18 @@ src/js/audioManager.js      Audio chain, effects, equalizer and sound modes (Web
 src/js/playlist.js          Saving and loading playlists
 src/js/playlistImporter.js  Spotify / YouTube Music import
 src/js/game.js              The basketball game
-assets/                     App icons and the screenshot
+assets/                     App icons and README pictures
 ```
 
-### Where your data is saved
+</details>
 
-The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds your playlists, the `covers` folder holds the album covers of your own files, and `settings.json` holds the UI size. Your theme, button style, game switch, game screen color, sound settings, A-B loops and best game score are stored in the app's local storage.
+<details>
+<summary><b>Where your data is saved</b></summary>
+<br>
+
+The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds your playlists, the `covers` folder holds the album covers of your own files, `settings.json` holds the UI size and `widget.json` the place of the widget. Your theme, button style, game switch, game screen color, sound settings, A-B loops and best game score are stored in the app's local storage.
+
+</details>
 
 ## License
 
