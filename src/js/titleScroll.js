@@ -1,5 +1,5 @@
 // ===================================================================
-// titleScroll.js = a name that does not fit its box slides out to the left and comes back from the right.
+// titleScroll.js = a name that does not fit its box slides to the left, and after a small gap it comes again from the right.
 // Always: the title box, the Mini Player title and the name of the open playlist.
 // Only under the mouse: rows and cards of the lists (moving hundreds of rows at once would use the CPU).
 // settings > VISUAL > SONG NAME SCROLL: OFF / SLOW / FAST (OFF = the name is cut with "...").
@@ -7,7 +7,6 @@
 // ===================================================================
 
 const SCROLL_SPEEDS = { off: 0, slow: 30, fast: 60 }; // pixels per second
-const SCROLL_WAIT_MS = 1500; // the name stands still first, so its start can be read
 const SCROLL_STORAGE_KEY = 'pixel_title_scroll';
 
 // Titles that are always on the screen.
@@ -18,12 +17,13 @@ const SCROLL_ROW_NAMES = '.row-title, .yt-meta-title, .playlist-card-title, .imp
 
 const scrollButtons = document.querySelectorAll('#title-scroll-choice button');
 let scrollMode = localStorage.getItem(SCROLL_STORAGE_KEY);
-if (!(scrollMode in SCROLL_SPEEDS)) scrollMode = 'slow';
+if (!(scrollMode in SCROLL_SPEEDS)) scrollMode = 'off';
 let hoveredName = null; // the name of the list row under the mouse
 
 function stopScroll(title) {
     if (title.scrollAnimation) title.scrollAnimation.cancel();
     title.scrollAnimation = null;
+    title.removeAttribute('data-loop');
     title.style.textOverflow = '';
     title.style.textAlign = '';
 }
@@ -37,22 +37,30 @@ function startScroll(title) {
     const text = title.scrollWidth;
     if (!SCROLL_SPEEDS[scrollMode] || !box || text <= box) return;
 
-    const out = text / SCROLL_SPEEDS[scrollMode] * 1000;  // until the name is gone on the left
-    const back = box / SCROLL_SPEEDS[scrollMode] * 1000;  // from the right edge to the start again
-    const total = SCROLL_WAIT_MS + out + back;
-    // One step per pixel, so it does not redraw 60 times a second.
-    const steps = pixels => 'steps(' + Math.round(pixels) + ')';
-
+    // A second copy of the name follows the first one after a gap (CSS: [data-loop]::after). When the copy is where
+    // the name was at the start, the animation begins again, so no jump is seen.
     title.style.textOverflow = 'clip';
     title.style.textAlign = 'left';
-    title.scrollAnimation = title.animate([
-        { textIndent: '0px', offset: 0 },
-        { textIndent: '0px', offset: SCROLL_WAIT_MS / total, easing: steps(text) },
-        { textIndent: -text + 'px', offset: (SCROLL_WAIT_MS + out) / total },
-        { textIndent: box + 'px', offset: (SCROLL_WAIT_MS + out) / total, easing: steps(box) },
-        { textIndent: '0px', offset: 1 }
-    ], { duration: total, iterations: Infinity });
+    title.setAttribute('data-loop', title.textContent);
+    const distance = title.scrollWidth - text; // the name + the gap
+    // It never stops. One step per pixel, so it does not redraw 60 times a second.
+    title.scrollAnimation = title.animate([{ textIndent: '0px' }, { textIndent: -distance + 'px' }], {
+        duration: distance / SCROLL_SPEEDS[scrollMode] * 1000,
+        easing: 'steps(' + Math.round(distance) + ')',
+        iterations: Infinity
+    });
+    if (title === songTitle && clearShown()) title.scrollAnimation.pause();
 }
+
+// The main title stands still while the × (clear the song) is shown: the mouse is over the title box.
+const songTitle = document.getElementById('song-title');
+const clearShown = () => songTitle.parentElement.matches('.has-song:hover');
+songTitle.parentElement.addEventListener('mouseenter', () => {
+    if (songTitle.scrollAnimation && clearShown()) songTitle.scrollAnimation.pause();
+});
+songTitle.parentElement.addEventListener('mouseleave', () => {
+    if (songTitle.scrollAnimation) songTitle.scrollAnimation.play();
+});
 
 function hoverName(name) {
     if (name === hoveredName) return;
