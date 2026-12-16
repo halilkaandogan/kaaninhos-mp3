@@ -101,8 +101,8 @@ class AudioManager {
 
         // Reverb path (side path, comes after the equalizer and the retro mode):
         // retro shaper -> convolver -> reverbGain -> main volume
+        // The first link is made only while REVERB is on (setReverb): a connected convolver costs much CPU.
         // Note: reverb does NOT go through bass/muffle.
-        this.retroShaper.connect(this.convolver);
         this.convolver.connect(this.reverbGain);
         this.reverbGain.connect(this.gainNode);
 
@@ -133,9 +133,7 @@ class AudioManager {
         this.bassOn = false;
         this.muffleOn = false;
 
-        this.panInterval = null;     // timer id for the 8D effect
-        this.panOn = false;          // 8D is ON (the timer runs only while music plays, see below)
-        this.panAngle = 0;           // where the 8D sound is now (kept, so it goes on from the same place after a pause)
+        this.panNodes = null;        // the nodes of the 8D effect (null = 8D is off)
         this.suspendTimeout = null;  // timer id for auto-suspend after pause (save CPU)
         this.currentSpeedMode = 'normal'; // 'normal' | 'slow' | 'fast'
         this.loopOn = false;         // LOOP button (repeat the song)
@@ -182,18 +180,16 @@ class AudioManager {
                 deck.fadeIn = 0;
             }
             if (!isActive()) return;
-            // The 8D timer and the noise of a retro mode run only while the music plays (no CPU work when paused).
-            if (this.panOn) this._start8DTimer();
+            // The noise of a retro mode runs only while the music plays.
             this._setNoiseOn(true);
         });
         ['pause', 'ended'].forEach(name => audio.addEventListener(name, () => {
             if (!isActive()) return;
-            this._stop8DTimer();
             this._setNoiseOn(false);
         }));
 
         // Events for the other files: only from the active deck.
-        ['timeupdate', 'ended', 'error', 'playing', 'loadedmetadata'].forEach(name => audio.addEventListener(name, () => {
+        ['timeupdate', 'ended', 'error', 'playing', 'pause', 'loadedmetadata'].forEach(name => audio.addEventListener(name, () => {
             if (!isActive()) return;
             (this.handlers[name] || []).forEach(cb => cb());
         }));
@@ -275,6 +271,14 @@ class AudioManager {
         }, 2500);
     }
 
+    // Stop and forget the song.
+    unload() {
+        this.pause();
+        this.crossfadePending = 0;
+        this.audio.removeAttribute('src');
+        this.audio.load();
+    }
+
     // Play if paused, pause if playing. Returns true if music is playing now.
     togglePlay() {
         // .catch: a dead stream link must not give an "Uncaught (in promise)" error.
@@ -341,6 +345,8 @@ class AudioManager {
 
     // Reverb: amounts.reverb = how loud the echo is (1.5 by default). Bigger number = more reverb.
     setReverb(active) {
+        if (active && !this.reverbOn) this.retroShaper.connect(this.convolver);
+        else if (!active && this.reverbOn) this.retroShaper.disconnect(this.convolver);
         this.reverbOn = active;
         this.reverbGain.gain.value = active ? this.amounts.reverb : 0;
     }
@@ -353,7 +359,6 @@ class AudioManager {
     }
 
     // Change the strength of one effect. key = a name in this.amounts. If that effect is ON now, the new value is used at once.
-    // (8D reads panSpeed on every tick, so it needs nothing more here.)
     setAmount(key, value) {
         if (!(key in this.amounts) || !Number.isFinite(value)) return;
         this.amounts[key] = value;
@@ -361,6 +366,7 @@ class AudioManager {
         else if (key === 'bass' && this.bassOn) this.setBass(true);
         else if (key === 'muffle' && this.muffleOn) this.setMuffled(true);
         else if ((key === 'slow' || key === 'fast') && this.currentSpeedMode === key) this.setSpeed(key);
+        else if (key === 'panSpeed' && this.panNodes) this.panNodes[0].frequency.value = this._panFrequency();
         else if (key === 'eqLow') this.eqLow.gain.value = value;
         else if (key === 'eqMid') this.eqMid.gain.value = value;
         else if (key === 'eqHigh') this.eqHigh.gain.value = value;
@@ -466,44 +472,38 @@ class AudioManager {
     }
 
     // 8D audio: sound moves left <-> right slowly (use headphones).
-    // We change left and right volume with a timer (every 50 ms, the smooth change fills the time between).
-    // The timer runs only while the music plays.
+    // A very slow wave (oscillator) moves the left and right volume. It is a part of the audio graph, not a timer:
+    // timers run only once a second when the window is minimized or covered, and the sound would jump.
+    // It stops by itself when the music is paused (the AudioContext is suspended).
     set8D(active) {
-        this.panOn = active;
-        this._stop8DTimer();
-
-        if (active) {
-            this.panAngle = 0;
-            if (!this.audio.paused) this._start8DTimer();
-        } else {
-            // effect off: go back to normal volume on both sides
-            const now = this.ctx.currentTime;
-            this.leftGain.gain.setTargetAtTime(1, now, 0.03);
-            this.rightGain.gain.setTargetAtTime(1, now, 0.03);
+        if (active === !!this.panNodes) return;
+        const gains = [this.leftGain.gain, this.rightGain.gain];
+        if (!active) {
+            this.panNodes[0].stop();
+            this.panNodes.forEach(node => node.disconnect());
+            this.panNodes = null;
+            gains.forEach(gain => { gain.value = 1; }); // normal volume on both sides
+            return;
         }
+        const wave = this.ctx.createOscillator();
+        wave.frequency.value = this._panFrequency();
+        this.panNodes = [wave];
+        [Math.cos, Math.sin].forEach((side, i) => {
+            // The wave (-1..1) is the place of the sound (left..right), the curve gives the volume of one side.
+            // 0.15 = minimum volume on a side, so the other ear never gets full silence.
+            const shaper = this.ctx.createWaveShaper();
+            shaper.curve = Float32Array.from({ length: 257 }, (_, n) => 0.15 + 0.85 * side((n / 256) * (Math.PI / 2)));
+            wave.connect(shaper);
+            shaper.connect(gains[i]);
+            gains[i].value = 0; // the volume comes only from the wave
+            this.panNodes.push(shaper);
+        });
+        wave.start();
     }
 
-    // Start the 8D timer (only one timer at a time).
-    _start8DTimer() {
-        if (this.panInterval) return;
-        this.panInterval = setInterval(() => {
-            this.panAngle += this.amounts.panSpeed * 2; // panSpeed is for 25 ms, the timer is 50 ms. Bigger = faster
-            const pos = (Math.sin(this.panAngle) + 1) / 2; // goes between 0 (left) and 1 (right)
-            const now = this.ctx.currentTime;
-            // 0.15 = minimum volume on a side, so the other ear never gets full silence
-            const lVal = 0.15 + 0.85 * Math.cos(pos * (Math.PI / 2));
-            const rVal = 0.15 + 0.85 * Math.sin(pos * (Math.PI / 2));
-            // setTargetAtTime = smooth change (no clicking sound)
-            this.leftGain.gain.setTargetAtTime(lVal, now, 0.04);
-            this.rightGain.gain.setTargetAtTime(rVal, now, 0.04);
-        }, 50);
-    }
-
-    _stop8DTimer() {
-        if (this.panInterval) {
-            clearInterval(this.panInterval);
-            this.panInterval = null;
-        }
+    // panSpeed = angle step in 25 ms. Bigger = faster.
+    _panFrequency() {
+        return this.amounts.panSpeed * 40 / (2 * Math.PI);
     }
 
     // ---- Basic controls ----
