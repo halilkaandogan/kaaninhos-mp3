@@ -280,7 +280,8 @@ function openWidget() {
     updateCover();
   });
   // A click on the taskbar puts the taskbar above the widget, so the widget is moved up again, very soon.
-  const onTop = setInterval(() => { if (!current.isDestroyed()) current.moveTop(); }, 100);
+  // 16 ms = one frame: a longer wait makes the widget blink (it is hidden behind the taskbar for a moment).
+  const onTop = setInterval(() => { if (!current.isDestroyed()) current.moveTop(); }, 16);
   // Another resolution, taskbar size or monitor: go to the right place again.
   const screenEvents = ['display-metrics-changed', 'display-added', 'display-removed'];
   screenEvents.forEach(name => screen.on(name, placeWidget));
