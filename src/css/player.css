@@ -1,0 +1,321 @@
+/* player.css = top buttons, song title, game screen, popups. */
+
+/* ---- TOP BUTTONS (minimize/close, list, YouTube) ---- */
+.window-nav {
+    position: absolute;
+    right: 20px;
+    top: 15px;
+    display: flex;
+    gap: 4px;
+    z-index: 50;
+    -webkit-app-region: no-drag;
+}
+
+.nav-icon {
+    /* Same box for all 4 buttons (settings, Mini Player, minimize, close): same size, same spacing. */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: var(--border-color);
+    cursor: pointer;
+}
+
+.nav-icon svg {
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+}
+
+.nav-icon:hover {
+    color: var(--heart-color);
+}
+
+/* Top left group: YT and LIST buttons. */
+.top-left-btns {
+    position: absolute;
+    left: 20px;
+    top: 15px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 50;
+}
+
+.yt-icon-btn {
+    position: relative;
+    background: #ff4757;
+    color: white;
+    border: var(--b2) solid var(--border-color);
+    border-radius: 6px;
+    font-size: 8px;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+    /* Height 24px = same as the icons at the top right (.nav-icon), so both groups sit on the same line. */
+    box-sizing: border-box;
+    height: 24px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    font-family: inherit;
+    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+
+#list-toggle-btn {
+    background: #6c5ce7;
+}
+
+.yt-icon-btn:active {
+    transform: translateY(2px);
+    box-shadow: none;
+}
+
+/* ---- SONG TITLE BOX ---- */
+.header {
+    margin-top: 32px;
+    margin-bottom: 12px;
+}
+
+.pill-title {
+    background: var(--light-bg);
+    border: var(--b3) solid var(--border-color);
+    border-radius: 20px;
+    padding: 12px;
+    text-align: center;
+    -webkit-app-region: no-drag;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    transition: background-color 0.3s;
+}
+
+/* × = clear the song (renderer.js, clearTrack). Only when there is a song, and only under the mouse.
+   The same room on both sides, so the name stays in the middle. */
+.pill-title.has-song { position: relative; padding-left: 26px; padding-right: 26px; }
+#title-clear-btn { display: none; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); padding: 0 2px;
+    background: none; border: none; color: var(--text-color); font-family: inherit; font-size: 10px; cursor: pointer; opacity: 0.6; }
+#title-clear-btn:hover { opacity: 1; }
+.pill-title.has-song:hover #title-clear-btn { display: block; }
+
+/* Song title text. Long titles are cut with '...'. */
+#song-title {
+    font-size: 8px;
+    color: var(--text-color);
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    width: 100%; /* the whole box, a short name stays in the middle */
+}
+
+/* A long name that slides (titleScroll.js): the same name again, after a gap of 10 letters. */
+[data-loop]::after { content: attr(data-loop); margin-left: 10em; }
+
+/* Heart/favorite button. Class .active (set from renderer.js, checkFavStatus) = the song is in a playlist. */
+.heart-btn {
+    background: transparent;
+    border: none;
+    color: var(--border-color);
+    font-size: 18px;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.2s;
+}
+
+/* The heart is an outline when the song is not in a playlist, and a RED filled heart when it is (red in every theme). */
+.heart-btn svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+}
+
+.heart-btn .heart-full {
+    display: none;
+}
+
+.heart-btn.active {
+    color: #ff4757;
+    transform: scale(1.2);
+}
+
+.heart-btn.active .heart-empty {
+    display: none;
+}
+
+.heart-btn.active .heart-full {
+    display: block;
+}
+
+/* The two small buttons in a YouTube result row (add to queue, add to playlist): same fixed size in both button styles. */
+.yt-item .heart-btn,
+[data-buttons="retro"] .yt-item .heart-btn {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    font-size: 11px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* ---- SCREEN AREA: the mini game (game.js draws on #game-canvas) ---- */
+.visual-area {
+    margin-bottom: 8px;
+    -webkit-app-region: no-drag;
+    position: relative;
+}
+
+.screen-frame {
+    background: var(--border-color);
+    padding: 8px;
+    border-radius: 15px;
+    transition: background-color 0.3s;
+}
+
+/* The game screen. Its size is read once when the page loads (game.js), so change it here only. */
+#water-game-container {
+    position: relative;
+    width: 100%;
+    height: 130px;
+    background: linear-gradient(to bottom, #dcdcdc, #b0b0b0);
+    border-radius: 8px;
+    overflow: hidden;
+    border: var(--b2) solid #888;
+    cursor: crosshair;
+}
+
+#game-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* Every box that can scroll (lists, settings pages, YouTube results, popups) has a thin scrollbar on the right.
+   It only shows when the content does not fit. */
+::-webkit-scrollbar {
+    width: 4px;
+    height: 0;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--border-color);
+    border-radius: 2px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+/* YouTube results have a frame around them: keep the thumb a bit away from it and from the round corners. */
+.yt-results-list::-webkit-scrollbar {
+    width: 7px;
+}
+
+.yt-results-list::-webkit-scrollbar-thumb {
+    border-right: 3px solid transparent;
+    background-clip: padding-box;
+}
+
+.yt-results-list::-webkit-scrollbar-track {
+    margin: 8px 0;
+}
+
+/* ---- POPUPS (modals) ---- */
+/* Full-window layer for prompt/confirm/alert/add-to-playlist/import popups. Class .hidden hides it (JS toggles).
+   The background is transparent here; the dim/blur look (if any) is not set here. */
+.custom-modal {
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: transparent; 
+    z-index: 1000;
+    display: flex; justify-content: center; align-items: center;
+    -webkit-app-region: no-drag !important;
+}
+/* Buttons that must stay clickable inside the draggable window (no-drag). Add new buttons here if clicks do not work. */
+.custom-modal button,
+.card-action-btn,
+.delete-btn,
+.edit-track-btn,
+.yt-icon-btn,
+#yt-close-btn,
+#yt-clear-btn,
+#yt-search-btn {
+    -webkit-app-region: no-drag !important;
+    position: relative;
+    z-index: 10;
+}
+/* .hidden = popup is closed. Content box = the visible popup card. */
+.custom-modal.hidden { display: none; }
+.custom-modal-content {
+    background: var(--bg-color);
+    border: var(--b2) solid var(--border-color);
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.8); 
+    color: var(--text-color);
+    font-family: inherit;
+}
+
+/* Pixel look for the popup parts (title, text, input and the SAVE / CANCEL / YES / NO / OK buttons).
+   The buttons look like the YT / LIST buttons of the main player. */
+.modal-title {
+    margin: 0 0 12px 0;
+    font-size: 10px;
+    line-height: 1.5;
+    letter-spacing: 1px;
+}
+.modal-title-alert { color: var(--heart-color); }
+.modal-text {
+    font-size: 8px;
+    line-height: 1.8;
+    margin: 0;
+}
+.modal-input {
+    width: 100%;
+    padding: 8px 10px;
+    margin: 0;
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: 8px;
+    border: var(--b2) solid var(--border-color);
+    border-radius: 6px;
+    outline: none;
+    background: var(--light-bg);
+    color: var(--text-color);
+}
+.modal-input:focus { border-color: var(--accent-color); }
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 10px;
+}
+.modal-actions-center { justify-content: center; }
+.modal-btn {
+    font-family: inherit;
+    font-size: 8px;
+    letter-spacing: 1px;
+    padding: 6px 12px;
+    cursor: pointer;
+    background: var(--light-bg);
+    color: var(--text-color);
+    border: var(--b2) solid var(--border-color);
+    border-radius: 6px;
+    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+.modal-btn:hover { filter: brightness(1.05); }
+.modal-btn:active {
+    transform: translateY(2px);
+    box-shadow: none;
+}
+.modal-btn-ok { background: var(--accent-color); color: white; }
+.modal-btn-danger { background: var(--heart-color); color: white; }
+[data-buttons="retro"] .modal-btn,
+[data-buttons="retro"] .modal-input { border-radius: 2px; }

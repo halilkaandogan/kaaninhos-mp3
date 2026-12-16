@@ -2,7 +2,7 @@
 // The small basketball mini-game (runs in the renderer, draws on <canvas id="game-canvas">).
 // How it works: click the canvas -> the ball jumps (like it is in water). Put the ball in the hoop -> +1 point.
 // Moving the app window also pushes the ball (see update()).
-// Fonts: uses "Press Start 2P" (loaded in style.css).
+// Fonts: uses "Press Start 2P" (loaded in src/css/themes.css).
 // Pause/resume: renderer.js can call window.pauseGameLoop() / window.resumeGameLoop()
 //   (for example when the Mini Player is open, so the game does not use CPU for nothing).
 // Flag window.isPipActive is set somewhere else (renderer.js) and is read at the bottom of this file.
@@ -40,7 +40,7 @@ let colors = GREY_COLORS;
 function setGameColor(color) {
     const box = document.getElementById('water-game-container');
     if (color === 'default') {
-        box.style.background = ''; // the grey from style.css
+        box.style.background = ''; // the grey from the CSS
         box.style.borderColor = '';
         colors = GREY_COLORS;
     } else {

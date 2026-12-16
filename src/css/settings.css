@@ -1,0 +1,601 @@
+/* settings.css = the settings panel and the retro button style. */
+
+/* ---- SETTINGS PANEL (uses .playlist-sidebar for the open/close animation) ---- */
+.settings-sidebar {
+    width: 210px;
+}
+
+/* The inside of both side panels: same padding, a column. */
+.sidebar-inner,
+.settings-inner {
+    width: 100%;
+    height: 100%;
+    padding: 12px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.settings-tab {
+    flex: 1;
+    padding: 6px 0;
+    font-family: inherit;
+    font-size: 8px;
+    cursor: pointer;
+    border: 1px solid var(--accent-color);
+    background: transparent;
+    color: var(--accent-color);
+    border-radius: 4px;
+}
+
+.settings-tab.active {
+    background: var(--accent-color);
+    color: var(--light-bg);
+}
+
+.settings-page {
+    flex-grow: 1;
+    /* The scrollbar sits in the edge of the panel. */
+    margin-right: -8px;
+    padding-right: 4px;
+    scrollbar-gutter: stable;
+    overflow-y: auto;
+    overflow-x: hidden;
+    color: var(--text-color);
+    font-size: 9px;
+}
+
+.audio-row {
+    margin-bottom: 14px;
+    padding: 0 10px;
+}
+
+.audio-row-head {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.audio-row-value {
+    color: var(--accent-color);
+}
+
+/* Action buttons (OPEN WIDGET, UPDATE, RESET, DOWNLOAD): flat in CLASSIC, raised keys in RETRO. */
+.settings-reset-btn {
+    width: calc(100% - 20px);
+    margin-left: 10px;
+    margin-top: 4px;
+    margin-bottom: 4px;
+    padding: 8px 0;
+    font-family: inherit;
+    font-size: 8px;
+    cursor: pointer;
+    border: var(--b2) solid var(--text-color);
+    background: var(--light-bg);
+    color: var(--text-color); /* readable on every theme (the heart color is yellow or white on some themes) */
+    border-radius: 8px;
+}
+
+[data-buttons="retro"] .settings-reset-btn {
+    box-shadow: 0 3px 0 var(--text-color);
+}
+
+[data-buttons="retro"] .settings-reset-btn:active {
+    transform: translateY(3px);
+    box-shadow: none;
+}
+
+.settings-title {
+    padding-left: 10px;
+    margin-bottom: 10px;
+    color: var(--accent-color);
+}
+
+/* A title under other settings (for example SLEEP TIMER under the yt-dlp part). */
+.settings-title-spaced {
+    margin-top: 12px;
+}
+
+/* Small help text and result text (sleep timer time left, yt-dlp update result). */
+.settings-info,
+.settings-status {
+    padding: 0 10px;
+    margin-bottom: 10px;
+    font-size: 7px;
+    line-height: 1.6;
+    word-break: break-word;
+}
+
+.settings-status {
+    margin-top: 6px;
+    color: var(--accent-color);
+}
+
+/* No result text yet: take no space, so the next part is not far away. */
+.settings-status:empty {
+    margin: 0;
+}
+
+.settings-reset-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* Result of the yt-dlp update: the room for two lines is always there, so the sleep timer does not move. */
+.settings-status.ytdlp-status,
+.settings-status.ytdlp-status:empty {
+    min-height: 23px;
+    margin: 6px 0 2px;
+}
+
+/* END OF SONG / END OF QUEUE: one under the other, so the long words have room. */
+.settings-choice.sleep-end-choice {
+    flex-direction: column;
+}
+
+/* APP page: a column, so the version and the owner stay at the bottom. */
+#settings-page-app {
+    display: flex;
+    flex-direction: column;
+}
+
+#settings-page-app > * {
+    flex-shrink: 0;
+}
+
+/* A text or a button row that belongs to the thing right under it. */
+.settings-info.settings-info-tight {
+    margin-bottom: 0;
+}
+
+.settings-choice.settings-choice-tight {
+    margin-bottom: 4px;
+}
+
+#settings-page-app .settings-choice + .settings-choice {
+    margin-bottom: 8px;
+}
+
+/* The line of the time left is always there, so nothing moves when the timer starts. */
+#settings-page-app .settings-status.sleep-status {
+    min-height: 13px;
+    margin: 0 0 4px;
+    font-size: 8px;
+    text-align: center;
+}
+
+.app-footer {
+    margin-top: auto;
+    padding-top: 4px;
+    font-size: 7px;
+    line-height: 1.8;
+    text-align: center;
+}
+
+.app-footer-status {
+    min-height: 13px; /* empty with a new version: nothing moves */
+    color: var(--accent-color);
+    padding: 0 6px;
+}
+
+.app-footer-owner {
+    margin-top: 4px;
+    opacity: 0.7;
+}
+
+/* Fixed colors, the same in every theme: UPDATE is purple (like the LIST button), the sleep timer is red. */
+.settings-btn-blue {
+    background: #6c5ce7;
+    border-color: #4b3bb8;
+    color: white;
+}
+
+[data-buttons="retro"] .settings-btn-blue {
+    box-shadow: 0 3px 0 #4b3bb8;
+}
+
+/* Choice row with long names (SOUND MODE): 2 buttons per line. */
+.settings-choice-wrap {
+    flex-wrap: wrap;
+}
+
+.settings-choice.settings-choice-wrap,
+.settings-choice.sleep-end-choice {
+    border-radius: 12px;
+}
+
+.settings-choice.settings-choice-wrap button {
+    flex: 1 1 40%;
+}
+
+/* There is a new version of the app: a red dot on the settings button and on the APP tab. */
+.has-update {
+    position: relative;
+}
+
+.has-update::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ff4757;
+}
+
+/* GAME SCREEN colors: round dots, the last one is the color input of the browser. */
+.game-color-choice {
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 10px 14px;
+}
+
+.game-color-choice .game-color-dot,
+#game-color-input {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 50%;
+    border: var(--b2) solid var(--border-color);
+    cursor: pointer;
+}
+
+/* Rainbow = "pick your own". When it is selected, the chosen color is shown instead. */
+#game-color-input {
+    -webkit-appearance: none;
+    appearance: none;
+    overflow: hidden;
+    background: conic-gradient(#ff4757, #fdcb6e, #28c840, #4b7bec, #a55eea, #ff4757);
+}
+
+#game-color-input::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+
+#game-color-input::-webkit-color-swatch {
+    border: none;
+    opacity: 0;
+}
+
+#game-color-input.selected::-webkit-color-swatch {
+    opacity: 1;
+}
+
+.game-color-choice .game-color-dot.selected,
+#game-color-input.selected {
+    border-color: var(--accent-color);
+    transform: scale(1.15);
+}
+
+/* Padding: a dot gets bigger on hover/selected, the panel would cut it at the edge without this space. */
+.theme-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 6px 10px;
+}
+
+/* The title right after the theme dots needs a bit more space. */
+.theme-grid + .settings-title {
+    margin-top: 8px;
+}
+
+.settings-page .theme-dot {
+    width: 28px;
+    height: 28px;
+}
+
+.settings-page .theme-dot.selected {
+    border-color: var(--accent-color);
+    transform: scale(1.15);
+}
+
+/* ---- RETRO BUTTON STYLE ---- */
+/* Turned on in the settings panel: settings.js sets data-buttons="retro" on <html>.
+   Hard square corners, a light edge on top and a dark edge on the bottom (like the keys of an old cassette player).
+   When pressed, the key goes down 3px. It only uses the theme colors, so it works with every theme. */
+[data-buttons="retro"] .fx-btn,
+[data-buttons="retro"] .yt-icon-btn,
+[data-buttons="retro"] .nav-btn,
+[data-buttons="retro"] .heart-btn,
+[data-buttons="retro"] #loop-btn,
+[data-buttons="retro"] #shuffle-btn,
+[data-buttons="retro"] #play-btn {
+    border-radius: 3px;
+    border: var(--b2) solid var(--border-color);
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.22), 0 3px 0 var(--border-color);
+    transition: transform 0.05s, box-shadow 0.05s;
+}
+
+[data-buttons="retro"] .nav-btn,
+[data-buttons="retro"] .heart-btn,
+[data-buttons="retro"] #loop-btn,
+[data-buttons="retro"] #shuffle-btn,
+[data-buttons="retro"] #play-btn {
+    background: var(--light-bg);
+    padding: 3px 6px;
+}
+
+[data-buttons="retro"] .nav-btn {
+    font-size: 17px;
+}
+
+[data-buttons="retro"] .heart-btn {
+    font-size: 16px;
+    color: var(--border-color);
+}
+
+/* Play: only the big key, no round frame around it. */
+[data-buttons="retro"] .play-shell {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    width: 48px;
+    height: 60px; /* same height as the classic play frame, so the rows below do not move up */
+    border-radius: 0;
+}
+
+[data-buttons="retro"] #play-btn {
+    width: 48px;
+    height: 37px; /* the main key is bigger than previous / next */
+    padding: 0;
+    color: var(--border-color); /* same colors as previous / next */
+}
+
+[data-buttons="retro"] #loop-btn,
+[data-buttons="retro"] #shuffle-btn {
+    padding: 5px; /* same size as the classic loop/shuffle buttons */
+    color: var(--text-color);
+}
+
+[data-buttons="retro"] .fx-btn:active,
+[data-buttons="retro"] .yt-icon-btn:active,
+[data-buttons="retro"] .nav-btn:active,
+[data-buttons="retro"] .heart-btn:active,
+[data-buttons="retro"] #loop-btn:active,
+[data-buttons="retro"] #shuffle-btn:active,
+[data-buttons="retro"] #play-btn:active {
+    transform: translateY(3px);
+    box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
+}
+
+/* A pressed-in key stays down while it is ON (effects, loop, shuffle). The heart only changes color. */
+[data-buttons="retro"] .fx-btn.active,
+[data-buttons="retro"] #loop-btn.active,
+[data-buttons="retro"] #shuffle-btn.active {
+    transform: translateY(3px);
+    box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.3);
+}
+
+[data-buttons="retro"] .heart-btn.active {
+    color: #ff4757;
+    transform: none;
+}
+
+/* YouTube panel: search, clear and close keys. */
+[data-buttons="retro"] #yt-search-btn,
+[data-buttons="retro"] #yt-clear-btn,
+[data-buttons="retro"] #yt-close-btn {
+    border-radius: 3px;
+    border: var(--b2) solid var(--border-color);
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.22), 0 3px 0 var(--border-color);
+    transition: transform 0.05s, box-shadow 0.05s;
+}
+
+[data-buttons="retro"] #yt-search-btn:active,
+[data-buttons="retro"] #yt-clear-btn:active,
+[data-buttons="retro"] #yt-close-btn:active {
+    transform: translateY(3px);
+    box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
+}
+
+/* UI size: [-] 100% [+] */
+.settings-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 0 10px 14px;
+}
+
+.settings-stepper button {
+    width: 30px;
+    padding: 5px 0;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    border: 1px solid var(--accent-color);
+    background: transparent;
+    color: var(--accent-color);
+    border-radius: 4px;
+}
+
+.settings-stepper button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.settings-stepper span {
+    min-width: 54px;
+    text-align: center;
+    color: var(--accent-color);
+}
+
+/* Game turned off: hide the canvas and show the app icon in the screen box. */
+.game-frozen-icon {
+    display: none;
+    height: 90%;
+    aspect-ratio: 1 / 1;
+    object-fit: contain;
+    image-rendering: pixelated;
+    position: absolute;
+    top: 5%;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+[data-game="off"] #game-canvas {
+    display: none;
+}
+
+[data-game="off"] .game-frozen-icon {
+    display: block;
+}
+
+[data-game="off"] #water-game-container {
+    cursor: default;
+}
+
+/* A choice in the settings panel (for example RETRO / CLASSIC): one strip, the chosen part is filled. */
+.settings-choice {
+    position: relative;
+    touch-action: none;
+    display: flex;
+    gap: 2px;
+    margin: 0 10px 14px;
+    padding: 2px;
+    background: var(--bg-color);
+    border-radius: 20px;
+}
+
+.settings-choice button {
+    position: relative; /* above the knob */
+    z-index: 1;
+    flex: 1;
+    padding: 5px 0;
+    font-family: inherit;
+    font-size: 8px;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: var(--text-color);
+    border-radius: 20px;
+}
+
+.settings-choice button.selected {
+    color: var(--light-bg);
+}
+
+/* While dragging, the name under the knob is the light one. */
+.settings-choice.dragging button {
+    color: var(--text-color);
+    cursor: grabbing;
+}
+
+.settings-choice.dragging button.near {
+    color: var(--light-bg);
+}
+
+/* The knob: the filled part, it slides to the chosen button. */
+.choice-knob {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border-radius: 20px;
+    background: var(--accent-color);
+    transition: transform 0.18s ease-out;
+    pointer-events: none;
+}
+
+.settings-choice.dragging .choice-knob {
+    transition: none;
+}
+
+/* RETRO: a square switch in a groove. */
+[data-buttons="retro"] .settings-choice {
+    border-radius: 4px;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+[data-buttons="retro"] .choice-knob {
+    border-radius: 3px;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* A small star = this sound setting is not the normal one (settings.js).
+   It takes no room, so the name does not move. */
+.edited {
+    position: relative;
+}
+
+.edited::after {
+    content: '*';
+    position: absolute;
+    left: 100%;
+    top: -3px;
+    font-size: 6px;
+    color: #ff4757;
+}
+
+/* On a tab: right after the word, not in the corner of the button. */
+.settings-tab.edited::after {
+    left: calc(50% + 21px);
+    top: 3px;
+}
+
+/* COLOR THEME: a title that slides the colors open. */
+.fold-title {
+    display: flex;
+    align-items: center;
+    width: calc(100% - 20px);
+    margin: 0 10px 12px;
+    padding: 0;
+    font-family: inherit;
+    font-size: 9px;
+    color: var(--accent-color);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+}
+
+.fold-arrow {
+    margin-left: auto;
+    transition: transform 0.25s;
+}
+
+.fold-title.open .fold-arrow {
+    transform: rotate(180deg);
+}
+
+.fold {
+    max-height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    transition: max-height 0.3s, visibility 0.3s;
+}
+
+.fold.open {
+    max-height: 420px;
+    visibility: visible;
+}
+
+.fold .theme-grid {
+    padding: 4px 10px 14px;
+}
+
+/* A pencil on the own color of the game screen: click it to pick another color. */
+.own-color {
+    position: relative;
+    display: flex;
+}
+
+.own-color svg {
+    position: absolute;
+    right: -4px;
+    top: -5px;
+    width: 9px;
+    height: 9px;
+    padding: 2px;
+    border-radius: 50%;
+    background: var(--accent-color);
+    fill: var(--light-bg);
+    pointer-events: none;
+}

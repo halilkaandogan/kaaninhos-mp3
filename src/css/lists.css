@@ -1,0 +1,320 @@
+/* lists.css = playlist cards, theme dots, YouTube search, song rows. */
+
+/* ---- PLAYLIST CARDS (grid, 2 columns) ---- */
+.playlists-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    padding: 5px;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+/* One playlist card (square). .drag-over = highlight when you drag something onto it.
+   The background is white in every theme on purpose (easier to see). */
+.playlist-card {
+    background: white;
+    border: var(--b2) solid var(--border-color);
+    border-radius: 8px;
+    aspect-ratio: 1; 
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    transition: transform 0.2s;
+    text-align: center;
+    padding: 10px 4px;
+    position: relative;
+    box-sizing: border-box;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    min-width: 0;
+}
+.playlist-card:hover {
+    transform: scale(1.05);
+    background: color-mix(in srgb, var(--accent-color) 20%, white);
+}
+.playlist-card.drag-over {
+    border-color: var(--accent-color);
+    background: color-mix(in srgb, var(--accent-color) 40%, white);
+}
+
+.playlist-card-title {
+    font-size: 8px;
+    line-height: 1.4;
+    padding: 2px 0;
+    margin-top: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+/* Icon (emoji) and title inside a card. */
+.playlist-card-icon {
+    font-size: 24px;
+    margin-bottom: 5px;
+}
+
+.playlist-card-count {
+    font-size: 8px;
+    color: #888;
+    margin-top: 2px;
+}
+
+/* Clicks and drops go to the card, not to the text inside it. */
+.playlist-card-icon,
+.playlist-card-title,
+.playlist-card-count {
+    pointer-events: none;
+}
+
+/* Small pencil/X buttons on a card. Hidden by default, they show when the mouse is over the card (see :hover rule below). */
+.card-action-btn {
+    position: absolute;
+    top: 5px;
+    background: transparent;
+    color: inherit;
+    border: none;
+    font-size: 11px;
+    padding: 2px;
+    cursor: pointer;
+    display: none;
+}
+.card-action-btn.edit { right: 22px; }
+.card-action-btn.delete { right: 4px; }
+.playlist-card:hover .card-action-btn { display: block; }
+
+/* ---- THEME DOTS (small color circles) ---- */
+.theme-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: var(--b2) solid var(--border-color);
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.1);
+}
+
+.theme-dot:hover {
+    transform: scale(1.1);
+}
+
+/* Color of each dot = the main color of its theme. */
+.theme-dot[data-theme="default"] { background: #e2d5e7; }
+.theme-dot[data-theme="black"] { background: #333; }
+.theme-dot[data-theme="banana"] { background: #fdcb6e; }
+.theme-dot[data-theme="strawberry"] { background: #ffcccc; }
+.theme-dot[data-theme="blueberry"] { background: #64bff3; }
+.theme-dot[data-theme="cassette"] { background: #e8d9b5; }
+.theme-dot[data-theme="gameboy"] { background: #b3cf4a; }
+.theme-dot[data-theme="neon"] { background: #1a1a2e; }
+.theme-dot[data-theme="peach"] { background: #ffcfb3; }
+.theme-dot[data-theme="mint"] { background: #c8ecd9; }
+.theme-dot[data-theme="silver"] { background: #dcdde1; }
+.theme-dot[data-theme="midnight"] { background: #1b2a41; }
+.theme-dot[data-theme="ocean"] { background: #7fd1d6; }
+.theme-dot[data-theme="cherry"] { background: #e0707a; }
+.theme-dot[data-theme="vinyl"] { background: #3a3a3a; }
+.theme-dot[data-theme="grape"] { background: #8e6bb3; }
+
+
+/* ---- YOUTUBE SEARCH PANEL ---- */
+/* Panel with the search box and the results list. Class .hidden = closed. (hidden in Mini Player mode, see body.pip-mode). */
+.yt-panel {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 85%;
+    box-sizing: border-box;
+    background: var(--bg-color);
+    border-top: var(--b4) solid var(--border-color);
+    border-radius: 26px 26px 0 0;
+    z-index: 100;
+    padding: 16px 20px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, visibility 0.25s;
+    -webkit-app-region: no-drag;
+    box-shadow: 0 -5px 15px rgba(0, 0, 0, 0.1);
+}
+
+.yt-panel.hidden {
+    transform: translateY(100%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.yt-search-box {
+    display: flex;
+    gap: 5px;
+}
+
+#yt-search-input {
+    width: 100%;
+    padding: 10px;
+    font-family: inherit;
+    font-size: 8px;
+    border: var(--b2) solid var(--border-color);
+    border-radius: 8px;
+    outline: none;
+    background: #fff;
+}
+
+/* Search and clear buttons: same height as the input (the row stretches them), same size, icon in the middle. */
+#yt-search-btn,
+#yt-clear-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 34px;
+    padding: 0;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+#yt-search-btn svg,
+#yt-clear-btn svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+}
+
+#yt-search-btn {
+    background: var(--border-color);
+    border: var(--b2) solid var(--border-color);
+    color: white;
+}
+
+#yt-clear-btn {
+    background: var(--light-bg);
+    border: var(--b2) solid var(--border-color);
+    color: #ff4757;
+}
+
+.yt-results-list {
+    flex-grow: 1;
+    overflow-y: auto;
+    background: var(--light-bg);
+    border: var(--b2) solid var(--border-color);
+    border-radius: 8px;
+    padding: 5px;
+    margin-bottom: 5px;
+    transition: background-color 0.3s;
+}
+
+.yt-hint {
+    font-size: 8px;
+    color: #7a6a81;
+    text-align: center;
+    margin-top: 20px;
+}
+
+/* One search result: small cover, title + length. */
+.yt-thumb {
+    width: 40px;
+    height: 30px;
+    object-fit: cover;
+    border-radius: 4px;
+}
+
+.yt-meta {
+    flex-grow: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding-right: 4px;
+}
+
+.yt-meta-title {
+    margin-bottom: 2px;
+}
+
+.yt-meta-time {
+    color: #888;
+}
+
+.yt-item,
+/* ---- PLAYLIST SONG ROWS ---- */
+/* .fav-item = one song row in a playlist. */
+.fav-item {
+    padding: 8px 10px;
+    border-bottom: 1px solid #ddd;
+    cursor: pointer;
+    font-size: 8px;
+    color: #555;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #fff;
+    border-radius: 6px;
+    margin-bottom: 4px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.yt-item:hover,
+.fav-item:hover {
+    background: #e8e0ed;
+}
+
+/* Parts of a song row: the name (cut with ...), the song that plays now, and the small emoji buttons. */
+.row-title {
+    flex-grow: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+/* The rows are white in every theme, so this color is fixed (a theme color can be too light on white).
+   The play sign comes from CSS, so a song change only moves the class (the rows are not built again). */
+.row-title.current {
+    color: #6c5ce7;
+    font-weight: bold;
+}
+
+.row-title.current::before {
+    content: "\25B6\FE0F  ";
+}
+
+.row-buttons {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+}
+
+.row-btn {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-size: 11px;
+    padding: 2px;
+}
+
+#queue-list .row-title {
+    padding: 4px 0;
+}
+
+#queue-list .row-btn {
+    padding: 4px 6px;
+    opacity: 0.7;
+}
+
+#yt-close-btn {
+    background: var(--border-color);
+    border: none;
+    padding: 10px;
+    
+    position: relative;
+    z-index: 101;
+    -webkit-app-region: no-drag;
+    color: white;
+    font-family: inherit;
+    font-size: 8px;
+    cursor: pointer;
+    border-radius: 8px;
+    margin-top: auto;
+}

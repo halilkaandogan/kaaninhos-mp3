@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <!--
   index.html = the page of the app. main.js loads it with win.loadFile('index.html').
-  This file is ONLY the structure (HTML). Looks = src/css/style.css, logic = src/js/renderer.js (+ game.js).
+  This file is ONLY the structure (HTML). Looks = src/css/, logic = src/js/renderer.js (+ game.js).
   renderer.js finds the elements by their id (document.getElementById), so if you rename an id here, change it in renderer.js too.
   Big parts of the page (top to bottom):
     1) main player (.player-container)      2) Mini Player (#pip-player-container, hidden at start)
     3) side panels: playlists + queue, and settings (logic of the settings panel is in src/js/settings.js)
     4) popups (modals): prompt, confirm, add to playlist, alert, import, check playlist (logic in src/js/playlistTools.js)
     5) scripts at the end
-  All looks are in style.css. The only inline styles left are style="display: none;" on elements that JS opens and closes
+  All looks are in src/css/. The only inline styles left are style="display: none;" on elements that JS opens and closes
   with element.style.display (the JS reads that value to know if the element is open), and the width of progress bars.
 -->
 <html>
@@ -19,8 +19,15 @@
          This blocks most XSS attacks. Images/audio can come from https, local files and data/blob. -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' https: data: blob: file:; media-src 'self' https: blob: file:; font-src 'self' data: file:; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>kaaninho's mp3</title>
-    <!-- CSS file. Path is relative to index.html (src/css/style.css). -->
-    <link rel="stylesheet" href="src/css/style.css">
+    <!-- CSS files. Paths are relative to index.html. Keep this order. -->
+    <link rel="stylesheet" href="src/css/themes.css">
+    <link rel="stylesheet" href="src/css/base.css">
+    <link rel="stylesheet" href="src/css/settings.css">
+    <link rel="stylesheet" href="src/css/player.css">
+    <link rel="stylesheet" href="src/css/lists.css">
+    <link rel="stylesheet" href="src/css/controls.css">
+    <link rel="stylesheet" href="src/css/miniPlayer.css">
+    <link rel="stylesheet" href="src/css/import.css">
 </head>
 
 <body>
@@ -57,6 +64,7 @@
             <div class="header">
                 <div class="pill-title">
                     <h2 id="song-title">kaaninho's mp3</h2>
+                    <button id="title-clear-btn" title="Clear the song">&times;</button>
                 </div>
             </div>
 
@@ -286,16 +294,19 @@
                     <button id="settings-close-btn" class="sidebar-back-btn" title="Close">&lt;</button>
                     <button class="settings-tab active" data-page="visual">VISUAL</button>
                     <button class="settings-tab" data-page="audio">AUDIO</button>
+                    <button class="settings-tab" data-page="widget">WIDGET</button>
                     <button class="settings-tab" data-page="app">APP</button>
                 </div>
                 <div id="settings-page-visual" class="settings-page">
-                <!-- Theme dots. data-theme must be the same name as a [data-theme="..."] block in style.css
+                <!-- Theme dots. data-theme must be the same name as a [data-theme="..."] block in themes.css
                      ('default' = no data-theme attribute). The default dot is first, the others go from the lightest to the darkest color.
                      To add a theme: new dot here + new block in the CSS
-                     (the color of the dot itself is in the THEME DOTS part of style.css).
+                     (the color of the dot itself is in the THEME DOTS part of lists.css).
                      renderer.js finds the dots with the class 'theme-dot' and saves the choice. -->
-                <div class="settings-title">COLOR THEME</div>
-                <div class="theme-grid">
+                <!-- COLOR THEME is open at first, a click hides the colors (settings.js). -->
+                <button class="fold-title open">COLOR THEME<span class="fold-arrow">▼</span></button>
+                <div class="fold open">
+                    <div class="theme-grid">
                     <div class="theme-dot" data-theme="default" title="Default"></div>
                     <div class="theme-dot" data-theme="mint" title="Mint"></div>
                     <div class="theme-dot" data-theme="silver" title="Silver"></div>
@@ -312,8 +323,9 @@
                     <div class="theme-dot" data-theme="black" title="Black"></div>
                     <div class="theme-dot" data-theme="midnight" title="Midnight"></div>
                     <div class="theme-dot" data-theme="neon" title="Neon"></div>
+                    </div>
                 </div>
-                <!-- Button style: settings.js saves the choice and sets data-buttons on <html> (see the RETRO BUTTON STYLE part in style.css). -->
+                <!-- Button style: settings.js saves the choice and sets data-buttons on <html> (see the RETRO BUTTON STYLE part in settings.css). -->
                 <div class="settings-title">BUTTON STYLE</div>
                 <div class="settings-choice" id="button-style-choice">
                     <button data-style="classic">CLASSIC</button>
@@ -333,7 +345,8 @@
                     <button class="game-color-dot" data-color="#9ed8f0" title="Sky"></button>
                     <button class="game-color-dot" data-color="#7fbf7a" title="Grass"></button>
                     <button class="game-color-dot" data-color="#2b2d42" title="Night"></button>
-                    <input type="color" id="game-color-input" value="#c86bd1" title="Your own color">
+                    <span class="own-color"><input type="color" id="game-color-input" value="#c86bd1" title="Your own color">
+                        <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
                 </div>
                 <!-- A song name that does not fit moves left and right (titleScroll.js). OFF = it is cut with "...". -->
                 <div class="settings-title">SONG NAME SCROLL</div>
@@ -354,6 +367,8 @@
                 <div id="settings-page-audio" class="settings-page" style="display: none;"></div>
                 <!-- APP page: yt-dlp version and update button, sleep timer, app version. Built by settings.js. -->
                 <div id="settings-page-app" class="settings-page" style="display: none;"></div>
+                <!-- WIDGET page: the strip on the taskbar. Built by settings.js. -->
+                <div id="settings-page-widget" class="settings-page" style="display: none;"></div>
             </div>
         </div>
     </div>
@@ -478,6 +493,7 @@
      renderer.js can use require() because nodeIntegration is true in main.js. -->
     <script src="src/js/game.js"></script>
     <script src="src/js/renderer.js"></script>
+    <script src="src/js/playlistsUI.js"></script>
     <script src="src/js/queue.js"></script>
     <script src="src/js/importUI.js"></script>
     <script src="src/js/playbackTools.js"></script>

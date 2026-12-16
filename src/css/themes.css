@@ -1,0 +1,176 @@
+/* themes.css = the font and the color themes. */
+/* The CSS files are loaded in this order by index.html. The order matters, later rules win. */
+/* The font is loaded from the local file PressStart2P-Regular.ttf (same folder). */
+
+/* Local font file, so the app works offline and no outside site is needed. */
+@font-face {
+    font-family: 'Press Start 2P';
+    src: url('PressStart2P-Regular.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+/* ---- THEMES ---- */
+/* :root = default theme (purple). These variables are used everywhere with var(--name):
+   bg-color = main background | border-color = borders | light-bg = light boxes
+   accent-color = highlight | text-color = text | heart-color = favorite heart */
+:root {
+    /* Border widths. renderer.js sets them again for the real pixel density, so a border is always a whole number of
+       screen pixels (with UI size below 100% a 2px border becomes 1.8 screen pixels and the browser would draw it 1px thick). */
+    --b2: 2px;
+    --b3: 3px;
+    --b4: 4px;
+    
+    --bg-color: #e2d5e7;
+    --border-color: #b2a4b9;
+    --light-bg: #f3ebf7;
+    --accent-color: #6c5ce7;
+    --text-color: #7a6a81;
+    --heart-color: #ff4757;
+}
+
+/* Other themes: renderer.js sets data-theme="..." on <html> when you click a theme dot in the settings panel
+   (and saves it in localStorage). Each theme only changes the same variables.
+   To add a new theme: copy one block, change the name and colors, and add a new .theme-dot with the same
+   data-theme in index.html (Settings panel > VISUAL page). */
+[data-theme="black"] {
+    --bg-color: #2d3436;
+    --border-color: #636e72;
+    --light-bg: #1e272e;
+    --accent-color: #b2bec3;
+    --text-color: #dfe6e9;
+    --heart-color: #ff4757;
+}
+
+
+
+
+
+[data-theme="cassette"] {
+    --bg-color: #e8d9b5;
+    --border-color: #8b6b4a;
+    --light-bg: #f5ecd3;
+    --accent-color: #b5532f;
+    --text-color: #6b4f3a;
+    --heart-color: #c0392b;
+}
+
+[data-theme="gameboy"] {
+    --bg-color: #b3cf4a;
+    --border-color: #3f7a3f;
+    --light-bg: #c4dc66;
+    --accent-color: #1f4d1f;
+    --text-color: #1f4d1f;
+    --heart-color: #3f7a3f;
+}
+
+[data-theme="neon"] {
+    --bg-color: #1a1a2e;
+    --border-color: #7b2ff7;
+    --light-bg: #16213e;
+    --accent-color: #00f5d4;
+    --text-color: #e0e0ff;
+    --heart-color: #ff2e93;
+}
+
+[data-theme="peach"] {
+    --bg-color: #ffcfb3;
+    --border-color: #f29c82;
+    --light-bg: #ffe8da;
+    --accent-color: #e0674a;
+    --text-color: #8a4b3a;
+    --heart-color: #e0455a;
+}
+
+[data-theme="mint"] {
+    --bg-color: #c8ecd9;
+    --border-color: #6fb894;
+    --light-bg: #e4f6ec;
+    --accent-color: #2e8b63;
+    --text-color: #3f6b57;
+    --heart-color: #ff6b81;
+}
+
+[data-theme="silver"] {
+    --bg-color: #dcdde1;
+    --border-color: #a4a8b0;
+    --light-bg: #eef0f3;
+    --accent-color: #5d6575;
+    --text-color: #5a6070;
+    --heart-color: #ff4757;
+}
+
+[data-theme="midnight"] {
+    --bg-color: #1b2a41;
+    --border-color: #324a5f;
+    --light-bg: #0c1821;
+    --accent-color: #ccc9dc;
+    --text-color: #c9d6e8;
+    --heart-color: #ff6b6b;
+}
+
+[data-theme="ocean"] {
+    --bg-color: #7fd1d6;
+    --border-color: #2f8f9d;
+    --light-bg: #c4eef0;
+    --accent-color: #1d6f7c;
+    --text-color: #1f5560;
+    --heart-color: #ff6b6b;
+}
+
+[data-theme="cherry"] {
+    --bg-color: #e0707a;
+    --border-color: #a8323e;
+    --light-bg: #f5b5ba;
+    --accent-color: #7a1f2b;
+    --text-color: #6b1f2a;
+    --heart-color: #fff0f0;
+}
+
+[data-theme="vinyl"] {
+    --bg-color: #3a3a3a;
+    --border-color: #f28c28;
+    --light-bg: #262626;
+    --accent-color: #f28c28;
+    --text-color: #f0e6d2;
+    --heart-color: #ff5e5e;
+}
+
+[data-theme="grape"] {
+    --bg-color: #8e6bb3;
+    --border-color: #5a3d85;
+    --light-bg: #b79bd6;
+    --accent-color: #3a2260;
+    --text-color: #2e1a52;
+    --heart-color: #ffd166;
+}
+
+[data-theme="strawberry"] {
+    --bg-color: #ffcccc;
+    --border-color: #ff9999;
+    --light-bg: #ffe6e6;
+    --accent-color: #ff4757;
+    --text-color: #cf6a87;
+    --heart-color: #ff4757;
+}
+
+
+[data-theme="banana"] {
+    --bg-color: #ffeaa7;
+    --border-color: #fdcb6e;
+    --light-bg: #fff9e6;
+    --accent-color: #f39c12;
+    --text-color: #2d3436;
+    --heart-color: #ff4757;
+}
+
+
+[data-theme="blueberry"] {
+    --bg-color: #dbeaff;
+    --border-color: #a3c2f0;
+    --light-bg: #eff6ff;
+    --accent-color: #4b7bec;
+    --text-color: #3867d6;
+    --heart-color: #ff4757;
+}

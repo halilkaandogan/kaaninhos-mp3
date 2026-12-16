@@ -1,0 +1,217 @@
+/* controls.css = progress bar, buttons, volume, effects. */
+
+/* ---- CONTROLS: progress bar, play/next/prev, volume, effects ---- */
+.controls-area {
+    -webkit-app-region: no-drag;
+    padding-top: 2px;
+}
+
+/* Custom style for all sliders (progress bar and volume): track + round thumb. */
+input[type=range] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    background: transparent;
+}
+
+input[type=range]::-webkit-slider-runnable-track {
+    height: 6px;
+    background: var(--border-color);
+    border-radius: 10px;
+}
+
+input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    height: 14px;
+    width: 14px;
+    border-radius: 50%;
+    background: var(--light-bg);
+    border: var(--b3) solid var(--border-color);
+    margin-top: -4px;
+    cursor: pointer;
+}
+
+/* Time texts under the progress bar (current time left, duration right) and the A-B loop button in the middle. */
+.time-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 7px;
+    color: var(--text-color);
+    padding: 5px 0;
+}
+
+/* A-B loop button. The negative margin keeps the row as high as before. .half = only A is set, .active = loop is on. */
+#ab-btn {
+    margin: -3px 0;
+    padding: 2px 5px;
+    font-family: inherit;
+    font-size: 7px;
+    line-height: 1;
+    color: var(--text-color);
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    cursor: pointer;
+    opacity: 0.7;
+}
+
+#ab-btn.half {
+    opacity: 1;
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+
+#ab-btn.active {
+    opacity: 1;
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+    color: var(--light-bg);
+}
+
+/* The A/B loop part is colored on the progress bar. --ab-a and --ab-b are set by playbackTools.js. */
+#progress-bar.ab-on::-webkit-slider-runnable-track {
+    background: linear-gradient(to right,
+        var(--border-color) var(--ab-a), var(--accent-color) var(--ab-a),
+        var(--accent-color) var(--ab-b), var(--border-color) var(--ab-b));
+}
+
+
+/* Main button row: previous / play / next / local file. */
+.main-btns {
+    display: flex;
+    justify-content: space-between;
+    
+    align-items: center;
+    width: 100%;
+    margin: 8px 0;
+    position: relative;
+    padding: 0 10px;
+    
+}
+
+/* Play button: .play-shell is the round frame, #play-btn is the button inside. Pressing it moves it down (3D look). */
+.play-shell {
+    background: var(--light-bg);
+    border: var(--b3) solid var(--border-color);
+    width: 60px;
+    
+    height: 60px;
+    border-radius: 50%;
+    
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.1);
+    transition: transform 0.1s, box-shadow 0.1s;
+    cursor: pointer;
+}
+
+.main-btns>button {
+    width: 40px;
+    
+    display: flex;
+    justify-content: center;
+}
+
+
+.play-shell:active {
+    transform: translateY(2px);
+    box-shadow: none;
+}
+
+#play-btn {
+    background: var(--border-color);
+    border: none;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    color: white;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+/* Previous/next buttons. */
+.nav-btn {
+    background: transparent;
+    border: none;
+    color: var(--border-color);
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.nav-btn svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+}
+
+.nav-btn:hover {
+    color: var(--text-color);
+}
+
+/* Row with volume slider and loop/shuffle buttons. #loop-btn / #shuffle-btn: class .active = ON. */
+.utility-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+    gap: 10px;
+}
+
+.vol-wrapper {
+    flex-grow: 1;
+}
+
+#loop-btn svg, #shuffle-btn svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+}
+
+#loop-btn, #shuffle-btn {
+    /* Fixed size, so this row has the same height as before (and the same in classic and retro style). */
+    width: 32px;
+    height: 31px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--light-bg);
+    border: var(--b2) solid var(--border-color);
+    border-radius: 6px;
+    padding: 5px;
+    color: var(--text-color);
+    cursor: pointer;
+}
+
+#loop-btn.active, #shuffle-btn.active {
+    background: var(--border-color);
+    color: white;
+}
+
+/* ---- EFFECT BUTTONS (slow, speed, reverb, 8D, bass, muffle) ---- */
+/* Class .active (toggled in renderer.js) = effect is ON (different color). */
+.fx-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    margin-top: 22px;
+    margin-bottom: 0;
+}
+
+.fx-btn {
+    background: var(--light-bg);
+    border: var(--b2) solid var(--border-color);
+    border-radius: 8px;
+    padding: 8px 0;
+    font-size: 7px;
+    color: var(--text-color);
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.1s, color 0.1s, transform 0.1s;
+}
+
+.fx-btn.active {
+    background: var(--border-color);
+    color: white;
+    transform: scale(0.95);
+}

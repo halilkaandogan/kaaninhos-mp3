@@ -1,0 +1,356 @@
+/* import.css = import popup, playlist check, text boxes, UI size fixes, song name scroll. */
+
+/* ================= IMPORT PLAYLIST POPUP =================
+   Step 1: paste link (platform badges + input + button). Step 2: progress bar + stats + log.
+   renderer.js shows/hides .import-step with inline style. ================= */
+.import-modal-content {
+    width: 85%;
+    max-width: 320px;
+    padding: 0;
+    border-radius: 14px;
+    overflow: hidden;
+    border: var(--b2) solid var(--border-color);
+    background: var(--bg-color);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+}
+
+.import-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: var(--border-color);
+}
+
+.import-modal-title {
+    font-size: 8px;
+    color: white;
+    flex-grow: 1;
+    text-align: center;
+    letter-spacing: 1px;
+}
+
+.import-close-x {
+    background: transparent;
+    border: none;
+    color: rgba(255,255,255,0.7);
+    font-size: 16px;
+    cursor: pointer;
+    padding: 0;
+    line-height: 1;
+}
+
+.import-close-x:hover {
+    color: white;
+}
+
+.import-step {
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.import-platform-icons {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+}
+
+.import-platform-badge {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 7px;
+    color: var(--text-color);
+    background: var(--light-bg);
+    border: 1px solid var(--border-color);
+    letter-spacing: 0.5px;
+}
+
+.import-platform-icon {
+    font-size: 10px;
+}
+
+.import-url-input {
+    width: 100%;
+    padding: 10px 12px;
+    font-family: inherit;
+    font-size: 8px;
+    border: var(--b2) solid var(--border-color);
+    border-radius: 8px;
+    outline: none;
+    background: var(--light-bg);
+    color: var(--text-color);
+    box-sizing: border-box;
+}
+
+.import-url-input:focus {
+    border-color: var(--accent-color);
+}
+
+.import-action-btn {
+    width: 100%;
+    padding: 10px;
+    font-family: inherit;
+    font-size: 9px;
+    cursor: pointer;
+    background: var(--accent-color);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    letter-spacing: 1px;
+    transition: opacity 0.15s;
+}
+
+.import-action-btn:hover {
+    opacity: 0.85;
+}
+
+.import-cancel-btn {
+    background: var(--heart-color);
+}
+
+/* Step 2 area: progress label, bar (wrap + fill), stats text and the log list. */
+.import-status-area {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.import-progress-label {
+    font-size: 8px;
+    color: var(--text-color);
+    text-align: center;
+}
+
+.import-progress-bar-wrap {
+    width: 100%;
+    height: 10px;
+    background: var(--light-bg);
+    border: var(--b2) solid var(--border-color);
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.import-progress-bar-fill {
+    height: 100%;
+    background: var(--accent-color);
+    border-radius: 3px;
+    transition: width 0.3s ease;
+}
+
+.import-stats {
+    font-size: 7px;
+    line-height: 1.4;
+    color: var(--text-color);
+    text-align: center;
+    padding-top: 4px;
+}
+
+.import-log {
+    max-height: 120px;
+    overflow-y: auto;
+    font-size: 7px;
+    color: var(--text-color);
+    background: var(--light-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.import-log-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 2px 0;
+    border-bottom: 1px solid rgba(0,0,0,0.05);
+}
+
+/* Song name in a log row, cut with ... */
+.import-log-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.import-log-item:last-child {
+    border-bottom: none;
+}
+
+/* Rows of CHECK BROKEN SONGS (playlistTools.js). The color of a button or result text comes from the JS. */
+.check-row { gap: 4px; }
+.check-buttons { display: flex; align-items: center; white-space: nowrap; }
+.check-reason { font-size: 7px; opacity: 0.6; white-space: nowrap; }
+.check-note { font-size: 8px; }
+.check-note.dim { opacity: 0.7; }
+.check-row-btn {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 8px;
+    padding: 2px 4px;
+}
+
+/* Log colors: ok = success, fail = not found, skip = already in the playlist. (used by importLogAdd in renderer.js) */
+.import-log-ok {
+    color: #28c840;
+    font-weight: bold;
+}
+
+.import-log-fail {
+    color: var(--heart-color);
+    font-weight: bold;
+}
+
+.import-log-skip {
+    color: #f39c12;
+    font-weight: bold;
+}
+
+/* Icon on the IMPORT card in the playlist grid (music note with a small +). */
+.import-music-badge {
+    position: relative;
+    display: inline-block;
+    line-height: 1;
+}
+
+.import-music-badge-plus {
+    position: absolute;
+    top: -6px;
+    left: -8px;
+    font-size: 13px;
+    font-weight: bold;
+    color: var(--accent-color);
+    line-height: 1;
+}
+
+/* Red error text in the import popup (for example 'Invalid link'). */
+.import-error-msg {
+    font-size: 7px;
+    color: #ff4757;
+    background: rgba(255, 71, 87, 0.1);
+    border: 1px solid rgba(255, 71, 87, 0.3);
+    border-radius: 6px;
+    padding: 6px 8px;
+    text-align: center;
+    line-height: 1.4;
+}
+
+/* Alert popup: has its own id, so it can have special style. */
+#custom-alert-modal {
+    z-index: 2500 !important;
+}
+
+/* 'Add to playlist' popup: bigger card with a scrolling grid of playlists. */
+#add-to-playlist-modal .custom-modal-content {
+    width: 75%;
+    max-width: 330px;
+    max-height: 65vh;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+}
+
+#add-to-playlist-modal .modal-title {
+    text-align: center;
+}
+
+#modal-playlists-grid {
+    flex-grow: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    margin-bottom: 10px;
+}
+
+/* Hidden file input, opened by the folder button. */
+#file-input {
+    display: none;
+}
+
+#custom-alert-modal .custom-modal-content {
+    max-width: 250px;
+    width: 80%;
+    text-align: center;
+    box-sizing: border-box;
+}
+
+/* ---- UI size below 100% (settings > UI SIZE) ----
+   Then a text line can be 1 screen pixel lower than the letters, and a box that cuts its content
+   (overflow: hidden, or a text box) cuts the top pixel row of the letters (O looks like U, f like t).
+   These boxes get 2px more room inside, and the same 2px is taken back outside, so at 100% nothing moves. */
+.row-title,
+#song-title,
+.sidebar-heading,
+.yt-meta,
+.yt-meta-title,
+.import-log-name,
+.pip-title-text {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    margin-top: -2px;
+    margin-bottom: -2px;
+}
+
+#queue-list .row-title {
+    margin-top: 0; /* has its own padding, so it has room already */
+    margin-bottom: 0;
+}
+
+.pip-song-artist {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    margin-top: 0; /* was 2px: the 2px is now inside */
+    margin-bottom: -2px;
+}
+
+/* Text boxes: a line of 10px (not 8px) and 1px less padding on top and bottom = same height as before. */
+#yt-search-input { line-height: 10px; padding: 9px 10px; }
+#playlist-search-input { line-height: 10px; padding: 5px 8px; }
+.modal-input { line-height: 10px; padding: 7px 10px; }
+.import-url-input { line-height: 10px; padding: 9px 12px; }
+
+/* Text boxes use the theme colors, the edge gets the accent color while you type. */
+#yt-search-input,
+#playlist-search-input,
+.import-url-input {
+    background: var(--light-bg);
+    color: var(--text-color);
+}
+
+#yt-search-input:focus,
+#playlist-search-input:focus {
+    border-color: var(--accent-color);
+}
+
+input::placeholder {
+    color: var(--text-color);
+    opacity: 0.55;
+}
+
+/* The grey hint text of a text box is drawn in its own box, so it needs the same room. */
+input::placeholder {
+    padding-top: 2px;
+    margin-top: -2px;
+}
+
+/* ---- SONG NAME SCROLL (titleScroll.js) ----
+   A name needs a fixed width and one line, so it can move inside it. */
+.yt-meta-title,
+.playlist-card-title {
+    width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.pip-song-title {
+    display: block;
+}
