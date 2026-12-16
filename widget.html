@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<!--
+  widget.html = the small strip on the taskbar (src/js/taskbar.js opens it).
+  It talks to the main process with the address: "#next", "#drag=5", "#drop", "#hover=1".
+  The main process calls showSong and showCover (see the script at the end).
+  Classes of <body>: playing, topbar, open, scroll (the name slides), and the style:
+  style-line (name, cover, buttons), style-card (cover, name, buttons),
+  style-mini (only the cover; 'open' = the mouse is over it: buttons and name come out).
+-->
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https: data: file:">
+    <title>kaaninho's mp3 widget</title>
+    <style>
+        html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
+        body { --accent: #6c5ce7; --dark: #101014; --edge: rgba(255, 255, 255, 0.09); display: flex; align-items: center;
+               padding: 3px 4px; box-sizing: border-box; font: 12px/1.35 "Segoe UI", sans-serif; color: #fff; }
+        a { display: flex; align-items: center; justify-content: center; flex: none; color: #fff; text-decoration: none; }
+
+        /* LINE and CARD: one dark bar. */
+        .box { display: flex; align-items: center; gap: 9px; width: 100%; height: 100%; padding: 0 5px 0 12px;
+               box-sizing: border-box; border-radius: 10px; background: var(--dark); border: 1px solid var(--edge); }
+
+        /* Song name and time. Press and hold anywhere to move the widget (see the script). */
+        .text { display: block; flex: 1; min-width: 0; text-align: right; }
+        #title, #time { white-space: nowrap; overflow: hidden; }
+        #title { font-weight: 600; color: color-mix(in srgb, var(--accent) 60%, #fff); }
+        #title span { display: inline-block; will-change: transform; } /* own layer: it slides smoothly */
+        #title.long { text-align: left; }
+        #title.long span { animation: slide var(--time) cubic-bezier(0.3, 0, 0.7, 1) infinite alternate paused; }
+        /* It moves only while the music plays, so a paused widget costs no CPU. */
+        body.playing #title.long span { animation-play-state: running; }
+        @keyframes slide { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(var(--shift)); } }
+        #time { font-size: 10px; color: #a9a9b3; width: max-content; margin-left: auto; }
+        body.style-card #time, body.style-mini #time { margin-left: 0; }
+
+        .cover { width: 36px; height: 36px; padding: 2px; box-sizing: border-box; border-radius: 9px; background: var(--accent); }
+        #cover { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; background: #000; }
+        /* SONG TIME: RING = the frame of the cover fills with the song. */
+        body.time-ring .cover { padding: 3px; background: conic-gradient(var(--accent) calc(var(--progress) * 1%), rgba(255, 255, 255, 0.22) 0); }
+        body:not(.time-text) #time { display: none; }
+        /* TRANSPARENT: no bar, only the cover, name and buttons. */
+        body.glass-yes { --dark: transparent; --edge: transparent; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+        body.glass-yes svg { filter: drop-shadow(0 0 2px #000); }
+
+        /* Previous, play, next. The same solid icons in every style, play is a round key in the color. */
+        a, .text { cursor: pointer; }
+        .buttons { display: flex; align-items: center; gap: 2px; flex: none; }
+        .buttons a { width: 30px; height: 30px; border-radius: 50%; }
+        .buttons a:hover { background: rgba(255, 255, 255, 0.14); }
+        .buttons a#play { width: 32px; height: 32px; background: color-mix(in srgb, var(--accent) 78%, #000); }
+        .buttons a#play:hover { background: var(--accent); }
+        svg { width: 14px; height: 14px; fill: currentColor; }
+        #play .pause, body.playing #play .play { display: none; }
+        body.playing #play .pause { display: block; }
+
+        /* CARD: cover first, name on the left. */
+        body.style-card .box { padding: 0 5px 0 4px; }
+        body.style-card .cover { order: -1; }
+        body.style-card .text { text-align: left; }
+
+        /* MINI: only the cover. With the class 'open' the buttons slide out to the right and the name opens above.
+           The window is bigger than what you see: the empty part is see-through and clicks go behind it. */
+        body.style-mini { align-items: flex-end; }
+        body.style-mini.topbar { align-items: flex-start; }
+        body.style-mini .box { height: calc(100% - 52px); gap: 0; padding: 0; background: none; border: none; }
+        body.style-mini .cover { order: -1; z-index: 2; width: 42px; height: 42px; border-radius: 10px; }
+        body.style-mini .buttons { background: var(--dark); border: 1px solid var(--edge); border-left: none; border-radius: 0 12px 12px 0;
+                                   height: 36px; margin-left: -8px; padding: 0 6px 0 12px; gap: 2px; opacity: 0;
+                                   transform: translateX(-40px); pointer-events: none;
+                                   transition: transform 0.22s ease-out, opacity 0.18s; }
+        body.style-mini.open .buttons { opacity: 1; transform: none; pointer-events: auto; }
+        /* The name panel. A click on it opens the player. */
+        body.style-mini .text { position: absolute; left: 4px; right: 4px; top: 9px; height: 44px; padding: 4px 12px;
+                                box-sizing: border-box; border-radius: 12px; text-align: left; background: var(--dark);
+                                border: 1px solid var(--edge); cursor: pointer; opacity: 0;
+                                transform: translateY(12px); pointer-events: none; transition: transform 0.22s ease-out, opacity 0.18s; }
+        body.style-mini.topbar .text { top: auto; bottom: 9px; transform: translateY(-12px); }
+        body.style-mini.open .text { opacity: 1; transform: none; pointer-events: auto; }
+        body.style-mini #title { font-size: 13px; }
+    </style>
+</head>
+
+<body>
+    <div class="box">
+        <a class="text" href="#open" draggable="false">
+            <div id="title"><span>kaaninho's mp3</span></div>
+            <div id="time"></div>
+        </a>
+        <a class="cover" href="#open" title="Open the player" draggable="false"><img id="cover" src="assets/icon.png" alt="" referrerpolicy="no-referrer"></a>
+        <div class="buttons">
+            <a href="#prev" title="Previous" draggable="false"><svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zm15 0v14L9 12z"/></svg></a>
+            <a href="#play-pause" id="play" title="Play / Pause" draggable="false">
+                <svg class="play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>
+                <svg class="pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+            </a>
+            <a href="#next" title="Next" draggable="false"><svg viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5l11 7-11 7z"/></svg></a>
+        </div>
+    </div>
+    <script>
+        const $ = id => document.getElementById(id);
+        const send = message => { history.replaceState(null, '', location.pathname); location.hash = message; };
+        let song = null;
+        let fitted = ''; // name + room + mode of the last fit, so the work is done only on a change
+
+        // SHORT: cut letters. FULL: ask for a wider widget. SCROLL: the name slides.
+        function fitName() {
+            const title = $('title'), text = title.firstElementChild;
+            const key = [window.innerWidth, song.title, song.name, song.time.length, document.body.className.replace(/ ?(playing|open)/g, ''), title.clientWidth].join('|');
+            if (key === fitted) return;
+            fitted = key;
+            title.classList.remove('long');
+            text.textContent = song.title;
+            // The widget is only as wide as it has to be. SHORT: the text gets 60-110px. FULL: the whole name.
+            // MINI keeps its size, only FULL makes it wider. Counted from the normal width,
+            // so it is right also while the window is still changing its size.
+            const now = window.innerWidth - song.baseWidth;
+            const room = title.clientWidth - now;
+            const wanted = Math.max(text.offsetWidth, $('time').offsetWidth, 60) + 2;
+            let need = 0;
+            if (song.name === 'full') need = Math.ceil(wanted - room);
+            else if (!document.body.classList.contains('style-mini')) need = Math.ceil((song.name === 'scroll' ? 120 : Math.min(110, wanted)) - room);
+            need = Math.min(360, Math.max(document.body.classList.contains('style-mini') ? 0 : -60, need));
+            if (Math.abs(need - now) > 1) { send('extra=' + need); return; }
+            const over = text.offsetWidth - title.clientWidth;
+            if (over <= 0) return;
+            if (song.name === 'scroll') {
+                title.style.setProperty('--shift', -over + 'px');
+                title.style.setProperty('--time', (over / 45 + 2) + 's');
+                title.classList.add('long');
+                return;
+            }
+            // Cut letter by letter, so the name always fills the room.
+            let cut = song.title;
+            while (cut.length > 1 && text.offsetWidth > title.clientWidth) {
+                cut = cut.slice(0, -1);
+                text.textContent = cut.trimEnd() + '…';
+            }
+        }
+
+        function showSong(next) {
+            song = next;
+            $('time').textContent = song.time;
+            document.body.style.setProperty('--accent', song.accent);
+            document.body.style.setProperty('--progress', song.progress);
+            document.body.className = song.classes + (song.playing ? ' playing' : '');
+            fitName();
+        }
+        function showCover(src) { $('cover').src = src; }
+        window.addEventListener('resize', () => { if (song) fitName(); });
+
+        // ---- Press, hold and move anywhere = drag the widget. A short press is a normal click. ----
+        let press = null;
+        let dragged = false;
+        document.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+            press = { x: e.screenX, y: e.screenY, id: e.pointerId };
+            dragged = false;
+        });
+        document.addEventListener('pointermove', (e) => {
+            if (!press) return;
+            if (!(e.buttons & 1)) { release(); return; }
+            const move = e.screenX - press.x, moveY = e.screenY - press.y;
+            if (dragged || Math.hypot(move, moveY) < 4) return;
+            try { document.body.setPointerCapture(press.id); } catch (err) { }
+            dragged = true;
+            send('drag=' + move + ',' + moveY);
+        });
+        function release() {
+            if (press && dragged) send('drop');
+            press = null;
+        }
+        document.addEventListener('pointerup', release);
+        document.addEventListener('pointercancel', release);
+        // The click that comes after a drag must not press a button.
+        document.addEventListener('click', (e) => {
+            if (dragged) { e.preventDefault(); e.stopPropagation(); dragged = false; return; }
+            // Double click (not on the buttons) = close the widget and go back to the app.
+            if (e.detail >= 2 && !e.target.closest('.buttons')) { e.preventDefault(); send('close'); }
+        }, true);
+        document.addEventListener('dragstart', (e) => e.preventDefault());
+
+        // ---- MINI: open when the mouse comes on the cover, close a moment after it leaves ----
+        let closeTimer = null;
+        let isOpen = false;
+        document.querySelector('.cover').addEventListener('mouseenter', () => {
+            clearTimeout(closeTimer);
+            if (!isOpen && document.body.classList.contains('style-mini')) { isOpen = true; send('hover=1'); }
+        });
+        document.documentElement.addEventListener('mouseenter', () => clearTimeout(closeTimer));
+        document.documentElement.addEventListener('mouseleave', () => {
+            clearTimeout(closeTimer);
+            if (isOpen && !press) closeTimer = setTimeout(() => { isOpen = false; send('hover=0'); }, 350);
+        });
+    </script>
+</body>
+
+</html>
