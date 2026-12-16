@@ -266,7 +266,7 @@ ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) =>
 const streamRequests = new Map();
 
 // Ask yt-dlp for the direct audio link. Returns { success, url } or { success: false, error }.
-function getStreamWithYtDlp(videoUrl) {
+function getStreamWithYtDlp(videoUrl, retried = false) {
   const ytDlpExecutable = getExecutablePath();
   // execFile does not use a shell, so the URL cannot run extra commands (command injection).
   // '--' tells yt-dlp that the next value is a URL, not an option.
@@ -275,6 +275,13 @@ function getStreamWithYtDlp(videoUrl) {
   return new Promise((resolve) => {
     execFile(ytDlpExecutable, args, { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) {
+        // Write the reason to the console, so we can see why it failed. Try once more if it failed fast (YouTube is sometimes slow or busy).
+        const reason = String(stderr || '').split(/\r?\n/).find(l => l.startsWith('ERROR:')) || error.message;
+        console.error('yt-dlp could not get the audio link:', reason.slice(0, 200));
+        if (!retried && !error.killed) {
+          resolve(getStreamWithYtDlp(videoUrl, true));
+          return;
+        }
         resolve({ success: false, error: "Could not get the audio link." });
         return;
       }
