@@ -4,95 +4,40 @@
 //   1) make the app window (frameless + transparent, the size follows the UI size choice in the settings panel)
 //   2) global keyboard shortcuts (work even when another app/game is open)
 //   3) talk with the renderer (renderer.js) using IPC (ipcMain.on / ipcMain.handle)
-//   4) search YouTube and get the audio stream link with yt-dlp
+//   4) search YouTube and get the audio stream link with yt-dlp (src/js/ytdlp.js)
 //   5) read cover images from local mp3 files
 //   6) import playlists (uses src/js/playlistImporter.js)
-//   7) keep yt-dlp updated (one check per day)
+//   7) keep yt-dlp updated (one check per day, src/js/ytdlp.js)
+//   8) taskbar preview buttons, widget mode (src/js/taskbar.js, widget.html)
 // The renderer side is: index.html + renderer.js + audioManager.js + playlist.js + game.js
 //
 // Empty fake File class. Some libraries look for a global File, and it can be missing
 // in the Node version of Electron. This stops errors at start.
 global.File = class File { };
 
+// No Windows media panel: without this, Chromium shows every playing song there (as "unknown app").
+// The media keys of the keyboard are registered below instead.
+require('electron').app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService');
+
 // ---- Imports ----
 const { app, BrowserWindow, ipcMain, screen, globalShortcut, shell } = require('electron');
 const path = require('path');
 const https = require('https');
-const { execFile, spawn } = require('child_process');
 const fs = require('fs');
 // Playlist import logic (YouTube/Spotify). It is in src/js/. Created later as 'importer'.
 const PlaylistImporter = require('./src/js/playlistImporter');
 
-// ---- yt-dlp setup ----
-// yt-dlp = the tool that gives us the audio link from YouTube. File name depends on the OS.
-const isWin = process.platform === 'win32';
-const YT_DLP_NAME = isWin ? 'yt-dlp.exe' : 'yt-dlp';
-// userData = Electron folder for app data (playlists.json is saved here too, see playlist.js).
-// We copy yt-dlp here, so it can update itself (the install folder is often read-only).
+// yt-dlp and YouTube (search, stream link, update) are in src/js/ytdlp.js.
+const { prepareYtDlp, getExecutablePath, searchYouTubeVideos, checkVideoWithYtDlp, youtubeAgent,
+  isSafeHttpUrl, isYouTubeUrl } = require('./src/js/ytdlp');
+// Taskbar preview buttons and the widget mode are in src/js/taskbar.js.
+const { attachTaskbar, setCover, setPlayerState, showWindow, resetWidget } = require('./src/js/taskbar');
+
+// userData = Electron folder for app data (playlists.json and settings.json are saved here).
 const USER_DATA_PATH = app.getPath('userData');
-const YT_DLP_TARGET_PATH = path.join(USER_DATA_PATH, YT_DLP_NAME);
-// Time of the last yt-dlp update check (auto update at start, and the update button in the settings).
-const UPDATE_CHECK_FILE = path.join(USER_DATA_PATH, 'last_update_check.json');
-
-// ---- Stream link cache ----
-// YouTube audio links expire. We keep them in memory for 1 hour, so the same song starts fast.
-// Format: streamCache[videoUrl] = { url: directAudioUrl, time: savedTimeMs }
-const streamCache = {};
-// CACHE_EXPIRY = 1 hour in milliseconds. MAX_CACHE_SIZE = max 20 songs in the cache.
-const CACHE_EXPIRY = 3600000;
-const MAX_CACHE_SIZE = 20;
-
-// Save a stream link to the cache. If the cache is full (20), delete the OLDEST one first.
-function addToCache(videoUrl, streamUrl) {
-  const keys = Object.keys(streamCache);
-  if (keys.length >= MAX_CACHE_SIZE) {
-    let oldestKey = keys[0];
-    let oldestTime = streamCache[oldestKey].time;
-    for (let i = 1; i < keys.length; i++) {
-      if (streamCache[keys[i]].time < oldestTime) {
-        oldestTime = streamCache[keys[i]].time;
-        oldestKey = keys[i];
-      }
-    }
-    delete streamCache[oldestKey];
-  }
-  streamCache[videoUrl] = { url: streamUrl, time: Date.now() };
-}
-
-// Check that a value is a safe http(s) URL string.
-// Without this check, a bad URL could be used as a yt-dlp option or in a shell command.
-function isSafeHttpUrl(value) {
-  if (typeof value !== 'string' || value.length > 2048) return false;
-  try {
-    const u = new URL(value);
-    return u.protocol === 'https:' || u.protocol === 'http:';
-  } catch (e) {
-    return false;
-  }
-}
-
-// Only allow real YouTube links for the stream request.
-function isYouTubeUrl(value) {
-  if (!isSafeHttpUrl(value)) return false;
-  const host = new URL(value).hostname.toLowerCase();
-  return host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com');
-}
 
 // Only read cover art from audio files, never from any random file.
 const COVER_EXTENSIONS = ['.mp3', '.m4a', '.mp4', '.aac'];
-
-// Find where yt-dlp is. Order (first one that exists wins):
-//   1) userData folder (the copy that can auto-update)  2) packaged app resources folder
-//   3) next to main.js (dev mode)  4) just 'yt-dlp' from the system PATH
-// Also used as getYtDlpPath for PlaylistImporter.
-function getExecutablePath() {
-  if (fs.existsSync(YT_DLP_TARGET_PATH)) return YT_DLP_TARGET_PATH;
-  const packagedPath = path.join(process.resourcesPath, YT_DLP_NAME);
-  if (app.isPackaged && fs.existsSync(packagedPath)) return packagedPath;
-  const localPath = path.join(__dirname, YT_DLP_NAME);
-  if (fs.existsSync(localPath)) return localPath;
-  return 'yt-dlp';
-}
 
 // ---- User scale choice (settings panel > UI SIZE) ----
 // uiScalePref = a number like 1.05 (1 = 100%). The user changes it with the + and - buttons in the settings panel.
@@ -142,6 +87,9 @@ let pipEnterPos = null;
 let currentBaseW = 340;
 let currentBaseH = 545;
 
+// The main window (the widget is a second window, so "the first window" is not always this one).
+let mainWindow = null;
+
 // Make the main window. Called when the app is ready (and on macOS 'activate').
 function createWindow() {
   loadUiScalePref();
@@ -177,6 +125,9 @@ function createWindow() {
       zoomFactor: uiScale
     }
   });
+
+  attachTaskbar(win);
+  mainWindow = win;
 
   // The window must never open other pages or go to another address.
   // With nodeIntegration on, a remote page would get full access to the computer.
@@ -243,6 +194,16 @@ function createWindow() {
     saveUiScalePref();
     const [cx, cy] = win.getPosition();
     applyScaleToWindow(resolveScale(screen.getDisplayNearestPoint({ x: cx, y: cy })));
+  });
+
+  // DEFAULT SETTINGS (settings panel > APP): the settings saved here go back too, then the page loads again.
+  ipcMain.on('reset-settings', () => {
+    resetWidget();
+    uiScalePref = 1;
+    saveUiScalePref();
+    const [cx, cy] = win.getPosition();
+    applyScaleToWindow(resolveScale(screen.getDisplayNearestPoint({ x: cx, y: cy })));
+    win.reload();
   });
 
   // ---- IPC from the renderer ----
@@ -481,214 +442,6 @@ ipcMain.handle('get-local-cover', async (event, filePath) => {
   return await extractLocalCover(filePath);
 });
 
-// Seconds -> text. 75 -> '1:15', 3725 -> '1:02:05'. Used for yt-dlp search results.
-function formatDurationSec(sec) {
-  const total = Math.max(0, Math.round(Number(sec) || 0));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h > 0) return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
-  return m + ':' + String(s).padStart(2, '0');
-}
-
-// ---- YouTube search ----
-// Way 1 (fast): download the YouTube search page and read the JSON 'ytInitialData' inside it.
-// WARNING: this is scraping. If YouTube changes the page, it will reject (not found) and
-// searchYouTubeVideos() will use yt-dlp as a backup.
-// Returns [{ title, timestamp, channel, views, videoId, thumbnail, url }], max "limit" videos.
-// timestamp = text like "3:45". views = number. Timeout = 10 seconds.
-// keepAlive = the connection to YouTube stays open and the next search uses it again
-// (no new TLS handshake for every search, this helps a lot in the Spotify import with many searches).
-const youtubeAgent = new https.Agent({ keepAlive: true, maxSockets: 6 });
-
-function searchYouTubeDirect(query, limit = 15) {
-  return new Promise((resolve, reject) => {
-    const searchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query) + '&hl=en&gl=US';
-    const req = https.get(searchUrl, {
-      agent: youtubeAgent,
-      maxHeaderSize: 131072,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept-Language': 'en-US,en;q=0.9',
-        'Accept': 'text/html'
-      }
-    }, (res) => {
-      if (res.statusCode !== 200) {
-        res.resume();
-        reject(new Error('HTTP ' + res.statusCode));
-        return;
-      }
-      let data = '';
-      res.on('data', chunk => {
-        data += chunk;
-        // Stop if the page is too big (more than 5 MB) to save memory.
-        if (data.length > 5 * 1024 * 1024) req.destroy(new Error('Response too large'));
-      });
-      res.on('end', () => {
-        try {
-          // find the big JSON in the page (two different formats)
-          const match = data.match(/var ytInitialData = (\{.*?\});<\/script>/) || data.match(/window\["ytInitialData"\] = (\{.*?\});/);
-          if (!match) {
-            reject(new Error('ytInitialData not found'));
-            return;
-          }
-          const json = JSON.parse(match[1]);
-          // go through the result sections, take only normal videos (videoRenderer), skip ads/shorts/playlists
-          const contents = json?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
-          const videos = [];
-          for (const section of contents) {
-            const items = section?.itemSectionRenderer?.contents || [];
-            for (const item of items) {
-              const v = item.videoRenderer;
-              if (!v || !v.videoId) continue;
-              const title = v.title?.runs?.map(r => r.text).join('') || v.title?.simpleText || '';
-              const timestamp = v.lengthText?.simpleText || '';
-              const channel = v.ownerText?.runs?.map(r => r.text).join('') || '';
-              const viewText = v.viewCountText?.simpleText || v.shortViewCountText?.simpleText || '';
-              const views = parseInt(String(viewText).replace(/[^0-9]/g, ''), 10) || 0;
-              const thumbs = v.thumbnail?.thumbnails || [];
-              const thumbnail = thumbs.length ? thumbs[thumbs.length - 1].url : 'https://i.ytimg.com/vi/' + v.videoId + '/hqdefault.jpg';
-              videos.push({
-                title,
-                timestamp,
-                channel,
-                views,
-                videoId: v.videoId,
-                thumbnail,
-                url: 'https://www.youtube.com/watch?v=' + v.videoId
-              });
-              if (videos.length >= limit) break;
-            }
-            if (videos.length >= limit) break;
-          }
-          resolve(videos);
-        } catch (err) {
-          reject(err);
-        }
-      });
-    });
-    req.on('error', reject);
-    req.setTimeout(10000, () => {
-      req.destroy(new Error('Timeout'));
-    });
-  });
-}
-
-// Way 2 (backup, slower): ask yt-dlp for a search ('ytsearchN:query').
-// Note: this result has NO 'channel' and NO 'views' fields.
-// (the scoring in playlistImporter.js uses them, so Spotify matching is a little worse with this backup.)
-// Never rejects: on error it returns an empty array.
-function searchYouTubeViaYtDlp(query, limit = 15) {
-  return new Promise((resolve) => {
-    const ytDlpPath = getExecutablePath();
-    const args = ['--flat-playlist', '--dump-json', '--no-warnings', 'ytsearch' + limit + ':' + query];
-    // (spawn does not use a shell, so the query cannot run commands.)
-    const child = spawn(ytDlpPath, args, { windowsHide: true });
-    // Stop yt-dlp if it takes more than 20 seconds, so the search does not hang forever.
-    const killTimer = setTimeout(() => { try { child.kill(); } catch (e) { } }, 20000);
-    let stdout = '';
-    child.stdout.on('data', d => { stdout += d.toString(); });
-    child.on('close', () => {
-      clearTimeout(killTimer);
-      const videos = [];
-      const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
-      for (const line of lines) {
-        try {
-          const info = JSON.parse(line);
-          if (!info.id) continue;
-          videos.push({
-            title: info.title || info.fulltitle || 'Unknown',
-            timestamp: info.duration ? formatDurationSec(info.duration) : '',
-            videoId: info.id,
-            thumbnail: info.thumbnail || info.thumbnails?.[0]?.url || 'https://i.ytimg.com/vi/' + info.id + '/hqdefault.jpg',
-            url: 'https://www.youtube.com/watch?v=' + info.id
-          });
-        } catch (e) { }
-      }
-      resolve(videos);
-    });
-    child.on('error', () => { clearTimeout(killTimer); resolve([]); });
-  });
-}
-
-// Search YouTube. Try the direct way first. If it fails or gives nothing, use yt-dlp.
-async function searchYouTubeVideos(query, limit = 15) {
-  // Query must be a normal, short string.
-  if (typeof query !== 'string' || !query.trim() || query.length > 200) return [];
-  try {
-    const videos = await searchYouTubeDirect(query, limit);
-    if (videos && videos.length > 0) return videos;
-  } catch (e) { }
-  return await searchYouTubeViaYtDlp(query, limit);
-}
-
-// IPC: renderer search box -> list of 15 videos. Returns [] on error.
-ipcMain.handle('yt-search-list', async (event, query) => {
-  try {
-    return await searchYouTubeVideos(query, 15);
-  } catch (e) {
-    return [];
-  }
-});
-
-// IPC: get the real audio URL of a YouTube video, so audioManager can play it.
-//   forceRefresh = true -> ignore the cache (used when an old link stopped working)
-// 'yt-dlp -f bestaudio -g' prints the direct link of the best audio. We take the last line that starts with http.
-// Returns { success: true, url } or { success: false, error }.
-ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) => {
-  // Only YouTube links are allowed.
-  if (!isYouTubeUrl(videoUrl)) {
-    return { success: false, error: "Invalid link." };
-  }
-  const now = Date.now();
-  if (!forceRefresh && streamCache[videoUrl] && now - streamCache[videoUrl].time < CACHE_EXPIRY) {
-    return { success: true, url: streamCache[videoUrl].url };
-  }
-  if (forceRefresh) {
-    delete streamCache[videoUrl];
-  }
-
-  // The same song is already asked (for example the preload of the next song is still running and the user
-  // presses next): wait for that answer, do not start a second yt-dlp.
-  const key = videoUrl + (forceRefresh ? '|refresh' : '');
-  if (streamRequests.has(key)) return streamRequests.get(key);
-  const request = getStreamWithYtDlp(videoUrl);
-  streamRequests.set(key, request);
-  try {
-    return await request;
-  } finally {
-    streamRequests.delete(key);
-  }
-});
-
-// Stream requests that are running now. key = video url (+ '|refresh'), value = the Promise of the answer.
-const streamRequests = new Map();
-
-// Ask yt-dlp for the direct audio link. Returns { success, url } or { success: false, error }.
-function getStreamWithYtDlp(videoUrl) {
-  const ytDlpExecutable = getExecutablePath();
-  // execFile does not use a shell, so the URL cannot run extra commands (command injection).
-  // '--' tells yt-dlp that the next value is a URL, not an option.
-  const args = ['-f', 'bestaudio', '-g', '--no-playlist', '--', videoUrl];
-
-  return new Promise((resolve) => {
-    execFile(ytDlpExecutable, args, { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
-      if (error) {
-        resolve({ success: false, error: "Could not get the audio link." });
-        return;
-      }
-      const lines = stdout.trim().split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      const streamUrl = lines.reverse().find(l => l.startsWith('http'));
-      if (streamUrl) {
-        addToCache(videoUrl, streamUrl);
-        resolve({ success: true, url: streamUrl });
-      } else {
-        resolve({ success: false, error: "No audio link found." });
-      }
-    });
-  });
-}
-
 // ---- Playlist check (broken links and missing files) ----
 // 'check-track' gets one track and answers { status }:
 //   'ok'      = the song can be played
@@ -709,25 +462,15 @@ function getStatusCode(url) {
   });
 }
 
-// Ask yt-dlp if the video can be played. Does not download anything.
-function checkVideoWithYtDlp(videoUrl) {
-  return new Promise((resolve) => {
-    const args = ['--skip-download', '--no-warnings', '--no-playlist', '--print', 'id', '--', videoUrl];
-    execFile(getExecutablePath(), args, { windowsHide: true, timeout: 30000 }, (error, stdout, stderr) => {
-      if (!error) { resolve('ok'); return; }
-      // These yt-dlp messages mean the video is really gone. Any other error = we do not know.
-      const text = String(stderr || '').toLowerCase();
-      const gone = ['private video', 'video unavailable', 'has been removed', 'account associated', 'terminated', 'does not exist'];
-      resolve(gone.some(w => text.includes(w)) ? 'broken' : 'unknown');
-    });
-  });
-}
+// Asked only when a YouTube song cannot start. 0 = no answer at all = no internet.
+ipcMain.handle('is-online', async () => (await getStatusCode('https://www.youtube.com/generate_204')) !== 0);
 
 ipcMain.handle('check-track', async (event, track) => {
   if (!track || typeof track.url !== 'string') return { status: 'unknown' };
   if (track.type === 'local') {
     try {
-      const stat = await fs.promises.stat(track.url);
+      // The songs that come with the app have a path inside the app folder.
+      const stat = await fs.promises.stat(path.resolve(__dirname, track.url));
       return { status: stat.isFile() ? 'ok' : 'broken' };
     } catch (e) {
       return { status: 'broken' };
@@ -795,51 +538,6 @@ ipcMain.handle('import-match-spotify', async (event, spotifyTrack) => {
   }
 });
 
-// ---- yt-dlp version and update (settings panel > APP page) ----
-// 'ytdlp-version' -> the version text of yt-dlp (like "2025.01.15"), or null if yt-dlp cannot run.
-// 'ytdlp-update'  -> runs 'yt-dlp -U' and waits for it. Returns { success, status, version, error }:
-//   status 'updated' = a new version was installed, 'latest' = it was already the newest version.
-// Only one update runs at a time (a second click gets the answer of the running one).
-function getYtDlpVersion() {
-  return new Promise((resolve) => {
-    execFile(getExecutablePath(), ['--version'], { windowsHide: true, timeout: 15000 }, (error, stdout) => {
-      const version = String(stdout || '').trim().split(/\r?\n/)[0];
-      resolve(error || !version ? null : version);
-    });
-  });
-}
-
-function updateYtDlp() {
-  return new Promise((resolve) => {
-    execFile(getExecutablePath(), ['-U'], { windowsHide: true, timeout: 120000, maxBuffer: 1024 * 1024 }, async (error, stdout, stderr) => {
-      const output = String(stdout || '') + '\n' + String(stderr || '');
-      const text = output.toLowerCase();
-      const version = await getYtDlpVersion();
-      if (text.includes('is up to date')) {
-        resolve({ success: true, status: 'latest', version });
-      } else if (text.includes('updated yt-dlp')) {
-        // The daily auto update at start (see app.whenReady) does not need to run again today.
-        try { fs.writeFileSync(UPDATE_CHECK_FILE, JSON.stringify({ lastCheck: Date.now() })); } catch (e) { }
-        resolve({ success: true, status: 'updated', version });
-      } else {
-        // Show the first ERROR line of yt-dlp (for example "Unable to write to ..."), so the user knows why.
-        const errorLine = output.split(/\r?\n/).find(l => l.startsWith('ERROR:'));
-        resolve({ success: false, version, error: errorLine ? errorLine.slice(0, 140) : 'Update failed.' });
-      }
-    });
-  });
-}
-
-ipcMain.handle('ytdlp-version', () => getYtDlpVersion());
-
-let ytDlpUpdateRequest = null;
-ipcMain.handle('ytdlp-update', () => {
-  if (!ytDlpUpdateRequest) {
-    ytDlpUpdateRequest = updateYtDlp().finally(() => { ytDlpUpdateRequest = null; });
-  }
-  return ytDlpUpdateRequest;
-});
-
 // ---- Is there a new version of the app? ----
 // 'app-version-check' -> { current, latest, isNewer }. latest = null when GitHub cannot be reached.
 // 'open-release-page' -> opens the download page in the browser (a fixed address, nothing is installed by itself).
@@ -886,6 +584,29 @@ ipcMain.on('open-release-page', () => {
   shell.openExternal('https://github.com/' + REPO + '/releases/latest');
 });
 
+// Media keys of the keyboard. Taken only after the first song, so an app that was just opened
+// does not take them from another player.
+let mediaKeysOn = false;
+function registerMediaKeys() {
+  if (mediaKeysOn) return;
+  mediaKeysOn = true;
+  const keys = { MediaPlayPause: 'play-pause', MediaNextTrack: 'next', MediaPreviousTrack: 'prev' };
+  Object.entries(keys).forEach(([key, action]) => {
+    globalShortcut.register(key, () => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('global-shortcut-' + action);
+    });
+  });
+}
+
+// The renderer says which song plays, how far it is and if it is paused (end of renderer.js).
+ipcMain.on('player-cover', (event, src) => setCover(src));
+
+ipcMain.on('player-state', (event, state) => {
+  if (!state || typeof state.title !== 'string') return;
+  setPlayerState(state);
+  if (state.playing === true) registerMediaKeys(); // the song of the last time is only shown, it does not take them
+});
+
 // ---- Only one copy of the app ----
 // Two copies would both write playlists.json (one can delete the songs of the other)
 // and the second copy cannot get the global shortcuts. So if the app is opened again,
@@ -895,11 +616,7 @@ if (!gotSingleLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    const win = BrowserWindow.getAllWindows()[0];
-    if (!win) return;
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
+    showWindow();
   });
 }
 
@@ -911,55 +628,8 @@ app.whenReady().then(() => {
   app.setAppUserModelId('com.kaaninho.mp3');
   createWindow();
 
-  try {
-    // Where the original yt-dlp file is: resources folder (built app) or project folder (dev).
-    const sourcePath = app.isPackaged
-      ? path.join(process.resourcesPath, YT_DLP_NAME)
-      : path.join(__dirname, YT_DLP_NAME);
+  prepareYtDlp();
 
-    // First start: copy yt-dlp to the userData folder (so it can be updated there).
-    if (!fs.existsSync(YT_DLP_TARGET_PATH)) {
-      if (fs.existsSync(sourcePath)) {
-        fs.copyFileSync(sourcePath, YT_DLP_TARGET_PATH);
-      }
-    }
-
-    // Use the userData copy if it exists, if not use the original.
-    const execPath = fs.existsSync(YT_DLP_TARGET_PATH) ? YT_DLP_TARGET_PATH : (fs.existsSync(sourcePath) ? sourcePath : null);
-    if (execPath) {
-      // Auto update of yt-dlp (it breaks often when YouTube changes, so we update it).
-      // Only once every 24 hours (time is saved in last_update_check.json). The user can also update by hand
-      // in the settings panel (APP page, see 'ytdlp-update').
-      let shouldCheck = true;
-      try {
-        if (fs.existsSync(UPDATE_CHECK_FILE)) {
-          const data = JSON.parse(fs.readFileSync(UPDATE_CHECK_FILE, 'utf8'));
-          // 86400000 ms = 24 hours
-          if (Date.now() - data.lastCheck < 86400000) {
-            shouldCheck = false;
-          }
-        }
-      } catch (e) { }
-
-      // Run 'yt-dlp -U' 20 seconds after start, in the background (detached), so the app start is not slow.
-      // The time is saved BEFORE the update, so a failed update does not run every start.
-      if (shouldCheck) {
-        setTimeout(() => {
-          try {
-            fs.writeFileSync(UPDATE_CHECK_FILE, JSON.stringify({ lastCheck: Date.now() }));
-            const updateProcess = spawn(execPath, ['-U'], {
-              detached: true,
-              stdio: 'ignore',
-              windowsHide: true
-            });
-            updateProcess.unref();
-          } catch (e) { }
-        }, 20000);
-      }
-    }
-
-  } catch (err) {
-  }
 
   // macOS: click on the dock icon and there is no window -> make a new one.
   app.on('activate', () => {
