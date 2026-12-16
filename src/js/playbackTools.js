@@ -20,10 +20,11 @@ const AB_MAX_SAVED = 300; // the oldest saved loops are removed after this many 
 let abStart = null; // seconds, null = not set
 let abEnd = null;
 let abTick = null; // the running check of point B (null = no A/B loop)
-// The A-B button is shown (settings > AUDIO, off by default). Off = no button and no A/B loops (saved loops are kept for later).
-let abButtonOn = localStorage.getItem('pixel_ab_button') === 'on';
-// How many times the A..B part plays before the next song starts (0 = always, it never stops).
-let abRepeatTarget = Number(localStorage.getItem('pixel_ab_repeat')) || 0;
+// The A-B button is shown (settings > AUDIO, on by default). Off = no button and no A/B loops (saved loops are kept for later).
+let abButtonOn = localStorage.getItem('pixel_ab_button') !== 'off';
+// How many times the A..B part plays before the next song starts (0 = always, it never stops). Nothing saved yet = once.
+const savedAbRepeat = localStorage.getItem('pixel_ab_repeat');
+let abRepeatTarget = savedAbRepeat === null ? 1 : (Number(savedAbRepeat) || 0);
 let abPasses = 0;        // how many times B was reached in this song
 let abSeekPending = false; // a song with a saved loop just started: jump to A when its data is loaded
 let abFinished = false;  // the repeats are over, the next song is starting

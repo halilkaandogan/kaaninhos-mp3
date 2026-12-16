@@ -17,7 +17,7 @@ const SCROLL_ROW_NAMES = '.row-title, .yt-meta-title, .playlist-card-title, .imp
 
 const scrollButtons = document.querySelectorAll('#title-scroll-choice button');
 let scrollMode = localStorage.getItem(SCROLL_STORAGE_KEY);
-if (!(scrollMode in SCROLL_SPEEDS)) scrollMode = 'off';
+if (!(scrollMode in SCROLL_SPEEDS)) scrollMode = 'slow';
 let hoveredName = null; // the name of the list row under the mouse
 
 function stopScroll(title) {
