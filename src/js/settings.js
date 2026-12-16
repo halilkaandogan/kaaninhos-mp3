@@ -5,7 +5,8 @@
 // (and updatePipPlayIcon from miniPlayer.js, only when the sleep timer ends; queue is used by the sleep timer too).
 // Only one panel (playlists or settings) is open at a time.
 // Pages: VISUAL (theme, buttons, game, UI size),
-// AUDIO (effect strength, equalizer, sound mode, crossfade, end silence, A-B loop), APP (yt-dlp update, sleep timer, app version at the bottom).
+// AUDIO (effect strength, equalizer, sound mode, crossfade, end silence, A-B loop), APP (yt-dlp update, sleep timer, app version at the bottom),
+// WIDGET (the strip on the taskbar).
 // ===================================================================
 
 const settingsSidebar = document.getElementById('settings-sidebar');
@@ -76,6 +77,40 @@ function markSelectedTheme() {
 }
 settingsThemeDots.forEach(dot => dot.addEventListener('click', markSelectedTheme));
 markSelectedTheme();
+// COLOR THEME slides open and closed. It is open at first, the last choice is saved.
+document.querySelectorAll('.fold-title').forEach(title => {
+    const show = open => {
+        title.classList.toggle('open', open);
+        title.nextElementSibling.classList.toggle('open', open);
+    };
+    show(localStorage.getItem('pixel_theme_panel') !== 'closed');
+    title.onclick = () => {
+        const open = !title.classList.contains('open');
+        show(open);
+        localStorage.setItem('pixel_theme_panel', open ? 'open' : 'closed');
+    };
+});
+
+// A new theme also changes the color of the widget (renderer.js).
+settingsThemeDots.forEach(dot => dot.addEventListener('click', () => {
+    themeAccent = readAccent();
+    sendPlayerState();
+}));
+themeAccent = readAccent();
+
+// A click on the widget opens the app on the WIDGET page (taskbar.js).
+ipcRenderer.on('open-widget-settings', () => {
+    if (isPipMode) return; // the Mini Player has no settings panel, the window only comes to the front
+    if (!isSettingsOpen) openSettingsPanel();
+    document.querySelector('.settings-tab[data-page="widget"]').click();
+});
+
+// ---- Star on the AUDIO page: this setting is not the normal one, so the sound is changed ----
+function markEdited(element, edited) {
+    element.classList.toggle('edited', edited);
+    const page = document.getElementById('settings-page-audio');
+    document.querySelector('.settings-tab[data-page="audio"]').classList.toggle('edited', page.querySelector('.edited') !== null);
+}
 
 // ---- Audio page: one slider for each effect strength, and the equalizer ----
 // The effect buttons (REVERB, BASS...) still turn the effects on and off. These sliders only change how strong they are.
@@ -125,6 +160,7 @@ function setAudioAmount(setting, value) {
     audioAmounts[setting.key] = value;
     player.setAmount(setting.key, value);
     audioSliderRows[setting.key].value.textContent = setting.show(value);
+    markEdited(audioSliderRows[setting.key].name, value !== setting.def);
 }
 
 // RESET button for some sliders (one section).
@@ -184,7 +220,7 @@ function addAudioResetButton(page, settings) {
         row.appendChild(head);
         row.appendChild(slider);
         page.appendChild(row);
-        audioSliderRows[setting.key] = { slider, value };
+        audioSliderRows[setting.key] = { slider, value, name };
         sectionSettings.push(setting);
 
         // Use the saved value now (the audio player starts with the defaults).
@@ -196,10 +232,13 @@ function addAudioResetButton(page, settings) {
 
 // A title + a row of choice buttons. options = [[value, label], ...]. The button of "current" is marked.
 // onPick(value) runs on a click. spaced = more space above the title. wrap = 2 buttons per line.
-function buildChoiceRow(page, titleText, options, current, onPick, spaced = false, wrap = false) {
+// normal = the normal value: with it, the title gets a star when another value is chosen.
+function buildChoiceRow(page, titleText, options, current, onPick, spaced = false, wrap = false, normal) {
     const title = document.createElement('div');
     title.className = 'settings-title' + (spaced ? ' settings-title-spaced' : '');
-    title.textContent = titleText;
+    const label = document.createElement('span');
+    label.textContent = titleText;
+    title.appendChild(label);
     page.appendChild(title);
     const row = document.createElement('div');
     row.className = 'settings-choice' + (wrap ? ' settings-choice-wrap' : '');
@@ -213,9 +252,12 @@ function buildChoiceRow(page, titleText, options, current, onPick, spaced = fals
         row.appendChild(b);
         return { b, value };
     });
-    const mark = (value) => buttons.forEach(x => x.b.classList.toggle('selected', x.value === value));
-    mark(current);
     page.appendChild(row);
+    const mark = (value) => {
+        buttons.forEach(x => x.b.classList.toggle('selected', x.value === value));
+        if (normal !== undefined) markEdited(label, value !== normal);
+    };
+    mark(current);
 }
 
 // ---- Audio page: sound mode, crossfade, end silence ----
@@ -228,7 +270,7 @@ function buildChoiceRow(page, titleText, options, current, onPick, spaced = fals
     buildChoiceRow(page, 'SOUND MODE', [['off', 'OFF'], ['radio', 'RADIO'], ['vinyl', 'VINYL'], ['club', 'CLUB']], player.retroMode, (mode) => {
         player.setRetroMode(mode);
         localStorage.setItem('pixel_sound_mode', mode);
-    }, true, true);
+    }, true, true, 'off');
 
     if (![0, 3, 5].includes(crossfadeSeconds)) setCrossfade(0);
     buildChoiceRow(page, 'CROSSFADE', [[0, 'OFF'], [3, '3S'], [5, '5S']], crossfadeSeconds, setCrossfade);
@@ -239,6 +281,11 @@ function buildChoiceRow(page, titleText, options, current, onPick, spaced = fals
     buildChoiceRow(page, 'A-B LOOP BUTTON', [[true, 'ON'], [false, 'OFF']], abButtonOn, setAbButtonOn);
     if (![0, 1].includes(abRepeatTarget)) setAbRepeat(0);
     buildChoiceRow(page, 'A-B REPEAT', [[1, 'ONCE'], [0, 'ALWAYS']], abRepeatTarget, setAbRepeat);
+
+    const note = document.createElement('div');
+    note.className = 'settings-info';
+    note.textContent = '* = a sound effect is changed';
+    page.appendChild(note);
 })();
 
 // ---- App page: yt-dlp (at the top of the page) ----
@@ -276,16 +323,12 @@ async function runYtDlpUpdate() {
 
 (function buildAppPage() {
     const page = document.getElementById('settings-page-app');
+    page.appendChild(makeDefaultButton()); // first thing on the page
 
     const title = document.createElement('div');
-    title.className = 'settings-title';
+    title.className = 'settings-title settings-title-spaced';
     title.textContent = 'YT-DLP';
     page.appendChild(title);
-
-    const info = document.createElement('div');
-    info.className = 'settings-info';
-    info.textContent = 'Plays the YouTube songs. Update it when songs do not start.';
-    page.appendChild(info);
 
     ytDlpVersionText = document.createElement('div');
     ytDlpVersionText.className = 'settings-info settings-info-tight';
@@ -442,9 +485,7 @@ function sleepStopsNow() {
 
 function stopForSleep() {
     setSleepTimer(0);
-    player.pause();
-    el.playBtn.innerText = '▶';
-    updatePipPlayIcon(false);
+    clearTrack(); // back to the look of a first start (renderer.js)
 }
 
 function sleepTick() {
@@ -488,12 +529,12 @@ function fadeOutAndPause() {
     const page = document.getElementById('settings-page-app');
 
     const title = document.createElement('div');
-    title.className = 'settings-title settings-title-spaced settings-red';
+    title.className = 'settings-title settings-title-spaced';
     title.textContent = 'SLEEP TIMER';
     page.appendChild(title);
 
     const choice = document.createElement('div');
-    choice.className = 'settings-choice settings-choice-tight settings-red';
+    choice.className = 'settings-choice settings-choice-tight';
     SLEEP_CHOICES.forEach(minutes => {
         const b = document.createElement('button');
         b.dataset.sleep = minutes;
@@ -506,7 +547,7 @@ function fadeOutAndPause() {
     page.appendChild(choice);
 
     const endChoice = document.createElement('div');
-    endChoice.className = 'settings-choice settings-red sleep-end-choice';
+    endChoice.className = 'settings-choice sleep-end-choice';
     [['song', 'END OF SONG', 'Stop when this song is over'],
      ['queue', 'END OF QUEUE', 'Stop when the queue (UP NEXT) is over']].forEach(([value, label, hint]) => {
         const b = document.createElement('button');
@@ -520,7 +561,7 @@ function fadeOutAndPause() {
     page.appendChild(endChoice);
 
     sleepStatusText = document.createElement('div');
-    sleepStatusText.className = 'settings-status settings-red';
+    sleepStatusText.className = 'settings-status sleep-status';
     page.appendChild(sleepStatusText);
 
     // LOOP turned on again: the song would never end, so END SONG / END QUEUE are turned off.
@@ -529,6 +570,46 @@ function fadeOutAndPause() {
     });
 
     setSleepTimer(0);
+})();
+
+// ---- Widget page: the strip on the taskbar ----
+// main.js does the work and keeps the choices (src/js/taskbar.js).
+(function buildWidgetPage() {
+    const page = document.getElementById('settings-page-widget');
+    const prefs = ipcRenderer.sendSync('get-widget-prefs');
+
+    const openBtn = document.createElement('button');
+    openBtn.className = 'settings-reset-btn settings-btn-blue widget-open-btn';
+    openBtn.textContent = 'OPEN WIDGET';
+    // The settings panel closes first (it needs 300 ms), then the app makes way for the widget.
+    let widgetOpen = false;
+    openBtn.onclick = () => {
+        if (widgetOpen) {
+            ipcRenderer.send('toggle-widget');
+            return;
+        }
+        closeSettingsPanel();
+        setTimeout(() => ipcRenderer.send('toggle-widget'), 350);
+    };
+    page.appendChild(openBtn);
+    ipcRenderer.on('widget-open', () => { widgetOpen = true; openBtn.textContent = 'CLOSE WIDGET'; });
+    ipcRenderer.on('widget-closed', () => { widgetOpen = false; openBtn.textContent = 'OPEN WIDGET'; });
+
+    [['style', 'STYLE', [['card', 'CARD'], ['line', 'LINE'], ['mini', 'MINI']]],
+     ['name', 'SONG NAME', [['short', 'SHORT'], ['full', 'FULL'], ['scroll', 'SCROLL']]],
+     ['time', 'SONG TIME', [['ring', 'RING'], ['text', 'TEXT'], ['off', 'OFF']]],
+     ['dock', 'ON TASKBAR', [['taskbar', 'YES'], ['free', 'NO']]],
+     ['side', 'PLACE', [['left', 'LEFT'], ['right', 'RIGHT']]],
+     ['color', 'COLOR', [['theme', 'THEME'], ['cover', 'COVER']]],
+     ['glass', 'TRANSPARENT', [['yes', 'YES'], ['no', 'NO']]],
+     ['icon', 'APP IN TASKBAR', [['show', 'SHOW'], ['hide', 'HIDE']]]].forEach(([name, text, options]) => {
+        buildChoiceRow(page, text, options, prefs[name], (value) => ipcRenderer.send('set-widget-pref', name, value), true);
+    });
+
+    const info = document.createElement('div');
+    info.className = 'settings-info';
+    info.textContent = 'HIDE: while the widget is open the app waits in the tray, not on the taskbar. Click the widget cover to come back, double click to close the widget.';
+    page.appendChild(info);
 })();
 
 // ---- App page: app version (at the bottom of the page) ----
@@ -551,11 +632,30 @@ function checkAppVersion() {
             return;
         }
         appVersionKnown = true;
-        appUpdateStatusText.textContent = result.isNewer ? 'IS OUT OF DATE. NEW: ' + result.latest : 'IS UP TO DATE';
+        appUpdateStatusText.textContent = result.isNewer ? '' : 'IS UP TO DATE';
+        appDownloadBtn.textContent = 'DOWNLOAD ' + result.latest;
         appDownloadBtn.hidden = !result.isNewer;
         settingsToggleBtn.classList.toggle('has-update', result.isNewer);
         document.querySelector('.settings-tab[data-page="app"]').classList.toggle('has-update', result.isNewer);
     });
+}
+
+// ---- DEFAULT SETTINGS: every setting goes back to how it was at the first start ----
+// Playlists and songs are not touched. The saved A-B loops and the best game score are kept too.
+function makeDefaultButton() {
+    const button = document.createElement('button');
+    button.className = 'settings-reset-btn default-settings-btn';
+    button.textContent = 'DEFAULT SETTINGS';
+    button.onclick = () => showConfirm('Reset all settings? Playlists stay.', (yes) => {
+        if (!yes) return;
+        const keep = ['pixel_ab_loops', 'pixel_game_best'];
+        Object.keys(localStorage)
+            .filter(key => key.startsWith('pixel_') && !keep.includes(key))
+            .forEach(key => localStorage.removeItem(key));
+        ipcRenderer.send('resize-window', 340, 545); // the panel is closed after the reload
+        ipcRenderer.send('reset-settings'); // main.js resets the rest and loads the page again
+    });
+    return button;
 }
 
 (function buildAppVersion() {
@@ -563,19 +663,19 @@ function checkAppVersion() {
     footer.className = 'app-footer';
     document.getElementById('settings-page-app').appendChild(footer);
 
-    appVersionText = document.createElement('div');
-    footer.appendChild(appVersionText);
-
-    appUpdateStatusText = document.createElement('div');
-    appUpdateStatusText.className = 'app-footer-status';
-    footer.appendChild(appUpdateStatusText);
-
     appDownloadBtn = document.createElement('button');
     appDownloadBtn.className = 'settings-reset-btn settings-btn-blue';
     appDownloadBtn.textContent = 'DOWNLOAD';
     appDownloadBtn.hidden = true;
     appDownloadBtn.onclick = () => ipcRenderer.send('open-release-page');
     footer.appendChild(appDownloadBtn);
+
+    appVersionText = document.createElement('div');
+    footer.appendChild(appVersionText);
+
+    appUpdateStatusText = document.createElement('div');
+    appUpdateStatusText.className = 'app-footer-status';
+    footer.appendChild(appUpdateStatusText);
 
     const owner = document.createElement('div');
     owner.className = 'app-footer-owner';
@@ -585,3 +685,81 @@ function checkAppVersion() {
     // A bit after the start, so it does not slow the start down.
     setTimeout(checkAppVersion, 3000);
 })();
+
+// ---- Choices work like sliders ----
+// The filled part is a knob: hold and move it, and on release it goes to the nearest choice.
+// A normal click works as before.
+function makeSlider(row) {
+    const knob = document.createElement('span');
+    knob.className = 'choice-knob';
+    row.appendChild(knob);
+    const buttons = [...row.querySelectorAll('button')];
+    let press = null;
+    let dragged = false;
+
+    function place(button) {
+        if (dragged && press) return; // the mouse moves the knob now
+        knob.hidden = !button;
+        if (!button) return;
+        knob.style.width = button.offsetWidth + 'px';
+        knob.style.height = button.offsetHeight + 'px';
+        knob.style.transform = 'translate(' + button.offsetLeft + 'px, ' + button.offsetTop + 'px)';
+    }
+    const placeSelected = () => place(buttons.find(b => b.classList.contains('selected')));
+
+    // The choice under the knob.
+    function nearest(x, y) {
+        const distance = b => Math.hypot(b.offsetLeft + b.offsetWidth / 2 - x, b.offsetTop + b.offsetHeight / 2 - y);
+        return buttons.reduce((best, b) => (distance(b) < distance(best) ? b : best));
+    }
+
+    row.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        press = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        dragged = false;
+    });
+    row.addEventListener('pointermove', (e) => {
+        if (!press) return;
+        if (!(e.buttons & 1)) { release(); return; } // the button was let go outside
+        if (!dragged && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4) return;
+        if (!dragged) {
+            dragged = true;
+            try { row.setPointerCapture(press.id); } catch (err) { }
+            row.classList.add('dragging');
+        }
+        const box = row.getBoundingClientRect();
+        const scale = box.width / row.offsetWidth || 1;
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        const x = Math.min(last.offsetLeft, Math.max(first.offsetLeft, (e.clientX - box.left) / scale - knob.offsetWidth / 2));
+        const y = Math.min(last.offsetTop, Math.max(first.offsetTop, (e.clientY - box.top) / scale - knob.offsetHeight / 2));
+        knob.hidden = false;
+        knob.style.transform = 'translate(' + x + 'px, ' + y + 'px)';
+        const near = nearest(x + knob.offsetWidth / 2, y + knob.offsetHeight / 2);
+        buttons.forEach(b => b.classList.toggle('near', b === near));
+    });
+    function release() {
+        if (press && dragged) {
+            const near = buttons.find(b => b.classList.contains('near'));
+            row.classList.remove('dragging');
+            buttons.forEach(b => b.classList.remove('near'));
+            press = null;
+            if (near && !near.classList.contains('selected')) near.click();
+            placeSelected();
+        }
+        press = null;
+        // The click of the release comes right after this; after that, clicks are normal again.
+        setTimeout(() => { dragged = false; }, 0);
+    }
+    row.addEventListener('pointerup', release);
+    row.addEventListener('pointercancel', release);
+    // The browser click on the button under the mouse after a drag is not wanted (near.click() is not a real one).
+    row.addEventListener('click', (e) => {
+        if (dragged && e.isTrusted) e.stopPropagation();
+    }, true);
+
+    // Move the knob when the choice changes, or when the page gets its size (it was hidden).
+    new MutationObserver(placeSelected).observe(row, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    new ResizeObserver(placeSelected).observe(row);
+}
+document.querySelectorAll('.settings-choice').forEach(makeSlider);
