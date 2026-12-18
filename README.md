@@ -158,6 +158,10 @@ The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds yo
 
 </details>
 
+## Notice
+
+kaaninho's mp3 is a hobby project. It is not affiliated with or endorsed by Spotify, YouTube or YouTube Music. These names belong to their owners. The app does not host, store or sell any music.
+
 ## License
 
 MIT
