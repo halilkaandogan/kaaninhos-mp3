@@ -207,6 +207,8 @@ async function importSpotifyPlaylist(url) {
     const playlistName = rawName.trim().substring(0, 12);
     const newId = playlistMgr.createPlaylist(playlistName);
     playlistMgr.setActive(newId);
+    // The picture of the Spotify playlist becomes the card cover (if the page has one).
+    if (result.cover) playlistMgr.setCoverFromUrl(newId, result.cover);
 
     let matched = 0;
     let failed = 0;
