@@ -396,6 +396,95 @@
     box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
 }
 
+/* ---- SOFT BUTTON STYLE ---- */
+/* settings.js sets data-buttons="soft" on <html>. Only the main player gets it (the panels and popups stay as in the basic style).
+   No borders: every button is a soft raised tile of the same color as the player, with a light shadow on the top-left and a dark
+   one on the bottom-right. Pressed, or ON = the tile goes into the player. Play is the accent color. The progress bar is the
+   wave (controls.css). Only theme colors are used, so every theme works. */
+[data-buttons="soft"] .player-container {
+    --soft-light: color-mix(in srgb, var(--bg-color) 78%, white);
+    --soft-dark: color-mix(in srgb, var(--bg-color) 80%, black);
+    --soft-out: -2px -2px 5px var(--soft-light), 2px 2px 6px var(--soft-dark);
+    --soft-in: inset -2px -2px 4px var(--soft-light), inset 2px 2px 5px var(--soft-dark);
+}
+
+[data-buttons="soft"] .player-container .fx-btn,
+[data-buttons="soft"] .player-container .yt-icon-btn,
+[data-buttons="soft"] .player-container .nav-btn,
+[data-buttons="soft"] .player-container .heart-btn,
+[data-buttons="soft"] .player-container #loop-btn,
+[data-buttons="soft"] .player-container #shuffle-btn {
+    border: none;
+    box-shadow: var(--soft-out);
+    transition: box-shadow 0.12s, color 0.12s;
+}
+
+[data-buttons="soft"] .player-container .fx-btn,
+[data-buttons="soft"] .player-container .nav-btn,
+[data-buttons="soft"] .player-container .heart-btn,
+[data-buttons="soft"] .player-container #loop-btn,
+[data-buttons="soft"] .player-container #shuffle-btn {
+    background: var(--bg-color);
+    color: var(--text-color);
+    border-radius: 12px;
+}
+
+[data-buttons="soft"] .player-container .main-btns > button:not(#play-btn) {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    align-items: center;
+}
+
+[data-buttons="soft"] .player-container .fx-btn.active,
+[data-buttons="soft"] .player-container #loop-btn.active,
+[data-buttons="soft"] .player-container #shuffle-btn.active {
+    background: var(--bg-color);
+    color: var(--accent-color);
+    transform: none;
+    box-shadow: var(--soft-in);
+}
+
+[data-buttons="soft"] .player-container .fx-btn:active,
+[data-buttons="soft"] .player-container .yt-icon-btn:active,
+[data-buttons="soft"] .player-container .nav-btn:active,
+[data-buttons="soft"] .player-container .heart-btn:active,
+[data-buttons="soft"] .player-container #loop-btn:active,
+[data-buttons="soft"] .player-container #shuffle-btn:active {
+    transform: none;
+    box-shadow: var(--soft-in);
+}
+
+/* A liked heart only changes color. The basic style makes it 20% bigger, which would make it bigger than the other tiles. */
+[data-buttons="soft"] .player-container .heart-btn.active {
+    color: #ff4757;
+    transform: none;
+}
+
+/* Play: a rounded accent tile, no round frame and no glow. */
+[data-buttons="soft"] .player-container .play-shell {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    width: 60px;
+    height: 60px;
+    border-radius: 0;
+}
+
+[data-buttons="soft"] .player-container #play-btn {
+    width: 54px;
+    height: 54px;
+    border-radius: 18px;
+    background: var(--accent-color);
+    color: white;
+    box-shadow: var(--soft-out);
+}
+
+[data-buttons="soft"] .player-container #play-btn:active {
+    transform: none;
+    box-shadow: var(--soft-in);
+}
+
 /* UI size: [-] 100% [+] */
 .settings-stepper {
     display: flex;
@@ -449,6 +538,59 @@
 [data-game="off"] .game-frozen-icon {
     display: block;
 }
+
+/* ---- COVER WITH A RECORD (game OFF + a song is loaded) ----
+   The cover is a square, the black record comes out of its right side. The record stands still. */
+.screen-cover {
+    display: none;
+    position: absolute;
+    top: 5%;
+    left: 50%;
+    height: 90%;
+    aspect-ratio: 1.4 / 1;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+[data-game="off"] .screen-cover.has-cover {
+    display: block;
+}
+
+/* The screen box behind the cover and the record: dark, like a record player, instead of the grey game screen. */
+[data-game="off"] #water-game-container:has(.screen-cover.has-cover) {
+    background: radial-gradient(ellipse at 60% 50%, #2b2b35 0%, #15151b 70%, #0d0d11 100%);
+    border-color: rgba(0, 0, 0, 0.55);
+}
+
+[data-game="off"] .screen-cover.has-cover ~ .game-frozen-icon {
+    display: none;
+}
+
+.screen-cover-img {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    border-radius: 3px;
+    box-shadow: 2px 2px 8px rgba(0, 0, 0, 0.35);
+    z-index: 2;
+}
+
+.vinyl {
+    position: absolute;
+    right: 0;
+    top: 0;
+    height: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    background:
+        radial-gradient(circle, var(--accent-color) 0 17%, #1d1d1d 18% 20%, transparent 21%),
+        repeating-radial-gradient(circle, #101010 0 2px, #1c1c1c 2px 4px);
+    box-shadow: 1px 1px 5px rgba(0, 0, 0, 0.4);
+}
+
 
 [data-game="off"] #water-game-container {
     cursor: default;
