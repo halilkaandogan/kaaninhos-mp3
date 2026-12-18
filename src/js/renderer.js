@@ -58,6 +58,7 @@ let isPlaylistDragging = false;
 
 // Callbacks for the custom modals (we cannot use alert/prompt/confirm in Electron nicely, so we made our own).
 let promptCallback = null;
+let promptCover = null; // rename popup of a playlist: null = cover not changed, 'auto' = songs' covers, or the path of a picked picture
 let confirmCallback = null;
 // Track that waits for the user to pick a playlist (in the 'add to playlist' popup).
 let pendingTrackToAdd = null;
@@ -100,6 +101,13 @@ const el = {
     promptInput: document.getElementById('prompt-input'),
     promptOk: document.getElementById('prompt-ok'),
     promptCancel: document.getElementById('prompt-cancel'),
+    promptCoverRow: document.getElementById('prompt-cover-row'),
+    promptCoverPreview: document.getElementById('prompt-cover-preview'),
+    promptCoverPick: document.getElementById('prompt-cover-pick'),
+    promptCoverAuto: document.getElementById('prompt-cover-auto'),
+    promptCoverFile: document.getElementById('prompt-cover-file'),
+    promptDelete: document.getElementById('prompt-delete'),
+    playlistEditBtn: document.getElementById('playlist-edit-btn'),
 
     confirmModal: document.getElementById('custom-confirm-modal'),
     confirmTitle: document.getElementById('confirm-title'),
@@ -216,7 +224,30 @@ document.getElementById('playlists-close-btn').onclick = () => el.listToggle.cli
 // ---- Custom modals ----
 // showPrompt(title, defaultValue, callback, maxLength): text input popup. callback gets the typed text.
 // Enter = OK, Escape = cancel.
-function showPrompt(title, defaultValue, callback, maxLength = null) {
+// coverInfo = { view, autoView, onDelete }: for editing a playlist. view = how the cover is now, autoView = how it is with the
+// covers of the songs ({ cls, inner } from playlistCoverView in playlistsUI.js). It shows the cover picture, PICK / AUTO and DELETE.
+// Then callback gets a second value: null (cover not changed), 'auto' or the path of a picture.
+let promptView = null;
+let promptAutoView = null;
+let promptDeleteCallback = null;
+
+// Puts a cover view in the picture of the popup. Pictures of a collage are loaded here (they only have data-src).
+function showPromptCover(view) {
+    el.promptCoverPreview.className = 'prompt-cover-preview ' + view.cls.replace('cover', '').trim();
+    el.promptCoverPreview.innerHTML = view.inner;
+    el.promptCoverPreview.querySelectorAll('img[data-src]').forEach(img => { img.src = img.dataset.src; });
+}
+
+function showPrompt(title, defaultValue, callback, maxLength = null, coverInfo = null) {
+    promptCover = null;
+    promptView = coverInfo ? coverInfo.view : null;
+    promptAutoView = coverInfo ? coverInfo.autoView : null;
+    promptDeleteCallback = coverInfo && coverInfo.onDelete ? coverInfo.onDelete : null;
+    el.promptModal.firstElementChild.classList.toggle('prompt-wide', !!coverInfo);
+    el.promptCoverPreview.classList.toggle('hidden', !coverInfo);
+    el.promptCoverRow.classList.toggle('hidden', !coverInfo);
+    el.promptDelete.classList.toggle('hidden', !promptDeleteCallback);
+    if (coverInfo) showPromptCover(promptView);
     el.promptTitle.innerText = title;
     el.promptInput.value = defaultValue || "";
     if (maxLength) el.promptInput.setAttribute('maxlength', maxLength);
@@ -229,11 +260,31 @@ function showPrompt(title, defaultValue, callback, maxLength = null) {
 function hidePrompt() {
     el.promptModal.classList.add('hidden');
     promptCallback = null;
+    promptCover = null;
 }
 
 el.promptOk.onclick = () => {
-    if (promptCallback) promptCallback(el.promptInput.value);
+    if (promptCallback) promptCallback(el.promptInput.value, promptCover);
     hidePrompt();
+};
+el.promptDelete.onclick = () => {
+    const run = promptDeleteCallback;
+    hidePrompt();
+    if (run) run();
+};
+el.promptCoverPick.onclick = () => el.promptCoverFile.click();
+el.promptCoverPreview.onclick = () => el.promptCoverFile.click();
+el.promptCoverFile.onchange = () => {
+    const file = el.promptCoverFile.files[0];
+    el.promptCoverFile.value = '';
+    if (file && file.path) {
+        promptCover = file.path;
+        showPromptCover({ cls: 'cover', inner: '<img src="' + require('url').pathToFileURL(file.path).href + '">' });
+    }
+};
+el.promptCoverAuto.onclick = () => {
+    promptCover = 'auto';
+    showPromptCover(promptAutoView);
 };
 el.promptCancel.onclick = hidePrompt;
 el.promptInput.onkeydown = (e) => {
@@ -263,18 +314,19 @@ el.confirmCancel.onclick = () => {
 };
 
 // showCustomAlert(message, title): simple message popup with an OK button.
-function showCustomAlert(message, title = "Notice") {
+function showCustomAlert(message, title = "Notice", align = "") {
     el.alertTitle.innerText = title;
     el.alertMessage.innerText = message;
+    el.alertMessage.style.textAlign = align; // "left" for a numbered list
     el.alertModal.classList.remove('hidden');
 }
 el.alertOk.onclick = () => {
     el.alertModal.classList.add('hidden');
 };
 
-// Open/close the side panel. The window also gets wider: 635 px open, 340 px closed (base size, without scale).
+// Open/close the side panel. The window also gets wider: 667 px open, 340 px closed (base size, without scale).
 // When closing, we wait 300 ms (CSS animation time) before making the window smaller.
-// If you change the panel width in CSS, change 635 here, in settings.js (for the settings panel) and in resolveScale() in main.js.
+// If you change the panel width in CSS, change 667 here, in settings.js (for the settings panel) and in resolveScale() in main.js.
 let playlistResizeTimeout = null;
 el.listToggle.onclick = () => {
     clearTimeout(playlistResizeTimeout);
@@ -282,7 +334,7 @@ el.listToggle.onclick = () => {
     if (isPlaylistOpen) {
         // The settings panel (settings.js) uses the same slot, close it first.
         if (typeof closeSettingsPanel === 'function') closeSettingsPanel(true);
-        ipcRenderer.send('resize-window', 635, 545);
+        ipcRenderer.send('resize-window', 667, 545);
         el.playlistSidebar.classList.add('active');
         // The lists are not drawn while the panel is closed (see refreshSidebarLists), so draw them now.
         refreshSidebarLists();
@@ -356,8 +408,8 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
             syncPipTrackInfo(track);
         } else {
             if (await playLocalInstead(track, requestId)) return;
-            showCustomAlert(result.error === "Live videos cannot be played." ? result.error : "Broken link or no internet.", "Error");
             el.title.innerText = "ERROR";
+            showPlayError(result.error === "Live videos cannot be played." ? result.error : null);
         }
     // Local file song
     } else if (track.type === 'local') {
@@ -429,7 +481,7 @@ function clearTrack() {
     el.playBtn.innerText = "▶";
     abStart = abEnd = null;
     showAbState();
-    el.progressBar.value = 0;
+    el.progressBar.value = 0; paintFill(el.progressBar);
     el.currTime.textContent = el.durTime.textContent = shownCurrTime = shownDurTime = "0:00";
     el.pipProgressBar.value = 0;
     el.pipProgressBar.style.setProperty('--pip-prog-pct', '0%');
@@ -437,6 +489,7 @@ function clearTrack() {
     el.pipSongTitle.innerText = "kaaninho's mp3";
     el.pipSongArtist.innerText = '';
     el.pipCoverImg.src = 'assets/icon.png';
+    resetScreenCover(); // the game screen shows the app icon again
     updatePipPlayIcon(false);
     checkFavStatus();
     refreshSidebarLists();
@@ -813,6 +866,7 @@ el.muffle.onclick = () => { el.muffle.classList.toggle('active'); player.setMuff
 
 // Volume slider (0-100) -> player volume (0-1). Also copy the value to the Mini Player slider.
 el.vol.oninput = () => {
+    paintFill(el.vol);
     player.setVolume(el.vol.value / 100);
     syncPipVolume(Number(el.vol.value)); // Mini Player slider and mute icon (miniPlayer.js)
 };
@@ -850,11 +904,28 @@ player.on('playing', () => {
     if (currentTrackData && currentTrackData.type === 'youtube') offlineNoticeShown = false;
 });
 
+// The cover on the game screen goes back to the app icon (an error, or the song was cleared).
+function resetScreenCover() {
+    document.getElementById('screen-cover').classList.remove('has-cover');
+}
+
+// A YouTube song cannot be played: the cover goes away, and the message says what to do, by the reason.
+// fixedMessage = a reason we already know (for example a live video). Without it we check the internet first.
+async function showPlayError(fixedMessage) {
+    resetScreenCover();
+    if (fixedMessage) { showCustomAlert(fixedMessage, "Error"); return; }
+    const online = await ipcRenderer.invoke('is-online');
+    showCustomAlert(online
+        ? "1- Update yt-dlp\n2- Check broken songs\n3- Maybe try again?"
+        : "No internet. Check your connection and try again.", "Error", online ? "left" : "");
+}
+
 // A local file is missing or broken: go to the next song. After 3 in a row, stop (else it could go on forever).
 function skipBadFile(track) {
     el.title.innerText = "ERROR";
     el.playBtn.innerText = "▶";
     updatePipPlayIcon(false);
+    resetScreenCover();
     showCustomAlert("File not found or cannot be played: " + track.title, "Error");
     if (++badFilesInRow < 3) playNext();
 }
@@ -868,7 +939,7 @@ async function recoverStream() {
         el.title.innerText = "ERROR";
         el.playBtn.innerText = "▶";
         updatePipPlayIcon(false);
-        showCustomAlert("This video could not be played.", "Error");
+        showPlayError(null);
         return;
     }
     streamRecoverTried = true;
@@ -897,6 +968,79 @@ player.onError(recoverStream);
 // isDragging = user is moving the bar, so we do not update it from the audio time (it would jump).
 // Updates both the main bar and the Mini Player bar, and the time texts.
 // The time texts change only once a second, so they are written only when the text is new (no work for nothing).
+// Colors the part of a slider that is before the knob (CSS: --fill). Used for the progress bar and the volume.
+function paintFill(input) {
+    const range = (input.max - input.min) || 100;
+    const pct = (input.value - input.min) / range * 100;
+    input.style.setProperty('--fill', pct + '%');
+    if (input === el.progressBar) waveUpdate(pct);
+}
+
+// PROGRESS WAVE (settings.js): the bar as a row of thin bars. The heights come from the name of the song (the same song always gets the
+// same picture; it is not the real sound). The picture is made again only when the song or the width changes, and it is used as a CSS mask.
+// The wave shows when PROGRESS WAVE is ON, and always in the SOFT button style.
+function waveOn() {
+    const root = document.documentElement;
+    return root.getAttribute('data-wave') === 'on' || root.getAttribute('data-buttons') === 'soft';
+}
+const progressWrap = document.getElementById('progress-wrap');
+const progressWave = progressWrap.querySelector('.progress-wave');
+let waveKey = null;
+let waveWidth = 0;
+
+function buildWaveMask() {
+    const key = currentTrackData ? String(currentTrackData.url || currentTrackData.title || '') : '';
+    const width = progressWrap.clientWidth;
+    if (!width || (key === waveKey && width === waveWidth)) return;
+    waveKey = key;
+    waveWidth = width;
+    let seed = 2166136261;
+    for (let i = 0; i < key.length; i++) seed = Math.imul(seed ^ key.charCodeAt(i), 16777619) >>> 0;
+    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    const scale = window.devicePixelRatio || 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(20 * scale);
+    const g = canvas.getContext('2d');
+    g.scale(scale, scale);
+    const count = Math.floor(width / 5);
+    let level = 0.5;
+    for (let i = 0; i < count; i++) {
+        level = level * 0.4 + random() * 0.6; // a little smooth, like a real sound picture
+        const height = Math.max(3, Math.round(3 + level * 17));
+        g.fillRect(i * 5 + 1, (20 - height) / 2, 3, height);
+    }
+    progressWave.style.setProperty('--wave-mask', 'url(' + canvas.toDataURL() + ')');
+}
+
+function waveUpdate(pct) {
+    progressWrap.style.setProperty('--wave-pct', pct + '%');
+    if (waveOn()) buildWaveMask();
+}
+
+// Click or drag on the wave = jump to that place (the slider under it is hidden, so the mouse is handled here).
+// It uses the same code as the slider: oninput while dragging, onchange when the mouse is released.
+let waveDragging = false;
+function waveSeek(e) {
+    const rect = progressWrap.getBoundingClientRect();
+    const pct = Math.min(100, Math.max(0, (e.clientX - rect.left) / rect.width * 100));
+    el.progressBar.value = pct;
+    el.progressBar.oninput();
+}
+progressWrap.addEventListener('pointerdown', (e) => {
+    if (!waveOn()) return;
+    waveDragging = true;
+    progressWrap.setPointerCapture(e.pointerId);
+    waveSeek(e);
+});
+progressWrap.addEventListener('pointermove', (e) => { if (waveDragging) waveSeek(e); });
+progressWrap.addEventListener('pointerup', (e) => {
+    if (!waveDragging) return;
+    waveDragging = false;
+    waveSeek(e);
+    el.progressBar.onchange();
+});
+
 let isDragging = false;
 let shownCurrTime = '';
 let shownDurTime = '';
@@ -907,6 +1051,7 @@ player.onTimeUpdate((curr, total) => {
         const cTime = formatTime(curr);
         const dTime = formatTime(total);
         el.progressBar.value = pct;
+        paintFill(el.progressBar);
         if (el.pipProgressBar) {
             el.pipProgressBar.value = pct;
             el.pipProgressBar.style.setProperty('--pip-prog-pct', pct + '%');
@@ -929,6 +1074,7 @@ el.progressBar.oninput = () => {
     isDragging = true;
     shownCurrTime = ''; // the text now shows the drag time, so write the real time again after it
     const val = el.progressBar.value;
+    paintFill(el.progressBar);
     const duration = player.duration;
     if (duration) el.currTime.innerText = formatTime((val / 100) * duration);
 };
@@ -953,6 +1099,7 @@ function formatTime(s) {
 
 // First start: set the volume from the slider and sync the Mini Player slider.
 player.setVolume(el.vol.value / 100);
+paintFill(el.vol);
 if (el.pipVolSlider) {
     el.pipVolSlider.value = el.vol.value;
     el.pipVolSlider.style.setProperty('--pip-vol-pct', el.vol.value + '%');
@@ -975,6 +1122,7 @@ function changeVolume(delta) {
     let currentVol = parseFloat(el.vol.value);
     let newVol = Math.min(100, Math.max(0, currentVol + delta));
     el.vol.value = newVol;
+    paintFill(el.vol);
     player.setVolume(newVol / 100);
     syncPipVolume(newVol);
 }
