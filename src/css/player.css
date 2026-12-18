@@ -240,7 +240,6 @@
 }
 /* Buttons that must stay clickable inside the draggable window (no-drag). Add new buttons here if clicks do not work. */
 .custom-modal button,
-.card-action-btn,
 .delete-btn,
 .edit-track-btn,
 .yt-icon-btn,
@@ -298,6 +297,30 @@
     margin-top: 10px;
 }
 .modal-actions-center { justify-content: center; }
+/* Edit popup of a playlist: the cover as a picture on the left, the name and the buttons on the right. */
+#custom-prompt-modal .hidden { display: none; }
+.custom-modal-content.prompt-wide { width: 290px; box-sizing: border-box; }
+.prompt-main { display: flex; gap: 12px; align-items: flex-start; }
+.prompt-fields { flex: 1; min-width: 0; }
+.prompt-cover-row { display: flex; gap: 8px; margin-top: 8px; }
+.prompt-cover-preview {
+    width: 96px;
+    height: 96px;
+    flex: none;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #e8e0ed;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+    display: grid;
+    cursor: pointer;
+}
+.prompt-cover-preview:hover { filter: brightness(0.92); }
+[data-buttons="retro"] .prompt-cover-preview { border: var(--b2) solid var(--border-color); border-radius: 3px; box-shadow: 0 3px 0 var(--border-color); }
+.prompt-cover-preview.collage { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; }
+.prompt-cover-preview.blank { place-items: center; font-size: 34px; }
+.prompt-cover-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#prompt-delete { margin-right: auto; }
+#playlist-edit-btn { font-size: 12px; min-width: 0; }
 .modal-btn {
     font-family: inherit;
     font-size: 8px;
@@ -316,6 +339,6 @@
     box-shadow: none;
 }
 .modal-btn-ok { background: var(--accent-color); color: white; }
-.modal-btn-danger { background: var(--heart-color); color: white; }
+.modal-btn-danger { background: #ff4757; border-color: #ff4757; color: white; } /* one red in every theme, also the edge */
 [data-buttons="retro"] .modal-btn,
 [data-buttons="retro"] .modal-input { border-radius: 2px; }
