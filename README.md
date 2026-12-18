@@ -27,7 +27,7 @@ kaaninho's mp3 is a small pixel-art music player for YouTube and for your own MP
 <summary><b>🎵 Music and playlists</b></summary>
 <br>
 
-YouTube and your own MP3 files, playlists and a queue, import from Spotify or YouTube Music, and a broken song check. Without internet, a song from your computer plays.
+YouTube and your own MP3 files, playlists and a queue, import from Spotify or YouTube Music, and a broken song check. Every playlist is a cover card: a collage of its songs, or a picture you choose (Spotify imports bring their own picture). Without internet, a song from your computer plays.
 
 <div align="center">
   <img src="assets/features/playlists.png" alt="playlists, queue and import" width="800">
@@ -51,7 +51,7 @@ Slow, Speed, Reverb, Bass, 8D and Muffle, an equalizer, sound modes, A-B loop, c
 <summary><b>🪟 Mini Player</b></summary>
 <br>
 
-A small window that stays on top of your game or your work.
+A small window that stays on top of your game or your work. It remembers its size.
 
 <div align="center">
   <img src="assets/features/mini-player.png" alt="Mini Player and its buttons" width="800">
@@ -75,7 +75,7 @@ A small widget on the taskbar or anywhere on the screen. Media keys and global s
 <summary><b>🎨 Themes and look</b></summary>
 <br>
 
-16 color themes, two button styles, your own game screen color and UI size.
+16 color themes, three button styles (Basic, Retro and Soft), a wave progress bar you can click or drag, your own game screen color and UI size.
 
 <div align="center">
   <img src="assets/features/themes.png" alt="five looks of the main view" width="800">
