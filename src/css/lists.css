@@ -56,6 +56,120 @@
     margin-bottom: 5px;
 }
 
+/* ---- NEW LIST and IMPORT: two small text buttons in the first row (they still accept dropped files) ----
+   CLASSIC (normal) = like the tabs above: thin accent frame, soft corners, flat.
+   RETRO = a hard key: square corners, light edge on top, dark edge at the bottom, goes down 3px when pressed (settings: BUTTON STYLE). */
+.playlist-card.action {
+    aspect-ratio: auto;
+    flex-direction: row;
+    padding: 8px 4px;
+    border: 1px solid var(--accent-color);
+    border-radius: 4px;
+    box-shadow: none;
+}
+
+.playlist-card.action,
+.playlist-card.action:hover {
+    background: transparent;
+    color: var(--accent-color);
+    transform: none;
+}
+
+.playlist-card.action:hover {
+    filter: brightness(1.12);
+}
+
+.playlist-card.action:active {
+    transform: translateY(1px);
+}
+
+.playlist-card.action.drag-over {
+    filter: brightness(1.2);
+}
+
+.playlist-card.action .playlist-card-title {
+    margin: 0;
+    padding: 0;
+    letter-spacing: 1px;
+}
+
+[data-buttons="retro"] .playlist-card.action {
+    border: var(--b2) solid var(--border-color);
+    border-radius: 3px;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.22), 0 3px 0 var(--border-color);
+    transition: transform 0.05s, box-shadow 0.05s;
+}
+
+[data-buttons="retro"] .playlist-card.action,
+[data-buttons="retro"] .playlist-card.action:hover {
+    background: var(--light-bg);
+    color: var(--text-color);
+}
+
+[data-buttons="retro"] .playlist-card.action:active {
+    transform: translateY(3px);
+    box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
+}
+
+/* ---- PLAYLIST TILES ----
+   A playlist is only its cover (one picture, or 4 in a 2x2 collage) with the name and the song count under it:
+   no white box. NEW PLAYLIST and IMPORT keep the white card. The pictures are loaded by playlistsUI.js. */
+.playlist-card.tile,
+.playlist-card.tile:hover,
+.playlist-card.tile.drag-over {
+    background: none;
+    border: none;
+    box-shadow: none;
+    aspect-ratio: auto;
+    padding: 0;
+    justify-content: flex-start;
+}
+
+.tile .playlist-card-icon {
+    width: 100%;
+    aspect-ratio: 1;
+    margin-bottom: 4px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #e8e0ed;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+    display: grid;
+}
+
+.tile .playlist-card-icon.blank {
+    place-items: center;
+    font-size: 28px;
+}
+
+.tile .playlist-card-icon.collage {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 2px;
+}
+
+.tile .playlist-card-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.tile .playlist-card-title {
+    margin-top: 0;
+}
+
+/* RETRO: the cover is a hard square frame with a dark bottom edge, like the keys. CLASSIC keeps the soft rounded cover. */
+[data-buttons="retro"] .tile .playlist-card-icon {
+    border: var(--b2) solid var(--border-color);
+    border-radius: 3px;
+    box-shadow: 0 3px 0 var(--border-color);
+}
+
+.tile.drag-over .playlist-card-icon {
+    outline: 3px solid var(--accent-color);
+    outline-offset: -3px;
+}
+
 .playlist-card-count {
     font-size: 8px;
     color: #888;
@@ -68,22 +182,6 @@
 .playlist-card-count {
     pointer-events: none;
 }
-
-/* Small pencil/X buttons on a card. Hidden by default, they show when the mouse is over the card (see :hover rule below). */
-.card-action-btn {
-    position: absolute;
-    top: 5px;
-    background: transparent;
-    color: inherit;
-    border: none;
-    font-size: 11px;
-    padding: 2px;
-    cursor: pointer;
-    display: none;
-}
-.card-action-btn.edit { right: 22px; }
-.card-action-btn.delete { right: 4px; }
-.playlist-card:hover .card-action-btn { display: block; }
 
 /* ---- THEME DOTS (small color circles) ---- */
 .theme-dot {
@@ -241,6 +339,7 @@
 /* ---- PLAYLIST SONG ROWS ---- */
 /* .fav-item = one song row in a playlist. */
 .fav-item {
+    position: relative;
     padding: 8px 10px;
     border-bottom: 1px solid #ddd;
     cursor: pointer;
@@ -259,6 +358,47 @@
 .yt-item:hover,
 .fav-item:hover {
     background: #e8e0ed;
+}
+
+/* The number of a song sits OUTSIDE the row, in the left margin of the list, so the whole row is for the name.
+   --num-width (set in playlistsUI.js / queue.js) = width of the biggest number; the list makes room for it. */
+/* The number of a song is the first thing inside the white row, at its far left (the width is set in playlistsUI.js / queue.js from the
+   biggest number, so 1, 2 and 3 digits all fit). The row has less room on the left, so the name keeps as much room as possible.
+   The list reaches the right edge of the panel (+8px), so the thin scrollbar (3px) is at the far right and the rows end exactly where
+   the search box ends. */
+#fav-list,
+#queue-list {
+    width: calc(100% + 8px);
+    padding-right: 10px;
+    scrollbar-gutter: stable;
+}
+
+#queue-container {
+    margin-right: -8px;
+    padding-right: 12px;
+}
+
+#fav-list::-webkit-scrollbar,
+#queue-list::-webkit-scrollbar {
+    width: 3px;
+}
+
+.fav-item,
+#queue-list .yt-item {
+    gap: 6px;
+}
+
+.fav-item,
+#queue-list .yt-item {
+    padding-left: 5px;
+    position: relative;
+}
+
+.row-num {
+    flex: none;
+    width: var(--num-width, 8px);
+    text-align: right;
+    color: #aaa;
 }
 
 /* Parts of a song row: the name (cut with ...), the song that plays now, and the small emoji buttons. */
@@ -286,6 +426,25 @@
     align-items: center;
 }
 
+/* In a playlist the buttons (queue, rename, remove) show only while the mouse is over the row. They sit on the end of the row
+   (with the color of the row behind them), so the name can use the whole row. */
+.fav-item .row-buttons,
+#queue-list .row-buttons {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    padding-left: 6px;
+    background: inherit;
+    border-radius: 6px;
+    display: none;
+}
+
+.fav-item:hover .row-buttons,
+#queue-list .yt-item:hover .row-buttons {
+    display: flex;
+}
+
 .row-btn {
     background: transparent;
     border: none;
@@ -294,14 +453,6 @@
     padding: 2px;
 }
 
-#queue-list .row-title {
-    padding: 4px 0;
-}
-
-#queue-list .row-btn {
-    padding: 4px 6px;
-    opacity: 0.7;
-}
 
 #yt-close-btn {
     background: var(--border-color);
@@ -317,4 +468,9 @@
     cursor: pointer;
     border-radius: 8px;
     margin-top: auto;
+}
+
+.import-icon {
+    vertical-align: -2px;
+    margin-left: 2px;
 }
