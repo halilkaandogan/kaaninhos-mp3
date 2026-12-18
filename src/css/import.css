@@ -215,23 +215,6 @@
     font-weight: bold;
 }
 
-/* Icon on the IMPORT card in the playlist grid (music note with a small +). */
-.import-music-badge {
-    position: relative;
-    display: inline-block;
-    line-height: 1;
-}
-
-.import-music-badge-plus {
-    position: absolute;
-    top: -6px;
-    left: -8px;
-    font-size: 13px;
-    font-weight: bold;
-    color: var(--accent-color);
-    line-height: 1;
-}
-
 /* Red error text in the import popup (for example 'Invalid link'). */
 .import-error-msg {
     font-size: 7px;
@@ -285,7 +268,7 @@
 /* ---- UI size below 100% (settings > UI SIZE) ----
    Then a text line can be 1 screen pixel lower than the letters, and a box that cuts its content
    (overflow: hidden, or a text box) cuts the top pixel row of the letters (O looks like U, f like t).
-   These boxes get 2px more room inside, and the same 2px is taken back outside, so at 100% nothing moves. */
+   These boxes get 4px more room inside (2px was not enough at 85% and 90%), and the same 4px is taken back outside, so at 100% nothing moves. */
 .row-title,
 #song-title,
 .sidebar-heading,
@@ -293,15 +276,10 @@
 .yt-meta-title,
 .import-log-name,
 .pip-title-text {
-    padding-top: 2px;
-    padding-bottom: 2px;
-    margin-top: -2px;
-    margin-bottom: -2px;
-}
-
-#queue-list .row-title {
-    margin-top: 0; /* has its own padding, so it has room already */
-    margin-bottom: 0;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    margin-top: -4px;
+    margin-bottom: -4px;
 }
 
 .pip-song-artist {
@@ -310,11 +288,10 @@
     margin-top: 0; /* was 2px: the 2px is now inside */
     margin-bottom: -2px;
 }
-
-/* Text boxes: a line of 10px (not 8px) and 1px less padding on top and bottom = same height as before. */
-#yt-search-input { line-height: 10px; padding: 9px 10px; }
-#playlist-search-input { line-height: 10px; padding: 5px 8px; }
-.modal-input { line-height: 10px; padding: 7px 10px; }
+/* Text boxes: a line of 14px (not 8px) and less padding on top and bottom = same height as before, and the letters are not cut at 85%. */
+#yt-search-input { line-height: 14px; padding: 8px 10px 6px; }
+#playlist-search-input { line-height: 14px; padding: 4px 20px 2px 8px; }
+.modal-input { line-height: 14px; padding: 6px 10px 4px; }
 .import-url-input { line-height: 10px; padding: 9px 12px; }
 
 /* Text boxes use the theme colors, the edge gets the accent color while you type. */
