@@ -15,6 +15,12 @@ let isPipMode = false;
 let isPipMuted = false;
 let pipPrevVol = 50;
 let pipSizePreset = 0;
+// The width the Mini Player had when it was closed (base size, without scale). The next time it opens with this size, not the default one.
+const PIP_WIDTH_KEY = 'pixel_pip_width';
+function savedPipWidth() {
+    const w = parseInt(localStorage.getItem(PIP_WIDTH_KEY), 10);
+    return w >= 210 && w <= 380 ? w : 290;
+}
 
 // Volume icons of the mute button (the same SVG was copied in 3 places before).
 const PIP_ICON_MUTED = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>';
@@ -99,6 +105,18 @@ async function syncPipTrackInfo(track) {
         el.pipCoverImg.onerror = () => fallbackYtThumb(el.pipCoverImg);
         el.pipCoverImg.src = coverUrl;
     }
+    // The same cover on the game screen (when the game is OFF it is shown with the record).
+    const screenCover = document.getElementById('screen-cover');
+    if (screenCover && coverUrl) {
+        const screenImg = document.getElementById('screen-cover-img');
+        // Same fallback as the Mini Player cover: YouTube sends a small grey 120x90 picture when the big one does not exist.
+        screenImg.onload = () => {
+            if (screenImg.naturalWidth === 120 && screenImg.naturalHeight === 90) fallbackYtThumb(screenImg);
+        };
+        screenImg.onerror = () => fallbackYtThumb(screenImg);
+        screenImg.src = coverUrl;
+        screenCover.classList.add('has-cover');
+    }
     if (el.pipAmbientGlow) {
         el.pipAmbientGlow.onload = () => {
             if (el.pipAmbientGlow.naturalWidth === 120 && el.pipAmbientGlow.naturalHeight === 90) {
@@ -178,7 +196,8 @@ function enterPipMode() {
     }
     ipcRenderer.send('set-always-on-top', true);
     // First make the window small, then show the Mini Player.
-    resizeThenSwitch(290, 340, 'pip-enter', () => {
+    const pipW = savedPipWidth();
+    resizeThenSwitch(pipW, Math.round(pipW * 340 / 290), 'pip-enter', () => {
         document.body.classList.add('pip-mode');
         if (el.playerContainer) el.playerContainer.style.display = 'none';
         if (el.pipPlayerContainer) el.pipPlayerContainer.style.display = 'flex';
@@ -191,12 +210,16 @@ function exitPipMode() {
     isPipMode = false;
     window.isPipActive = false;
     clearTimeout(playlistResizeTimeout);
+    // Remember the size of the Mini Player (it can be changed with the corner or the click on it).
+    const pipScale = ipcRenderer.sendSync('get-ui-scale') || 1;
+    localStorage.setItem(PIP_WIDTH_KEY, String(Math.round(window.outerWidth / pipScale)));
     ipcRenderer.send('set-always-on-top', false);
     // First make the window big, then show the main player.
     resizeThenSwitch(340, 545, 'pip-exit', () => {
         document.body.classList.remove('pip-mode');
         if (el.pipPlayerContainer) el.pipPlayerContainer.style.display = 'none';
         if (el.playerContainer) el.playerContainer.style.display = 'flex';
+        paintFill(el.vol); // the volume may have been changed in the Mini Player
         if (window.resumeGameLoop) window.resumeGameLoop();
     });
 }
