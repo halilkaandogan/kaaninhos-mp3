@@ -2,7 +2,7 @@
 // Runs in the renderer process (uses localStorage and ipcRenderer).
 // PlaylistManager keeps all user playlists and saves them.
 // Data shape:
-//   playlists = [{ id, name, tracks: [ { title, url, thumbnail, type, ... } ] }]
+//   playlists = [{ id, name, cover (optional, file address of the picture chosen by the user), tracks: [ { title, url, thumbnail, type, ... } ] }]
 //   activeId  = id of the playlist that is selected now
 // Saving: BOTH localStorage and a file (playlists.json in the Electron userData folder).
 // Covers are NOT saved inside playlists.json (see 'Cover files' below).
@@ -10,7 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { ipcRenderer } = require('electron');
+const { ipcRenderer, nativeImage } = require('electron');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 
@@ -45,6 +45,28 @@ function dataUrlToFile(dataUrl, coversDir) {
     }
 }
 
+// A picture chosen by the user for a playlist card: cut to a square, made 256 px at most (a big photo would
+// fill the memory when it is shown), saved in the covers folder. Returns its file:// address, or null if it fails.
+function pictureToCover(filePath, coversDir) {
+    try {
+        if (typeof filePath !== 'string' || !fs.statSync(filePath).isFile() || fs.statSync(filePath).size > 30 * 1024 * 1024) return null;
+        let image = nativeImage.createFromPath(filePath);
+        if (image.isEmpty()) return null;
+        const { width, height } = image.getSize();
+        const side = Math.min(width, height);
+        image = image.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side });
+        if (side > 256) image = image.resize({ width: 256, height: 256, quality: 'good' });
+        const buffer = image.toJPEG(88);
+        const name = crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 20) + '.jpg';
+        fs.mkdirSync(coversDir, { recursive: true });
+        fs.writeFileSync(path.join(coversDir, name), buffer);
+        return pathToFileURL(path.join(coversDir, name)).href;
+    } catch (e) {
+        console.error('Error making the playlist cover', e);
+        return null;
+    }
+}
+
 // Goes through all tracks and changes every base64 cover to a file address (in place).
 // Returns how many covers were changed.
 function moveCoversToFiles(playlists, coversDir) {
@@ -69,6 +91,7 @@ function removeUnusedCovers(playlists, coversDir) {
         if (!fs.existsSync(coversDir)) return;
         const used = new Set();
         for (const p of playlists) {
+            if (typeof p.cover === 'string' && p.cover.startsWith('file:')) used.add(path.basename(decodeURIComponent(p.cover)));
             for (const t of p.tracks) {
                 if (typeof t.thumbnail === 'string' && t.thumbnail.startsWith('file:')) {
                     used.add(path.basename(decodeURIComponent(t.thumbnail)));
@@ -174,6 +197,41 @@ class PlaylistManager {
         this.playlists.push({ id, name, tracks: [] });
         this.save();
         return id;
+    }
+
+    // Own cover of a playlist card. filePath = a picture file, or null = go back to the covers of the songs.
+    // Returns false if the picture cannot be used.
+    setCover(id, filePath) {
+        const p = this.getPlaylist(id);
+        if (!p) return false;
+        if (filePath) {
+            const url = pictureToCover(filePath, this.coversDir);
+            if (!url) return false;
+            p.cover = url;
+        } else {
+            delete p.cover;
+        }
+        this.save();
+        return true;
+    }
+
+    // Same as setCover, but the picture is on the internet (https only, 5 MB at most). Used by the Spotify import.
+    // Fails quietly: the card then simply keeps the covers of its songs.
+    setCoverFromUrl(id, url) {
+        if (typeof url !== 'string' || !/^https:\/\//i.test(url)) return;
+        const tmp = path.join(require('os').tmpdir(), 'kaaninho-cover-' + Date.now() + '.img');
+        const done = () => { try { fs.unlinkSync(tmp); } catch (e) { } };
+        require('https').get(url, { timeout: 10000 }, (res) => {
+            if (res.statusCode !== 200) { res.resume(); return; }
+            const chunks = [];
+            let size = 0;
+            res.on('data', (c) => { size += c.length; if (size > 5 * 1024 * 1024) res.destroy(); else chunks.push(c); });
+            res.on('end', () => {
+                if (size > 5 * 1024 * 1024) return;
+                try { fs.writeFileSync(tmp, Buffer.concat(chunks)); this.setCover(id, tmp); } catch (e) { }
+                done();
+            });
+        }).on('error', () => { });
     }
 
     // Delete a playlist. Cannot delete the last one (returns false).
