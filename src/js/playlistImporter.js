@@ -80,6 +80,10 @@ class PlaylistImporter {
             playlistTitle = titleMatch[1].replace(/\s*\|\s*Spotify/i, '').replace(/^Spotify\s*[-–]\s*/i, '').trim();
         }
 
+        // The picture of the playlist (og:image), used as the card cover.
+        const coverMatch = html.match(/<meta[^>]*property="og:image"[^>]*content="([^"]+)"/i);
+        const cover = coverMatch ? coverMatch[1].replace(/&amp;/g, '&') : '';
+
         let tracks = [];
 
         // Way 1 (main way): JSON inside <script id="__NEXT_DATA__"> - has the full track list
@@ -159,7 +163,7 @@ class PlaylistImporter {
             }
         }
 
-        return { title: playlistTitle || 'Spotify', tracks };
+        return { title: playlistTitle || 'Spotify', tracks, cover };
     }
 
     // Change ISO 8601 duration (example "PT3M45S") to seconds. Returns 0 if empty/wrong.
