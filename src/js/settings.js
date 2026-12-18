@@ -214,7 +214,8 @@ function addAudioResetButton(page, settings) {
         slider.max = setting.max;
         slider.step = setting.step;
         slider.value = audioAmounts[setting.key];
-        slider.oninput = () => setAudioAmount(setting, Number(slider.value));
+        paintFill(slider);
+        slider.oninput = () => { paintFill(slider); setAudioAmount(setting, Number(slider.value)); };
         slider.onchange = saveAudioAmounts;
 
         row.appendChild(head);
@@ -346,12 +347,12 @@ async function runYtDlpUpdate() {
     page.appendChild(ytDlpStatusText);
 })();
 
-// ---- Visual page: button style (classic or retro) ----
+// ---- Visual page: button style (classic, retro or soft) ----
 // The choice is saved. CSS reads data-buttons on <html> (classic = no attribute).
 const buttonStyleButtons = document.querySelectorAll('#button-style-choice button');
 
 function applyButtonStyle(style) {
-    if (style === 'retro') document.documentElement.setAttribute('data-buttons', 'retro');
+    if (style === 'retro' || style === 'soft') document.documentElement.setAttribute('data-buttons', style);
     else document.documentElement.removeAttribute('data-buttons');
     buttonStyleButtons.forEach(b => b.classList.toggle('selected', b.dataset.style === style));
 }
@@ -359,10 +360,12 @@ function applyButtonStyle(style) {
 buttonStyleButtons.forEach(b => {
     b.onclick = () => {
         applyButtonStyle(b.dataset.style);
+        paintFill(el.progressBar); // SOFT shows the wave, so the picture must be made
         localStorage.setItem('pixel_button_style', b.dataset.style);
     };
 });
-applyButtonStyle(localStorage.getItem('pixel_button_style') === 'retro' ? 'retro' : 'classic');
+const savedButtonStyle = localStorage.getItem('pixel_button_style');
+applyButtonStyle(savedButtonStyle === 'retro' || savedButtonStyle === 'soft' ? savedButtonStyle : 'classic');
 
 // ---- Visual page: basketball game on/off ----
 // OFF = the game loop is stopped (saves CPU) and the app icon is shown instead (CSS: data-game="off" on <html>).
@@ -763,3 +766,19 @@ function makeSlider(row) {
     new ResizeObserver(placeSelected).observe(row);
 }
 document.querySelectorAll('.settings-choice').forEach(makeSlider);
+
+// ---- Visual page: PROGRESS WAVE (the drawing is CSS in controls.css, the picture is made in renderer.js) ----
+const waveButtons = document.querySelectorAll('#wave-choice button');
+function setWave(on) {
+    if (on) document.documentElement.setAttribute('data-wave', 'on');
+    else document.documentElement.removeAttribute('data-wave');
+    waveButtons.forEach(b => b.classList.toggle('selected', (b.dataset.wave === 'on') === on));
+    paintFill(el.progressBar);
+}
+waveButtons.forEach(b => {
+    b.onclick = () => {
+        localStorage.setItem('pixel_wave', b.dataset.wave);
+        setWave(b.dataset.wave === 'on');
+    };
+});
+setWave(localStorage.getItem('pixel_wave') !== 'off'); // nothing saved yet = ON
