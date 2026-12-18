@@ -42,7 +42,7 @@ const COVER_EXTENSIONS = ['.mp3', '.m4a', '.mp4', '.aac'];
 // ---- User scale choice (settings panel > UI SIZE) ----
 // uiScalePref = a number like 1.05 (1 = 100%). The user changes it with the + and - buttons in the settings panel.
 // It is saved in settings.json in the userData folder, and main.js reads it BEFORE the window is made,
-// so the app opens in the right size. Base window size: 545 = normal height, 635 = widest layout (with the side panel open).
+// so the app opens in the right size. Base window size: 545 = normal height, 667 = widest layout (with the side panel open).
 // If you change the base window size in the app, update these two numbers too.
 const SETTINGS_FILE = path.join(USER_DATA_PATH, 'settings.json');
 const UI_SCALE_MIN = 0.85;
@@ -73,7 +73,7 @@ function saveUiScalePref() {
 // (95% of the work area, also with the side panel open), so a big choice on a small screen does not push the window out.
 function resolveScale(display) {
   const workArea = display && display.workAreaSize ? display.workAreaSize : { width: 1920, height: 1080 };
-  const fit = Math.min((workArea.height * 0.95) / 545, (workArea.width * 0.95) / 635);
+  const fit = Math.min((workArea.height * 0.95) / 545, (workArea.width * 0.95) / 667);
   const fitRounded = Math.floor(fit * 20) / 20;
   return Math.max(0.65, Math.min(uiScalePref, fitRounded));
 }
@@ -502,7 +502,7 @@ ipcMain.handle('import-spotify-tracks', async (event, url) => {
     if (Array.isArray(result)) {
       return { success: true, tracks: result, title: 'Spotify' };
     }
-    return { success: true, tracks: result.tracks || [], title: result.title || 'Spotify' };
+    return { success: true, tracks: result.tracks || [], title: result.title || 'Spotify', cover: result.cover || '' };
   } catch (e) {
     return { success: false, error: e.message };
   }
