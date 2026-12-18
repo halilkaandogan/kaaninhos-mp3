@@ -1,17 +1,92 @@
 // playlistsUI.js = the playlists panel: grid of cards, songs of one playlist, search, heart button, add-to-playlist popup.
 // Moved out of renderer.js. This is a normal script (not a module), loaded after renderer.js, so it uses its names.
 
+// ---- Covers on the playlist cards ----
+// A card shows the covers of its first songs: 4 or more different covers = a 2x2 collage, fewer = the first cover alone,
+// none = the 🎵 emoji. A picture is loaded only while its card is near the screen, and dropped again when the card
+// goes far away (the scrolling box is the grid view), so many playlists never keep many pictures in memory.
+const cardCoverObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+        const img = entry.target;
+        if (entry.isIntersecting) {
+            if (!img.getAttribute('src')) img.src = img.dataset.src;
+        } else if (img.getAttribute('src')) {
+            img.removeAttribute('src');
+        }
+    }
+}, { root: el.playlistsGridView, rootMargin: '120px 0px' });
+
+// A YouTube picture: the 16:9 one (320x180) has no black bars and is small, so it loads fast and needs little memory.
+// (The normal one is 4:3 with black bars on the top and the bottom.) The long part after "?" is only for the big picture.
+function smallCoverUrl(url) {
+    const match = /^(https?:\/\/[^/]*ytimg\.com\/vi\/[^/]+\/)/.exec(String(url));
+    return match ? match[1] + 'mqdefault.jpg' : String(url);
+}
+
+// Up to 4 different covers from the first songs (looks at 60 songs at most, so a big list stays fast).
+function playlistCovers(p) {
+    const found = [];
+    for (let i = 0; i < p.tracks.length && i < 60 && found.length < 4; i++) {
+        const cover = p.tracks[i].thumbnail;
+        if (cover && !found.includes(cover)) found.push(cover);
+    }
+    return found;
+}
+
+// The cover of a playlist as { cls, inner }: cls = 'blank' (no cover yet), 'cover' (one picture) or 'cover collage' (4 pictures),
+// inner = the html inside. The addresses are in data-src (the card loads them lazily, the edit popup at once).
+// auto = true ignores the picture chosen by the user (what AUTO would give).
+function playlistCoverView(p, auto = false) {
+    const covers = p.cover && !auto ? [p.cover] : playlistCovers(p);
+    if (covers.length === 0) return { cls: 'blank', inner: '🎵' };
+    const shown = covers.length >= 4 ? covers : covers.slice(0, 1);
+    // A collage uses the small YouTube pictures (4 small ones); one cover is shown large, so it uses the normal picture.
+    const images = shown.map(c => '<img alt="" draggable="false" data-src="' + escapeHtml(smallCoverUrl(c)) + '">').join('');
+    return { cls: 'cover' + (shown.length === 4 ? ' collage' : ''), inner: images };
+}
+
+// The picture part of a card.
+function playlistCardIcon(p) {
+    const view = playlistCoverView(p);
+    return '<div class="playlist-card-icon ' + view.cls + '">' + view.inner + '</div>';
+}
+
+// The edit popup of a playlist: name, cover (picture on the left, PICK / AUTO) and DELETE (asks first).
+// afterSave runs when the popup is saved, afterDelete when the playlist is deleted.
+function openPlaylistEditor(p, afterSave, afterDelete) {
+    showPrompt("Edit details", p.name, (newName, coverChange) => {
+        if (newName && newName.trim()) {
+            p.name = newName.trim().substring(0, 12);
+            playlistMgr.save();
+        }
+        // A picture chosen in the popup, or AUTO (back to the covers of the songs).
+        if (coverChange && !playlistMgr.setCover(p.id, coverChange === 'auto' ? null : coverChange)) {
+            showCustomAlert("This picture cannot be used.", "Error");
+        }
+        afterSave();
+    }, 12, {
+        view: playlistCoverView(p),
+        autoView: playlistCoverView(p, true),
+        onDelete: () => showConfirm(`Delete '${p.name}'?`, (confirmed) => {
+            if (!confirmed) return;
+            if (!playlistMgr.deletePlaylist(p.id)) showCustomAlert("Cannot delete the last playlist!", "Error");
+            else afterDelete();
+        })
+    });
+}
+
 // ---- Playlists UI ----
 // Draw the grid of playlist cards. First two cards are special: '+' (new) and IMPORT.
 // Playlist names are cut to 12 characters (UI is small).
 // Drag and drop: drag a playlist card to change the order, or drop files / a YouTube song on a card to add them.
 // Names are cleaned with escapeHtml before they go into innerHTML.
 function renderPlaylistsGrid() {
+    cardCoverObserver.disconnect();
     el.playlistsGrid.innerHTML = '';
 
     const addCard = document.createElement('div');
-    addCard.className = 'playlist-card';
-    addCard.innerHTML = '<div class="playlist-card-icon">+</div><div class="playlist-card-title">NEW PLAYLIST</div>';
+    addCard.className = 'playlist-card action';
+    addCard.innerHTML = '<div class="playlist-card-title">+ NEW LIST</div>';
     addCard.ondragover = (e) => { e.preventDefault(); addCard.classList.add('drag-over'); };
     addCard.ondragleave = () => addCard.classList.remove('drag-over');
     addCard.ondrop = (e) => {
@@ -47,8 +122,8 @@ function renderPlaylistsGrid() {
 
     // IMPORT card -> opens the import popup
     const importCard = document.createElement('div');
-    importCard.className = 'playlist-card';
-    importCard.innerHTML = '<div class="playlist-card-icon"><span class="import-music-badge"><span class="import-music-badge-plus">+</span><span>🎵</span></span></div><div class="playlist-card-title">IMPORT</div>';
+    importCard.className = 'playlist-card action';
+    importCard.innerHTML = '<div class="playlist-card-title">IMPORT <svg class="import-icon" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M6 1v6.5M3 5l3 3 3-3M1.5 10.5h9"/></svg></div>';
     importCard.onclick = () => {
         if (isPlaylistDragging) return;
         openImportModal();
@@ -58,13 +133,11 @@ function renderPlaylistsGrid() {
     // One card for every playlist (can be edited with the pencil, deleted with the X, dragged)
     playlistMgr.getAllPlaylists().forEach((p, index) => {
         const card = document.createElement('div');
-        card.className = 'playlist-card';
+        card.className = 'playlist-card tile';
         card.draggable = true;
         
         card.innerHTML = `
-            <button class="card-action-btn edit" title="Rename">✏️</button>
-            <button class="card-action-btn delete" title="Delete">❌</button>
-            <div class="playlist-card-icon">🎵</div>
+            ${playlistCardIcon(p)}
             <div class="playlist-card-title">${escapeHtml(p.name)}</div>
             <div class="playlist-card-count">${p.tracks.length} tracks</div>
         `;
@@ -99,36 +172,18 @@ function renderPlaylistsGrid() {
             }
         };
 
-        // Click on the card: pencil = rename, X = delete (asks first), else open the playlist
-        card.onclick = (e) => {
+        // Click on the card: open the playlist. (Name, cover and delete are in the pencil inside the playlist.)
+        card.onclick = () => {
             if (isPlaylistDragging) return;
-            if (e.target.classList.contains('edit')) {
-                showPrompt("Rename Playlist:", p.name, (newName) => {
-                    if (newName && newName.trim()) {
-                        p.name = newName.trim().substring(0, 12);
-                        playlistMgr.save();
-                        renderPlaylistsGrid();
-                    }
-                }, 12);
-                return;
-            }
-            if (e.target.classList.contains('delete')) {
-                showConfirm(`Delete '${p.name}'?`, (confirmed) => {
-                    if (confirmed) {
-                        if (!playlistMgr.deletePlaylist(p.id)) {
-                            showCustomAlert("Cannot delete the last playlist!", "Error");
-                        }
-                        renderPlaylistsGrid();
-                    }
-                });
-                return;
-            }
-
             playlistMgr.setActive(p.id);
             openPlaylistDetail();
         };
 
         el.playlistsGrid.appendChild(card);
+        card.querySelectorAll('.cover img').forEach(img => {
+            img.onerror = () => { img.style.visibility = 'hidden'; }; // no internet, or the file is gone: the plain box stays
+            cardCoverObserver.observe(img);
+        });
     });
 }
 
@@ -149,6 +204,13 @@ function openPlaylistsGrid() {
 
 el.backToGridBtn.onclick = openPlaylistsGrid;
 
+// The pencil in the open playlist: the same edit popup as on the card.
+el.playlistEditBtn.onclick = () => {
+    const p = playlistMgr.getPlaylist(playlistMgr.activeId);
+    if (!p) return;
+    openPlaylistEditor(p, () => { el.currentPlaylistTitle.innerText = p.name; }, openPlaylistsGrid);
+};
+
 // Draw the songs of the ACTIVE playlist. Current song has the 'current' class (color + a ▶️ from CSS).
 // Each row: click = play, ➕ = add to queue, ✏️ = rename, ❌ = remove. Rows can be dragged to reorder.
 // Search box: only the songs whose name has the typed text are shown (the numbers stay the real place in the list).
@@ -159,6 +221,8 @@ function renderPlaylistDetail() {
 
     el.currentPlaylistTitle.innerText = activeP.name;
     el.favList.innerHTML = '';
+    // Width of the number column: as wide as the biggest number (3 songs = 1 digit, 120 songs = 3 digits).
+    el.playlistDetailView.style.setProperty('--num-width', (String(activeP.tracks.length).length * 8) + 'px');
     const filter = el.playlistSearchInput.value.trim().toLowerCase();
     el.playlistSearchClear.style.visibility = filter ? 'visible' : 'hidden';
 
@@ -182,7 +246,8 @@ function renderPlaylistDetail() {
         const isCurrent = (currentTrackData && currentTrackData.url === track.url);
 
         div.innerHTML = `
-            <div class="row-title${isCurrent ? ' current' : ''}">${index + 1}. ${escapeHtml(track.title)}</div>
+            <div class="row-num">${index + 1}</div>
+            <div class="row-title${isCurrent ? ' current' : ''}">${escapeHtml(track.title)}</div>
             <div class="row-buttons">
                 <button class="row-btn add-queue-btn" title="Add to Queue">➕</button>
                 <button class="row-btn edit-track-btn" title="Rename">✏️</button>
@@ -262,7 +327,7 @@ function markCurrentRow() {
     const url = currentTrackData ? currentTrackData.url : null;
     for (const row of el.favList.children) {
         if (!row.trackUrl) continue;
-        const title = row.firstElementChild;
+        const title = row.querySelector('.row-title');
         const isCurrent = row.trackUrl === url;
         if (title.classList.contains('current') !== isCurrent) title.classList.toggle('current', isCurrent);
     }
