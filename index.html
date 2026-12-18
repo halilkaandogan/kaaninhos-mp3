@@ -73,6 +73,11 @@
                 <div class="screen-frame">
                     <div class="display-box" id="water-game-container">
                         <canvas id="game-canvas"></canvas>
+                        <!-- Song cover with a record coming out of it. Shown only when the game is OFF and a song is loaded (settings.js, miniPlayer.js). -->
+                        <div id="screen-cover" class="screen-cover">
+                            <div class="vinyl"></div>
+                            <img id="screen-cover-img" class="screen-cover-img" alt="">
+                        </div>
                         <!-- Shown instead of the game when the game is turned off in the settings (saves CPU). -->
                         <img id="game-frozen-icon" class="game-frozen-icon" src="assets/icon.png" alt="">
                     </div>
@@ -100,7 +105,11 @@
                     <button id="ab-btn" title="A-B loop: click to set A">A-B</button>
                     <span id="duration">0:00</span>
                 </div>
-                <input type="range" id="progress-bar" value="0" min="0" max="100" step="0.1">
+                <!-- Wave picture behind the bar: only drawn when settings > PROGRESS WAVE is ON (data-wave on <html>). -->
+                <div class="progress-wrap" id="progress-wrap">
+                    <div class="progress-wave"></div>
+                    <input type="range" id="progress-bar" value="0" min="0" max="100" step="0.1">
+                </div>
 
                 <!-- Main buttons. Careful with the names:
        fav-btn = heart (opens the 'add to playlist' popup)
@@ -258,6 +267,8 @@
                         <div class="sidebar-header">
                             <button id="back-to-grid-btn" class="sidebar-back-btn">&lt;</button>
                             <h3 id="current-playlist-title" class="sidebar-heading">List Name</h3>
+                            <!-- Rename, choose the cover or delete this playlist (playlistsUI.js). -->
+                            <button id="playlist-edit-btn" class="sidebar-back-btn" title="Name, cover, delete">✏️</button>
                         </div>
                         <!-- Search inside the open playlist (renderer.js). × clears it. -->
                         <div class="playlist-search">
@@ -328,8 +339,9 @@
                 <!-- Button style: settings.js saves the choice and sets data-buttons on <html> (see the RETRO BUTTON STYLE part in settings.css). -->
                 <div class="settings-title">BUTTON STYLE</div>
                 <div class="settings-choice" id="button-style-choice">
-                    <button data-style="classic">CLASSIC</button>
+                    <button data-style="classic">BASIC</button>
                     <button data-style="retro">RETRO</button>
+                    <button data-style="soft">SOFT</button>
                 </div>
                 <!-- Basketball game: OFF stops the game loop (less CPU) and shows the app icon instead. -->
                 <div class="settings-title">BASKET GAME</div>
@@ -354,6 +366,12 @@
                     <button data-scroll="off">OFF</button>
                     <button data-scroll="slow">SLOW</button>
                     <button data-scroll="fast">FAST</button>
+                </div>
+                <!-- The progress bar becomes a row of bars, a different picture for every song (settings.js, renderer.js, controls.css). -->
+                <div class="settings-title">PROGRESS WAVE</div>
+                <div class="settings-choice" id="wave-choice">
+                    <button data-wave="on">ON</button>
+                    <button data-wave="off">OFF</button>
                 </div>
                 <!-- UI size: - and + change the size in steps of 5%. main.js saves it (settings.json), so it is used at the next start too. -->
                 <div class="settings-title">UI SIZE</div>
@@ -380,8 +398,21 @@
     <div id="custom-prompt-modal" class="custom-modal hidden">
         <div class="custom-modal-content">
             <h3 id="prompt-title" class="modal-title">Name</h3>
-            <input type="text" id="prompt-input" class="modal-input" />
+            <div class="prompt-main">
+                <!-- Only when a playlist is edited (renderer.js, showPrompt): the cover as it will be. A click chooses a picture. -->
+                <div id="prompt-cover-preview" class="prompt-cover-preview hidden" title="Choose a picture"></div>
+                <div class="prompt-fields">
+                    <input type="text" id="prompt-input" class="modal-input" />
+                    <div id="prompt-cover-row" class="prompt-cover-row hidden">
+                        <button id="prompt-cover-pick" class="modal-btn" title="Choose a picture"><span>PICK</span></button>
+                        <button id="prompt-cover-auto" class="modal-btn" title="Use the covers of the songs"><span>AUTO</span></button>
+                    </div>
+                </div>
+            </div>
+            <input type="file" id="prompt-cover-file" accept="image/*" hidden>
             <div class="modal-actions">
+                <!-- Only when a playlist is edited. Asks "Delete?" first. -->
+                <button id="prompt-delete" class="modal-btn modal-btn-danger hidden"><span>DELETE</span></button>
                 <button id="prompt-ok" class="modal-btn modal-btn-ok"><span>SAVE</span></button>
                 <button id="prompt-cancel" class="modal-btn"><span>CANCEL</span></button>
             </div>
