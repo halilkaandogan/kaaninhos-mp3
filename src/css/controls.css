@@ -14,10 +14,16 @@ input[type=range] {
     background: transparent;
 }
 
+/* Thin bar. The played part (progress bar) or the loud part (volume) has the accent color: --fill is set by paintFill() in renderer.js. */
 input[type=range]::-webkit-slider-runnable-track {
-    height: 6px;
-    background: var(--border-color);
-    border-radius: 10px;
+    height: 4px;
+    background: linear-gradient(to right, var(--accent-color) var(--fill, 0%), var(--border-color) var(--fill, 0%));
+    border-radius: 2px;
+}
+
+[data-buttons="retro"] input[type=range]::-webkit-slider-runnable-track {
+    border-radius: 1px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.22);
 }
 
 input[type=range]::-webkit-slider-thumb {
@@ -27,8 +33,52 @@ input[type=range]::-webkit-slider-thumb {
     border-radius: 50%;
     background: var(--light-bg);
     border: var(--b3) solid var(--border-color);
-    margin-top: -4px;
+    margin-top: -5px;
     cursor: pointer;
+}
+
+/* ---- PROGRESS WAVE (settings > VISUAL > PROGRESS WAVE, data-wave on <html>) ----
+   The bar becomes a row of thin bars of different heights, one picture for every song (made from the name of the song, it is not the real
+   sound: see buildWaveMask in renderer.js). The played part has the accent color, the rest is faded. The picture is made one time per
+   song and used as a mask, so while the song plays only the color border moves. A click or drag on the wave jumps there (renderer.js). */
+.progress-wrap {
+    position: relative;
+}
+
+.progress-wave {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 20px;
+    margin-top: -10px;
+    pointer-events: none;
+    background: linear-gradient(to right, var(--accent-color) var(--wave-pct, 0%), color-mix(in srgb, var(--border-color) 55%, transparent) var(--wave-pct, 0%));
+    -webkit-mask: var(--wave-mask) 0 center / 100% 100% no-repeat;
+}
+
+[data-wave="on"] .progress-wave,
+[data-buttons="soft"] .progress-wave {
+    display: block;
+}
+
+[data-wave="on"] .progress-wrap,
+[data-buttons="soft"] .progress-wrap {
+    height: 20px;
+    margin: -3px 0;
+    cursor: pointer;
+}
+
+/* The real slider is only a hidden helper in this mode: the wave handles the mouse. */
+[data-wave="on"] #progress-bar,
+[data-buttons="soft"] #progress-bar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 20px;
+    opacity: 0;
+    pointer-events: none;
 }
 
 /* Time texts under the progress bar (current time left, duration right) and the A-B loop button in the middle. */
@@ -43,6 +93,8 @@ input[type=range]::-webkit-slider-thumb {
 
 /* A-B loop button. The negative margin keeps the row as high as before. .half = only A is set, .active = loop is on. */
 #ab-btn {
+    position: relative;
+    top: -6px;
     margin: -3px 0;
     padding: 2px 5px;
     font-family: inherit;
