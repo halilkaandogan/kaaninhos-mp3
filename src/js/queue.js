@@ -19,11 +19,12 @@ function addToQueue(track) {
 function renderQueue() {
     if (!el.queueList) return;
     el.queueList.innerHTML = '';
+    el.queueContainer.style.setProperty('--num-width', (String(queue.length).length * 8) + 'px');
 
     if (currentTrackData) {
         const div = document.createElement('div');
         div.className = 'yt-item';
-        div.innerHTML = `<div class="row-title current">${escapeHtml(currentTrackData.title)}</div>`;
+        div.innerHTML = `<div class="row-num"></div><div class="row-title current">${escapeHtml(currentTrackData.title)}</div>`;
         el.queueList.appendChild(div);
     }
 
@@ -37,8 +38,9 @@ function renderQueue() {
         div.className = 'yt-item';
         div.draggable = true;
         div.innerHTML = `
-            <div class="row-title">${index + 1}. ${escapeHtml(track.title)}</div>
-            <button class="row-btn delete-btn" title="Remove">❌</button>
+            <div class="row-num">${index + 1}</div>
+            <div class="row-title">${escapeHtml(track.title)}</div>
+            <div class="row-buttons"><button class="row-btn delete-btn" title="Remove">❌</button></div>
         `;
 
         div.ondragstart = (e) => {
