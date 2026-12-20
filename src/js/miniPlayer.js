@@ -129,7 +129,7 @@ async function syncPipTrackInfo(track) {
     if (el.pipSongTitle) {
         el.pipSongTitle.innerText = track.title || "kaaninho's mp3";
     }
-    if (el.pipSongArtist) el.pipSongArtist.innerText = (track.type === 'youtube' ? 'YouTube Music' : 'Local Audio');
+    if (el.pipSongArtist) el.pipSongArtist.innerText = (track.type === 'youtube' ? 'YouTube Music' : track.type === 'radio' ? 'Live Radio' : 'Local Audio');
     updatePipPlayIcon(player.isPlaying);
     checkFavStatus();
     syncPipFxStatus();
@@ -236,7 +236,7 @@ if (el.pipCloseBtn) el.pipCloseBtn.onclick = () => window.close();
 if (el.pipResizeGrip) {
     let isResizing = false;
     let startX = 0, startY = 0;
-    let startW = 0, startH = 0;
+    let startW = 0;
     let hasMoved = false;
 
     el.pipResizeGrip.addEventListener('mousedown', (e) => {
@@ -248,7 +248,6 @@ if (el.pipResizeGrip) {
         startX = e.screenX;
         startY = e.screenY;
         startW = window.outerWidth;
-        startH = window.outerHeight;
         // Ask for the scale only one time here (it is a sync call, too slow to do on every mouse move).
         const dragScale = ipcRenderer.sendSync('get-ui-scale') || 1;
         let pendingSize = null;
@@ -432,6 +431,10 @@ if (el.pipFxSpeed) el.pipFxSpeed.onclick = () => { el.speed.click(); syncPipFxSt
 if (el.pipFxReverb) el.pipFxReverb.onclick = () => { el.reverb.click(); syncPipFxStatus(); };
 if (el.pipFxBass) el.pipFxBass.onclick = () => { el.bass.click(); syncPipFxStatus(); };
 if (el.pipFx8d) el.pipFx8d.onclick = () => { el.btn8d.click(); syncPipFxStatus(); };
+['radio', 'vinyl'].forEach(mode => {
+    const b = document.getElementById('pip-fx-' + mode);
+    if (b) b.onclick = () => document.getElementById(mode + '-fx-btn').click(); // settings.js updates both buttons
+});
 if (el.pipFxMuffle) el.pipFxMuffle.onclick = () => { el.muffle.click(); syncPipFxStatus(); };
 
 // Keep the glow image (behind the Mini Player cover) always the same as the cover image, even if src is changed from other code.
