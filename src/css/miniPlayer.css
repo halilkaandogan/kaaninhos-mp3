@@ -25,7 +25,8 @@ body.pip-mode .app-wrapper {
 body.pip-mode .player-container,
 body.pip-mode .playlist-sidebar,
 body.pip-mode #playlist-sidebar,
-body.pip-mode #yt-panel {
+body.pip-mode #yt-panel,
+body.pip-mode #radio-panel {
     display: none !important;
     visibility: hidden !important;
     opacity: 0 !important;
@@ -172,6 +173,25 @@ body.pip-mode .pip-player-container {
     height: 100%;
     object-fit: cover;
 }
+
+/* Pixel radio on the cover while a station plays (the cover of a station is only the app icon). Same colors as .radio-screen. */
+.pip-radio {
+    display: none;
+    position: absolute;
+    inset: 0;
+    align-items: center;
+    justify-content: center;
+    background: var(--game-bg, linear-gradient(to bottom, #dcdcdc, #b0b0b0)); /* the GAME SCREEN color (game.js) */
+    pointer-events: none;
+    z-index: 1;
+}
+
+.radio-mode .pip-radio { display: flex; }
+.pip-radio svg { width: 62%; height: auto; }
+.pip-radio rect { fill: var(--border-color); }
+.pip-radio .radio-body { fill: var(--light-bg); stroke: var(--border-color); stroke-width: 1; }
+.pip-radio .radio-dial,
+.pip-radio .radio-wave rect { fill: var(--accent-color); }
 
 .pip-hover-overlay {
     position: absolute;
