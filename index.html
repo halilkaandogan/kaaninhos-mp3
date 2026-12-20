@@ -17,7 +17,7 @@
     <meta charset="UTF-8">
     <!-- Content Security Policy: only our own scripts can run (no inline script, no remote script).
          This blocks most XSS attacks. Images/audio can come from https, local files and data/blob. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' https: data: blob: file:; media-src 'self' https: blob: file:; font-src 'self' data: file:; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' https: data: blob: file:; media-src 'self' https: http: blob: file:; font-src 'self' data: file:; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>kaaninho's mp3</title>
     <!-- CSS files. Paths are relative to index.html. Keep this order. -->
     <link rel="stylesheet" href="src/css/themes.css">
@@ -58,6 +58,7 @@
                 <!-- Top left buttons: YT = open the YouTube search panel, LIST = open/close the side panel. -->
                 <button id="yt-toggle-btn" class="yt-icon-btn">YT</button>
                 <button id="list-toggle-btn" class="yt-icon-btn">LIST</button>
+                <button id="radio-toggle-btn" class="yt-icon-btn">RADIO</button>
             </div>
 
             <!-- Song title box. renderer.js changes the text of #song-title (LOADING..., ERROR, or the song name). -->
@@ -78,6 +79,20 @@
                             <div class="vinyl"></div>
                             <img id="screen-cover-img" class="screen-cover-img" alt="">
                         </div>
+                        <!-- A small pixel radio. Shown only when the game is OFF and a radio station plays (CSS: .radio-screen). -->
+                        <div class="radio-screen" aria-hidden="true">
+                            <svg viewBox="0 0 32 24" shape-rendering="crispEdges">
+                                <g><rect x="10" y="6" width="1" height="1"/><rect x="11" y="5" width="1" height="1"/><rect x="12" y="4" width="1" height="1"/><rect x="13" y="3" width="1" height="1"/><rect x="14" y="2" width="1" height="1"/></g>
+                                <g class="radio-wave"><rect x="17" y="2" width="1" height="3"/></g>
+                                <g class="radio-wave rw2"><rect x="19" y="1" width="1" height="5"/></g>
+                                <g class="radio-wave rw3"><rect x="21" y="0" width="1" height="7"/></g>
+                                <rect class="radio-body" x="2.5" y="7.5" width="27" height="14"/>
+                                <g><rect x="5" y="11" width="1" height="1"/><rect x="7" y="11" width="1" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="11" y="11" width="1" height="1"/><rect x="5" y="13" width="1" height="1"/><rect x="7" y="13" width="1" height="1"/><rect x="9" y="13" width="1" height="1"/><rect x="11" y="13" width="1" height="1"/><rect x="5" y="15" width="1" height="1"/><rect x="7" y="15" width="1" height="1"/><rect x="9" y="15" width="1" height="1"/><rect x="11" y="15" width="1" height="1"/><rect x="5" y="17" width="1" height="1"/><rect x="7" y="17" width="1" height="1"/><rect x="9" y="17" width="1" height="1"/><rect x="11" y="17" width="1" height="1"/></g>
+                                <rect class="radio-dial" x="15" y="10" width="12" height="3"/>
+                                <rect x="16" y="16" width="4" height="4"/>
+                                <rect x="22" y="16" width="4" height="4"/>
+                            </svg>
+                        </div>
                         <!-- Shown instead of the game when the game is turned off in the settings (saves CPU). -->
                         <img id="game-frozen-icon" class="game-frozen-icon" src="assets/icon.png" alt="">
                     </div>
@@ -95,6 +110,23 @@
                     <p class="yt-hint">SEARCH TO PLAY</p>
                 </div>
                 <button id="yt-close-btn">CLOSE PANEL</button>
+            </div>
+
+            <!-- Radio panel (src/js/radio.js). Same look as the YouTube panel. The list = stations from src/radio-stations.json + the ones the user added. -->
+            <div id="radio-panel" class="yt-panel hidden">
+                <div class="radio-head"><span class="radio-title">RADIO</span><span id="radio-count" class="radio-count"></span></div>
+                <div id="radio-list" class="yt-results-list"></div>
+                <!-- The form is hidden until + ADD STATION (or the pencil of a station) opens it. -->
+                <div id="radio-form" class="radio-add-box hidden">
+                    <input type="text" id="radio-name-input" placeholder="STATION NAME" maxlength="20" spellcheck="false">
+                    <input type="text" id="radio-url-input" placeholder="STREAM URL (MP3 / AAC / M3U8)" spellcheck="false">
+                    <div class="radio-form-btns">
+                        <button id="radio-add-btn">ADD STATION</button>
+                        <button id="radio-cancel-btn">CANCEL</button>
+                    </div>
+                </div>
+                <button id="radio-new-btn">+ ADD STATION</button>
+                <button id="radio-close-btn">CLOSE PANEL</button>
             </div>
 
             <!-- Controls: time texts, progress bar, buttons, volume, effects. -->
@@ -140,6 +172,9 @@
                 <div class="fx-grid">
                     <button class="fx-btn" id="slow-btn">SLOW</button>
                     <button class="fx-btn" id="speed-btn">SPEED</button>
+                    <!-- Only in radio mode, in the places of SLOW and SPEED. They set the SOUND MODE (settings.js, syncSoundFx). -->
+                    <button class="fx-btn" id="radio-fx-btn">RADIO</button>
+                    <button class="fx-btn" id="vinyl-fx-btn">VINYL</button>
                     <button class="fx-btn" id="reverb-btn">REVERB</button>
                     <button class="fx-btn" id="bass-btn">BASS</button>
                     <button class="fx-btn" id="8d-btn">8D</button>
@@ -168,7 +203,21 @@
             <!-- Cover image. The controls and the progress bar are only visible when the mouse is over this area (CSS :hover). -->
             <div class="pip-cover-wrapper" id="pip-cover-wrapper">
                 <img id="pip-cover-img" class="pip-cover-img" src="assets/icon.png" alt="Cover Art" referrerpolicy="no-referrer">
-                
+                <!-- The same pixel radio as on the game screen. Shown only while a radio station plays (CSS: body.radio-mode .pip-radio). -->
+                <div class="pip-radio" aria-hidden="true">
+                    <svg viewBox="0 0 32 24" shape-rendering="crispEdges">
+                        <g><rect x="10" y="6" width="1" height="1"/><rect x="11" y="5" width="1" height="1"/><rect x="12" y="4" width="1" height="1"/><rect x="13" y="3" width="1" height="1"/><rect x="14" y="2" width="1" height="1"/></g>
+                        <g class="radio-wave"><rect x="17" y="2" width="1" height="3"/></g>
+                        <g class="radio-wave rw2"><rect x="19" y="1" width="1" height="5"/></g>
+                        <g class="radio-wave rw3"><rect x="21" y="0" width="1" height="7"/></g>
+                        <rect class="radio-body" x="2.5" y="7.5" width="27" height="14"/>
+                        <g><rect x="5" y="11" width="1" height="1"/><rect x="7" y="11" width="1" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="11" y="11" width="1" height="1"/><rect x="5" y="13" width="1" height="1"/><rect x="7" y="13" width="1" height="1"/><rect x="9" y="13" width="1" height="1"/><rect x="11" y="13" width="1" height="1"/><rect x="5" y="15" width="1" height="1"/><rect x="7" y="15" width="1" height="1"/><rect x="9" y="15" width="1" height="1"/><rect x="11" y="15" width="1" height="1"/><rect x="5" y="17" width="1" height="1"/><rect x="7" y="17" width="1" height="1"/><rect x="9" y="17" width="1" height="1"/><rect x="11" y="17" width="1" height="1"/></g>
+                        <rect class="radio-dial" x="15" y="10" width="12" height="3"/>
+                        <rect x="16" y="16" width="4" height="4"/>
+                        <rect x="22" y="16" width="4" height="4"/>
+                    </svg>
+                </div>
+
                 <!-- Controls on the cover. Left: volume (mute + slider), shuffle, previous. Middle: play/pause. Right: next, loop, FX button. -->
                 <div class="pip-hover-overlay" id="pip-hover-overlay">
                     <div class="pip-controls-row">
@@ -206,6 +255,8 @@
                     <div class="pip-fx-popover hidden" id="pip-fx-popover">
                         <button class="pip-fx-btn" id="pip-fx-slow">SLOW</button>
                         <button class="pip-fx-btn" id="pip-fx-speed">SPEED</button>
+                        <button class="pip-fx-btn" id="pip-fx-radio">RADIO</button>
+                        <button class="pip-fx-btn" id="pip-fx-vinyl">VINYL</button>
                         <button class="pip-fx-btn" id="pip-fx-reverb">REVERB</button>
                         <button class="pip-fx-btn" id="pip-fx-bass">BASS</button>
                         <button class="pip-fx-btn" id="pip-fx-8d">8D</button>
@@ -532,6 +583,7 @@
     <script src="src/js/titleScroll.js"></script>
     <script src="src/js/miniPlayer.js"></script>
     <script src="src/js/playlistTools.js"></script>
+    <script src="src/js/radio.js"></script>
 </body>
 
 </html>
