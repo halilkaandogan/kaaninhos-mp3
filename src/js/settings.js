@@ -171,6 +171,7 @@ function addAudioResetButton(page, settings) {
     resetBtn.onclick = () => {
         settings.forEach(setting => {
             audioSliderRows[setting.key].slider.value = setting.def;
+            paintFill(audioSliderRows[setting.key].slider); // the blue part must move back too
             setAudioAmount(setting, setting.def);
         });
         saveAudioAmounts();
@@ -259,6 +260,16 @@ function buildChoiceRow(page, titleText, options, current, onPick, spaced = fals
         if (normal !== undefined) markEdited(label, value !== normal);
     };
     mark(current);
+    return (value) => { const x = buttons.find(y => y.value === value); if (x) x.b.click(); }; // choose a value from code
+}
+
+// The RADIO / VINYL buttons (main player + Mini Player) show the sound mode that is ON.
+function syncSoundFx() {
+    ['radio', 'vinyl'].forEach(mode => {
+        const on = player.retroMode === mode;
+        document.getElementById(mode + '-fx-btn').classList.toggle('active', on);
+        document.getElementById('pip-fx-' + mode).classList.toggle('active', on);
+    });
 }
 
 // ---- Audio page: sound mode, crossfade, end silence ----
@@ -268,10 +279,16 @@ function buildChoiceRow(page, titleText, options, current, onPick, spaced = fals
 
     const savedMode = localStorage.getItem('pixel_sound_mode') || 'off';
     player.setRetroMode(savedMode);
-    buildChoiceRow(page, 'SOUND MODE', [['off', 'OFF'], ['radio', 'RADIO'], ['vinyl', 'VINYL'], ['club', 'CLUB']], player.retroMode, (mode) => {
+    const pickSoundMode = buildChoiceRow(page, 'SOUND MODE', [['off', 'OFF'], ['radio', 'RADIO'], ['vinyl', 'VINYL'], ['club', 'CLUB']], player.retroMode, (mode) => {
         player.setRetroMode(mode);
         localStorage.setItem('pixel_sound_mode', mode);
+        syncSoundFx();
     }, true, true, 'off');
+    // RADIO and VINYL buttons of the effect grid (radio mode only, CSS). A second click on the same one = OFF.
+    ['radio', 'vinyl'].forEach(mode => {
+        document.getElementById(mode + '-fx-btn').onclick = () => pickSoundMode(player.retroMode === mode ? 'off' : mode);
+    });
+    syncSoundFx();
 
     if (![0, 3, 5].includes(crossfadeSeconds)) setCrossfade(0);
     buildChoiceRow(page, 'CROSSFADE', [[0, 'OFF'], [3, '3S'], [5, '5S']], crossfadeSeconds, setCrossfade);
