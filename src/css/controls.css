@@ -56,6 +56,7 @@ input[type=range]::-webkit-slider-thumb {
     pointer-events: none;
     background: linear-gradient(to right, var(--accent-color) var(--wave-pct, 0%), color-mix(in srgb, var(--border-color) 55%, transparent) var(--wave-pct, 0%));
     -webkit-mask: var(--wave-mask) 0 center / 100% 100% no-repeat;
+    mask: var(--wave-mask) 0 center / 100% 100% no-repeat;
 }
 
 [data-wave="on"] .progress-wave,
@@ -266,4 +267,130 @@ input[type=range]::-webkit-slider-thumb {
     background: var(--border-color);
     color: white;
     transform: scale(0.95);
+}
+
+/* ---- RADIO MODE (body.radio-mode, set by setRadioMode in renderer.js) ----
+   A live stream has no end and no speed, so these controls are removed and the rest is smaller and in the middle.
+   PREVIOUS and NEXT stay: they change the station (radioStep in radio.js).
+   SLOW and SPEED are removed too (RADIO and VINYL come in their places). In the Mini Player LOOP and SHUFFLE are removed too,
+   so the buttons stay close to PLAY: volume + previous on the left, next + FX on the right. */
+.radio-mode #loop-btn,
+.radio-mode #shuffle-btn,
+.radio-mode #fav-btn,
+.radio-mode #ab-btn,
+.radio-mode #duration,
+.radio-mode #local-file-btn,
+.radio-mode #slow-btn,
+.radio-mode #speed-btn,
+.radio-mode #pip-fx-slow,
+.radio-mode #pip-fx-speed,
+.radio-mode #pip-loop-btn,
+.radio-mode #pip-shuffle-btn {
+    display: none;
+}
+
+/* RADIO and VINYL (sound mode) take the places of SLOW and SPEED, so the effects stay 6 in radio mode. */
+#radio-fx-btn,
+#vinyl-fx-btn,
+#pip-fx-radio,
+#pip-fx-vinyl {
+    display: none;
+}
+
+.radio-mode #radio-fx-btn,
+.radio-mode #vinyl-fx-btn,
+.radio-mode #pip-fx-radio,
+.radio-mode #pip-fx-vinyl {
+    display: block;
+}
+
+.radio-mode .time-row { justify-content: center; }
+.radio-mode .main-btns { justify-content: center; gap: 18px; margin: 4px 0; }
+.radio-mode .play-shell { width: 48px; height: 48px; }
+.radio-mode #play-btn { width: 32px; height: 32px; font-size: 11px; }
+/* The volume row stays as in the normal mode: a box on each side of the slider. In the places of LOOP and SHUFFLE there are
+   MUTE (left, radio.js) and VOLUME UP (right, 100%). They look like the other small buttons (also in the RETRO and SOFT styles). */
+#radio-mute-btn,
+#radio-loud-btn {
+    display: none;
+    flex: none;
+    width: 32px;
+    height: 31px;
+    align-items: center;
+    justify-content: center;
+    background: var(--light-bg);
+    border: var(--b2) solid var(--border-color);
+    border-radius: 6px;
+    padding: 5px;
+    color: var(--text-color);
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+}
+
+#radio-mute-btn svg,
+#radio-loud-btn svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+}
+
+#radio-mute-btn.muted { color: var(--heart-color); }
+.radio-mode #radio-mute-btn,
+.radio-mode #radio-loud-btn { display: flex; }
+
+/* The full bar only says LIVE: it cannot be moved. */
+.radio-mode #progress-wrap,
+.radio-mode #pip-progress-bar {
+    pointer-events: none;
+}
+
+/* A red dot that blinks in front of LIVE (main player and Mini Player). */
+.radio-mode #current-time::before,
+.radio-mode #pip-current-time::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 4px;
+    vertical-align: 1px;
+    border-radius: 50%;
+    background: #ff4757;
+    animation: live-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes live-blink {
+    50% { opacity: 0.25; }
+}
+
+/* The station does not play: the red dot and the bars in the list freeze, the live spectrum and the waves of the pixel radio go away. */
+body:not(.radio-playing) #current-time::before,
+body:not(.radio-playing) #pip-current-time::before,
+body:not(.radio-playing) .radio-bars i {
+    animation-play-state: paused;
+}
+body:not(.radio-playing) .radio-spectrum,
+body:not(.radio-playing) .radio-wave {
+    visibility: hidden;
+}
+
+/* The live spectrum (radio.js) takes the place of the wave picture while a station plays. */
+.radio-spectrum {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 100%;
+    height: 14px;
+    margin-top: -7px;
+    pointer-events: none;
+}
+
+[data-wave="on"] .radio-mode .radio-spectrum,
+[data-buttons="soft"] .radio-mode .radio-spectrum {
+    display: block;
+}
+
+[data-wave="on"] .radio-mode .progress-wave,
+[data-buttons="soft"] .radio-mode .progress-wave {
+    display: none;
 }
