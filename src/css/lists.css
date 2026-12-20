@@ -454,7 +454,8 @@
 }
 
 
-#yt-close-btn {
+#yt-close-btn,
+#radio-close-btn {
     background: var(--border-color);
     border: none;
     padding: 10px;
@@ -473,4 +474,104 @@
 .import-icon {
     vertical-align: -2px;
     margin-left: 2px;
+}
+
+/* ---- RADIO PANEL (src/js/radio.js). The panel itself uses .yt-panel and .yt-results-list. ---- */
+.radio-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 0 4px;
+    font-size: 8px;
+}
+
+.radio-title { color: #2ecc71; font-size: 10px; }
+.radio-count { color: #7a6a81; }
+
+.radio-add-box {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.radio-add-box.hidden { display: none; }
+
+.radio-add-box input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 10px;
+    font-family: inherit;
+    font-size: 8px;
+    border: var(--b2) solid var(--border-color);
+    border-radius: 8px;
+    outline: none;
+    background: #fff;
+}
+
+.radio-form-btns { display: flex; gap: 5px; }
+
+#radio-add-btn,
+#radio-new-btn,
+#radio-cancel-btn {
+    border: var(--b2) solid var(--border-color);
+    padding: 9px;
+    font-family: inherit;
+    font-size: 8px;
+    cursor: pointer;
+    border-radius: 8px;
+    color: white;
+    background: #2ecc71;
+}
+
+#radio-add-btn { flex: 1; }
+#radio-cancel-btn { background: var(--light-bg); color: var(--border-color); }
+#radio-new-btn.hidden { display: none; }
+
+/* A station row is a .fav-item (same look and the same hover buttons as a song in a playlist). */
+.radio-item .row-title {
+    flex: 1;
+    min-width: 0;
+}
+
+.radio-item .row-title.current::before { content: none; }
+.radio-item.drag-over { box-shadow: 0 -2px 0 #2ecc71; }
+.radio-item .row-title.current { color: #1faa59; }
+
+/* Left of the name: a small dot, and 3 bars that move while this station plays. */
+.radio-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #cfc6d6;
+}
+
+.radio-bars {
+    flex: none;
+    display: flex;
+    align-items: flex-end;
+    gap: 1px;
+    width: 8px;
+    height: 8px;
+}
+
+.radio-bars i {
+    flex: 1;
+    background: #2ecc71;
+    animation: radio-bar 0.9s ease-in-out infinite;
+}
+
+.radio-bars i:nth-child(2) { animation-delay: -0.3s; }
+.radio-bars i:nth-child(3) { animation-delay: -0.6s; }
+
+@keyframes radio-bar {
+    0%, 100% { height: 25%; }
+    50% { height: 100%; }
+}
+
+.radio-empty {
+    text-align: center;
+    color: #7a6a81;
+    font-size: 8px;
+    margin-top: 20px;
 }
