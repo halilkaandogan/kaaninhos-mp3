@@ -42,12 +42,14 @@ function setGameColor(color) {
     if (color === 'default') {
         box.style.background = ''; // the grey from the CSS
         box.style.borderColor = '';
+        document.documentElement.style.removeProperty('--game-bg'); // the Mini Player uses the same background (miniPlayer.css)
         colors = GREY_COLORS;
     } else {
         const rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
         const bottom = rgb.map(v => Math.round(v * 0.8)); // a bit darker at the bottom, like the grey one
         box.style.background = 'linear-gradient(to bottom, ' + color + ', rgb(' + bottom.join(', ') + '))';
         box.style.borderColor = 'rgb(' + rgb.map(v => Math.round(v * 0.6)).join(', ') + ')'; // the edge in the same color
+        document.documentElement.style.setProperty('--game-bg', box.style.background);
         // How light the color is: 0 = black, 255 = white.
         const light = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
         if (light < 120) {
