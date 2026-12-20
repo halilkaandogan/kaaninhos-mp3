@@ -161,7 +161,7 @@ class AudioManager {
         source.connect(gain);
         gain.connect(this.eqLow);
         source.connect(this.analyser);
-        const deck = { audio, source, gain, fadeIn: 0, stopTimer: null };
+        const deck = { audio, source, gain, fadeIn: 0, stopTimer: null, hls: null };
         const isActive = () => this.decks[this.active] === deck;
 
         // Browser sometimes resets playbackRate when a new song loads,
@@ -189,7 +189,7 @@ class AudioManager {
         }));
 
         // Events for the other files: only from the active deck.
-        ['timeupdate', 'ended', 'error', 'playing', 'pause', 'loadedmetadata'].forEach(name => audio.addEventListener(name, () => {
+        ['timeupdate', 'ended', 'error', 'playing', 'pause', 'emptied', 'loadedmetadata'].forEach(name => audio.addEventListener(name, () => {
             if (!isActive()) return;
             (this.handlers[name] || []).forEach(cb => cb());
         }));
@@ -242,7 +242,7 @@ class AudioManager {
                 next.fadeIn = seconds;
                 old.audio.loop = false;
                 next.audio.loop = this.loopOn;
-                next.audio.src = url;
+                this._setSource(next, url);
                 this._applySpeed(next.audio);
                 return next.audio.play();
             }
@@ -251,7 +251,7 @@ class AudioManager {
             this._setDeckGain(old, 1);
             old.fadeIn = 0;
             this.audio.loop = this.loopOn;
-            this.audio.src = url;
+            this._setSource(this.decks[this.active], url);
             this._applySpeed();
         }
         return this.audio.play();
@@ -275,8 +275,7 @@ class AudioManager {
     unload() {
         this.pause();
         this.crossfadePending = 0;
-        this.audio.removeAttribute('src');
-        this.audio.load();
+        this._clearSource(this.decks[this.active]);
     }
 
     // Play if paused, pause if playing. Returns true if music is playing now.
@@ -312,9 +311,52 @@ class AudioManager {
         deck.fadeIn = 0;
         if (deck.audio.src) {
             deck.audio.pause();
-            deck.audio.removeAttribute('src');
-            deck.audio.load();
+            this._clearSource(deck);
         }
+    }
+
+    // ---- Source of a deck ----
+    // A normal link goes to audio.src. An HLS link (.m3u8, like some radio stations) is not played by Chromium alone,
+    // so the hls.js library feeds the <audio> element. The library (about 600 KB) is only loaded the first time an HLS link is played.
+    _setSource(deck, url) {
+        this._dropHls(deck);
+        if (/\.m3u8(\?|#|$)/i.test(url)) {
+            if (!AudioManager._Hls) AudioManager._Hls = require('hls.js/dist/hls.min.js');
+            const Hls = AudioManager._Hls;
+            if (Hls.isSupported()) {
+                // Small buffers (less memory), no worker (the page does not allow blob workers), no low latency mode.
+                // No subtitles (an audio stream has none, and the page does not allow the fake subtitle file of the library).
+                const hls = new Hls({ enableWorker: false, lowLatencyMode: false, maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 5,
+                    enableWebVTT: false, enableIMSC1: false, enableCEA708Captions: false });
+                deck.hls = hls;
+                // A broken stream gives the same 'error' event as a normal link (renderer.js and radio.js try again).
+                hls.on(Hls.Events.ERROR, (event, data) => {
+                    if (data.fatal && deck.hls === hls) deck.audio.dispatchEvent(new Event('error'));
+                });
+                // Kral Pop stays on its 64 kbps level: the 128 kbps one crackled (the user heard it).
+                // The level is found by its bitrate (the order of the levels is not the same every time). loadLevel = no automatic change.
+                if (url.includes('smil:kralpop')) hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
+                    const low = data.levels.reduce((best, level, i) => level.bitrate < data.levels[best].bitrate ? i : best, 0);
+                    hls.startLevel = hls.loadLevel = low;
+                });
+                hls.attachMedia(deck.audio);
+                hls.loadSource(url);
+                return;
+            }
+        }
+        deck.audio.src = url;
+    }
+
+    _clearSource(deck) {
+        this._dropHls(deck);
+        deck.audio.removeAttribute('src');
+        deck.audio.load();
+    }
+
+    _dropHls(deck) {
+        if (!deck.hls) return;
+        deck.hls.destroy();
+        deck.hls = null;
     }
 
     _setDeckGain(deck, value) {
