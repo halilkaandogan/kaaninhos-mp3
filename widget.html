@@ -38,6 +38,21 @@
 
         .cover { width: 36px; height: 36px; padding: 2px; box-sizing: border-box; border-radius: 9px; background: var(--accent); }
         #cover { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; background: #000; }
+        /* RADIO: a pixel radio takes the place of the cover (the cover of a station is only the app icon). The waves move only while it plays. */
+        .cover { position: relative; }
+        #radio { display: none; position: absolute; inset: 2px; border-radius: 7px; background: #1d1d24; align-items: center; justify-content: center; }
+        body.time-ring #radio { inset: 3px; }
+        #radio svg { width: 78%; height: auto; fill: #cfcfd8; }
+        #radio .body { fill: #2b2b35; stroke: #cfcfd8; stroke-width: 1; }
+        #radio .dial, #radio .wave rect { fill: var(--accent); }
+        #radio .wave { animation: wave 1.4s ease-in-out infinite paused; opacity: 0.6; }
+        #radio .w2 { animation-delay: 0.25s; }
+        #radio .w3 { animation-delay: 0.5s; }
+        body.playing #radio .wave { animation-play-state: running; }
+        body:not(.playing) #radio .wave { visibility: hidden; }
+        @keyframes wave { 0%, 100% { opacity: 0.15; } 40% { opacity: 1; } }
+        body.radio #radio { display: flex; }
+        body.radio #cover { visibility: hidden; }
         /* SONG TIME: RING = the frame of the cover fills with the song. */
         body.time-ring .cover { padding: 3px; background: conic-gradient(var(--accent) calc(var(--progress) * 1%), rgba(255, 255, 255, 0.22) 0); }
         body:not(.time-text) #time { display: none; }
@@ -89,7 +104,19 @@
             <div id="title"><span>kaaninho's mp3</span></div>
             <div id="time"></div>
         </a>
-        <a class="cover" href="#open" title="Open the player" draggable="false"><img id="cover" src="assets/icon.png" alt="" referrerpolicy="no-referrer"></a>
+        <a class="cover" href="#open" title="Open the player" draggable="false"><img id="cover" src="assets/icon.png" alt="" referrerpolicy="no-referrer">
+            <div id="radio" aria-hidden="true">
+                <svg viewBox="0 0 32 24" shape-rendering="crispEdges">
+                    <g><rect x="10" y="6" width="1" height="1"/><rect x="11" y="5" width="1" height="1"/><rect x="12" y="4" width="1" height="1"/><rect x="13" y="3" width="1" height="1"/><rect x="14" y="2" width="1" height="1"/></g>
+                    <g class="wave"><rect x="17" y="2" width="1" height="3"/></g>
+                    <g class="wave w2"><rect x="19" y="1" width="1" height="5"/></g>
+                    <g class="wave w3"><rect x="21" y="0" width="1" height="7"/></g>
+                    <rect class="body" x="2.5" y="7.5" width="27" height="14"/>
+                    <rect x="5" y="11" width="1" height="1"/><rect x="7" y="11" width="1" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="11" y="11" width="1" height="1"/><rect x="5" y="14" width="1" height="1"/><rect x="7" y="14" width="1" height="1"/><rect x="9" y="14" width="1" height="1"/><rect x="11" y="14" width="1" height="1"/><rect x="5" y="17" width="1" height="1"/><rect x="7" y="17" width="1" height="1"/><rect x="9" y="17" width="1" height="1"/><rect x="11" y="17" width="1" height="1"/>
+                    <rect class="dial" x="15" y="10" width="12" height="3"/>
+                    <rect x="16" y="16" width="4" height="4"/><rect x="22" y="16" width="4" height="4"/>
+                </svg>
+            </div></a>
         <div class="buttons">
             <a href="#prev" title="Previous" draggable="false"><svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zm15 0v14L9 12z"/></svg></a>
             <a href="#play-pause" id="play" title="Play / Pause" draggable="false">
@@ -145,7 +172,7 @@
             $('time').textContent = song.time;
             document.body.style.setProperty('--accent', song.accent);
             document.body.style.setProperty('--progress', song.progress);
-            document.body.className = song.classes + (song.playing ? ' playing' : '');
+            document.body.className = song.classes + (song.playing ? ' playing' : '') + (song.radio ? ' radio' : '');
             fitName();
         }
         function showCover(src) { $('cover').src = src; }
