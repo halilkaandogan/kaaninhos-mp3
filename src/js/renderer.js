@@ -360,6 +360,39 @@ el.listToggle.onclick = () => {
 // another song in the meantime, the old (slower) answer does not start the wrong song.
 let playRequestId = 0;
 
+// ---- Radio mode ----
+// A radio station is a live stream (type 'radio', see radio.js). It has no end, no speed and no next song,
+// so setRadioMode(true) puts body.radio-mode (CSS locks those buttons) and shows LIVE instead of the time.
+let radioModeOn = false;
+function isRadio() {
+    return !!currentTrackData && currentTrackData.type === 'radio';
+}
+function setRadioMode(on) {
+    if (on === radioModeOn) return;
+    radioModeOn = on;
+    document.body.classList.toggle('radio-mode', on);
+    el.restartBtn.title = on ? 'Previous station' : 'Previous';
+    el.addBtn.title = on ? 'Next station' : 'Next';
+    if (on) {
+        el.slow.classList.remove('active');
+        el.speed.classList.remove('active');
+        player.setSpeed('normal');
+        abStart = abEnd = null;
+        showAbState();
+        el.progressBar.value = 100; paintFill(el.progressBar); // a full bar = live
+        el.pipProgressBar.value = 100;
+        el.pipProgressBar.style.setProperty('--pip-prog-pct', '100%');
+        el.currTime.textContent = el.pipCurrTime.textContent = shownCurrTime = 'LIVE';
+        el.durTime.textContent = el.pipDurTime.textContent = shownDurTime = '';
+    } else {
+        el.progressBar.value = 0; paintFill(el.progressBar);
+        el.pipProgressBar.value = 0;
+        el.pipProgressBar.style.setProperty('--pip-prog-pct', '0%');
+        el.currTime.textContent = el.durTime.textContent = shownCurrTime = shownDurTime = "0:00";
+        el.pipCurrTime.textContent = el.pipDurTime.textContent = "0:00";
+    }
+}
+
 // Update the song lists of the side panel, but only when the panel is open.
 // The playlist rows are not built again, only the "now playing" mark moves (see markCurrentRow).
 function refreshSidebarLists() {
@@ -381,7 +414,8 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
         }
     }
     el.title.innerText = "LOADING...";
-    
+    setRadioMode(track.type === 'radio');
+
     if (el.slow && el.slow.classList.contains('active')) player.setSpeed('slow');
     else if (el.speed && el.speed.classList.contains('active')) player.setSpeed('fast');
     
@@ -434,6 +468,15 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
         preloadNextTrack();
         refreshSidebarLists();
         syncPipTrackInfo(track);
+    // Radio station: a live stream, nothing to look up, no A/B loop, no preload.
+    } else if (track.type === 'radio') {
+        player.play(track.url).catch(() => {}); // a dead stream gives an 'error' event (see recoverStream)
+        el.title.innerText = track.title.toUpperCase();
+        currentTrackData = track;
+        rememberTrack(track);
+        el.playBtn.innerText = "❚❚";
+        refreshSidebarLists();
+        syncPipTrackInfo(track);
     }
 }
 
@@ -444,6 +487,12 @@ const LAST_TRACK_KEY = 'lastTrack';
 const titleBox = el.title.parentElement;
 
 function rememberTrack(track) {
+    // A radio station is not remembered: the next start opens the home page, not the radio.
+    if (track.type === 'radio') {
+        localStorage.removeItem(LAST_TRACK_KEY);
+        titleBox.classList.add('has-song');
+        return;
+    }
     // A big cover (data:) is not kept, it is read from the file again.
     const thumbnail = String(track.thumbnail || '').startsWith('data:') ? 'assets/icon.png' : track.thumbnail;
     localStorage.setItem(LAST_TRACK_KEY, JSON.stringify({ track: { ...track, thumbnail }, playlistId: lastPlaylistId }));
@@ -454,6 +503,7 @@ function restoreLastTrack() {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(LAST_TRACK_KEY)); } catch (e) { }
     if (!saved || !saved.track || typeof saved.track.url !== 'string') return;
+    if (saved.track.type === 'radio') { localStorage.removeItem(LAST_TRACK_KEY); return; } // saved by an older version
     const list = playlistMgr.getPlaylist(saved.playlistId);
     const inList = list && list.tracks.find(t => t.url === saved.track.url);
     const track = inList || saved.track; // the one in the playlist has the newest name
@@ -473,6 +523,7 @@ function restoreLastTrack() {
 function clearTrack() {
     playRequestId++; // a song that is still loading must not start
     player.unload();
+    setRadioMode(false);
     currentTrackData = lastPlaylistTrack = preloadedNextTrackData = null;
     lastPlaylistId = null;
     localStorage.removeItem(LAST_TRACK_KEY);
@@ -719,6 +770,13 @@ el.ytSearchBtn.onclick = async () => {
 
 // Main play/pause button. Mini Player icon is updated too.
 el.playBtn.onclick = () => {
+    // Radio: pause = disconnect (a paused live stream would only grow old and keep downloading). Play = connect again.
+    if (isRadio() && player.isPlaying) {
+        player.unload();
+        el.playBtn.innerText = "▶";
+        updatePipPlayIcon(false);
+        return;
+    }
     if (!player.src) {
         // The song of the last time is only shown, it is loaded now.
         if (currentTrackData) playTrack(currentTrackData, lastPlaylistId);
@@ -728,6 +786,11 @@ el.playBtn.onclick = () => {
     el.playBtn.innerText = isPlaying ? "❚❚" : "▶";
     updatePipPlayIcon(isPlaying);
 };
+
+// The round frame around the play button also looks like a button (hand cursor, goes down when pressed), so a click on it counts too.
+document.querySelector('.play-shell').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) el.playBtn.click();
+});
 
 // ---- Next / Previous / Shuffle ----
 // preloadedNextTrackData = the song we guess will play next (we already asked for its stream link, so it starts fast).
@@ -762,6 +825,7 @@ function preloadThenPrevious(nextTrack) {
 
 // The next song, in the same order as playNext: queue first, then playlist (random if shuffle is on).
 function preloadNextTrack() {
+    if (isRadio()) return;
     if (queue.length > 0) {
         preloadThenPrevious(queue[0]);
         return;
@@ -790,6 +854,7 @@ function preloadNextTrack() {
 // Go to the next song. Order: 1) queue 2) playlist (uses the preloaded song if it is still valid,
 // else random if shuffle, else the next one; at the end it goes back to the first song).
 function playNext() {
+    if (isRadio()) { radioStep(1); return; } // next station (radio.js)
     if (queue.length > 0) {
         const nextTrack = queue.shift();
         renderQueue();
@@ -819,6 +884,7 @@ function playNext() {
 
 // Go to the previous song in the playlist (from the first song it goes to the last one).
 function playPrev() {
+    if (isRadio()) { radioStep(-1); return; } // previous station (radio.js)
     const pId = getPlayingPlaylistId();
     const p = playlistMgr.getPlaylist(pId);
     if (!p || p.tracks.length === 0) return;
@@ -835,6 +901,7 @@ function playPrev() {
 // if the song is playing for more than 3 seconds, restart the song; if not, go to the previous song.
 // With an A/B loop (playbackTools.js) "restart" means: go back to A, not to 0:00.
 function restartOrPlayPrev() {
+    if (isRadio()) { radioStep(-1); return; } // a live stream cannot restart, so it is always the previous station
     const start = isAbActive() ? abStart : 0;
     if (player.currentTime > start + 3) player.currentTime = start;
     else playPrev();
@@ -889,6 +956,7 @@ el.shuffle.onclick = () => {
 // When a song ends: go to the next one, but only if loop is OFF (with loop ON audio.loop repeats by itself).
 // handleSongEnd (playbackTools.js) also handles the A/B loop and the crossfade.
 player.onEnded(() => {
+    if (isRadio()) { reconnectRadio(); return; } // a live stream never ends, so the connection was lost (radio.js)
     if (!el.loop.classList.contains('active')) handleSongEnd();
 });
 
@@ -934,6 +1002,7 @@ async function recoverStream() {
     const track = currentTrackData;
     if (!track) return;
     if (track.type === 'local') { skipBadFile(track); return; }
+    if (track.type === 'radio') { reconnectRadio(); return; }
     if (streamRecoverTried) {
         // The new link does not work either: say it, do not stay silent.
         el.title.innerText = "ERROR";
@@ -1045,6 +1114,7 @@ let isDragging = false;
 let shownCurrTime = '';
 let shownDurTime = '';
 player.onTimeUpdate((curr, total) => {
+    if (isRadio()) return; // a live stream has no time (the bar and LIVE are set in setRadioMode)
     onPlaybackTime(curr, total); // crossfade + end silence (playbackTools.js)
     if (!isDragging) {
         const pct = total ? (curr / total) * 100 : 0;
@@ -1125,6 +1195,7 @@ function changeVolume(delta) {
     paintFill(el.vol);
     player.setVolume(newVol / 100);
     syncPipVolume(newVol);
+    syncRadioMuteIcon(); // the speaker icon of the radio mode (radio.js)
 }
 
 ipcRenderer.on('global-shortcut-vol-up', () => {
@@ -1221,17 +1292,19 @@ function sendPlayerState() {
         ipcRenderer.send('player-cover', cover);
         readCoverColor(cover);
     }
+    const live = isRadio();
     const duration = player.duration || 0;
     const state = {
         title: currentTrackData.title,
-        time: formatTime(player.currentTime) + ' / ' + formatTime(duration),
-        progress: duration ? Math.round((player.currentTime / duration) * 100) : 0,
+        time: live ? 'LIVE' : formatTime(player.currentTime) + ' / ' + formatTime(duration),
+        progress: live ? 100 : duration ? Math.round((player.currentTime / duration) * 100) : 0,
         playing: player.isPlaying,
         accent: themeAccent,
-        coverColor
+        coverColor,
+        radio: live // the widget shows the pixel radio instead of the cover
     };
     // The time changes about 4 times a second, so send only when something is different.
-    const key = state.title + state.time + state.playing + state.accent + state.coverColor;
+    const key = state.title + state.time + state.playing + state.accent + state.coverColor + live;
     if (key === sentState) return;
     sentState = key;
     ipcRenderer.send('player-state', state);
