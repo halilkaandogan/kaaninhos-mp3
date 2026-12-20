@@ -23,7 +23,7 @@ const CLOCK_SPACE = 250;
 let win = null;      // the main window
 let widget = null;   // the widget window (null = widget mode is off)
 // What the renderer said last about the song (see the end of renderer.js).
-let song = { title: "kaaninho's mp3", time: '', progress: 0, playing: false, accent: '#6c5ce7', coverColor: '' };
+let song = { title: "kaaninho's mp3", time: '', progress: 0, playing: false, accent: '#6c5ce7', coverColor: '', radio: false };
 let cover = 'assets/icon.png';
 let open = false;    // MINI is open (the mouse is over it)
 let extra = 0;       // NAME FULL: how much wider the widget is, so the whole name fits
@@ -336,6 +336,7 @@ function setPlayerState(state) {
     time: String(state.time || ''),
     progress: Math.min(100, Math.max(0, Number(state.progress) || 0)),
     playing: state.playing === true,
+    radio: state.radio === true,
     accent: /^#[0-9a-f]{3,8}$/i.test(state.accent) ? state.accent : song.accent,
     coverColor: /^#[0-9a-f]{6}$/i.test(state.coverColor) ? state.coverColor : ''
   };
