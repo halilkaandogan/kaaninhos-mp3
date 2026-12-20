@@ -307,6 +307,8 @@
 [data-buttons="retro"] .heart-btn,
 [data-buttons="retro"] #loop-btn,
 [data-buttons="retro"] #shuffle-btn,
+[data-buttons="retro"] #radio-mute-btn,
+[data-buttons="retro"] #radio-loud-btn,
 [data-buttons="retro"] #play-btn {
     border-radius: 3px;
     border: var(--b2) solid var(--border-color);
@@ -318,6 +320,8 @@
 [data-buttons="retro"] .heart-btn,
 [data-buttons="retro"] #loop-btn,
 [data-buttons="retro"] #shuffle-btn,
+[data-buttons="retro"] #radio-mute-btn,
+[data-buttons="retro"] #radio-loud-btn,
 [data-buttons="retro"] #play-btn {
     background: var(--light-bg);
     padding: 3px 6px;
@@ -350,7 +354,9 @@
 }
 
 [data-buttons="retro"] #loop-btn,
-[data-buttons="retro"] #shuffle-btn {
+[data-buttons="retro"] #shuffle-btn,
+[data-buttons="retro"] #radio-mute-btn,
+[data-buttons="retro"] #radio-loud-btn {
     padding: 5px; /* same size as the classic loop/shuffle buttons */
     color: var(--text-color);
 }
@@ -361,6 +367,8 @@
 [data-buttons="retro"] .heart-btn:active,
 [data-buttons="retro"] #loop-btn:active,
 [data-buttons="retro"] #shuffle-btn:active,
+[data-buttons="retro"] #radio-mute-btn:active,
+[data-buttons="retro"] #radio-loud-btn:active,
 [data-buttons="retro"] #play-btn:active {
     transform: translateY(3px);
     box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
@@ -382,7 +390,11 @@
 /* YouTube panel: search, clear and close keys. */
 [data-buttons="retro"] #yt-search-btn,
 [data-buttons="retro"] #yt-clear-btn,
-[data-buttons="retro"] #yt-close-btn {
+[data-buttons="retro"] #yt-close-btn,
+[data-buttons="retro"] #radio-add-btn,
+[data-buttons="retro"] #radio-new-btn,
+[data-buttons="retro"] #radio-cancel-btn,
+[data-buttons="retro"] #radio-close-btn {
     border-radius: 3px;
     border: var(--b2) solid var(--border-color);
     box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.22), 0 3px 0 var(--border-color);
@@ -391,7 +403,11 @@
 
 [data-buttons="retro"] #yt-search-btn:active,
 [data-buttons="retro"] #yt-clear-btn:active,
-[data-buttons="retro"] #yt-close-btn:active {
+[data-buttons="retro"] #yt-close-btn:active,
+[data-buttons="retro"] #radio-add-btn:active,
+[data-buttons="retro"] #radio-new-btn:active,
+[data-buttons="retro"] #radio-cancel-btn:active,
+[data-buttons="retro"] #radio-close-btn:active {
     transform: translateY(3px);
     box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
 }
@@ -413,7 +429,9 @@
 [data-buttons="soft"] .player-container .nav-btn,
 [data-buttons="soft"] .player-container .heart-btn,
 [data-buttons="soft"] .player-container #loop-btn,
-[data-buttons="soft"] .player-container #shuffle-btn {
+[data-buttons="soft"] .player-container #shuffle-btn,
+[data-buttons="soft"] .player-container #radio-mute-btn,
+[data-buttons="soft"] .player-container #radio-loud-btn {
     border: none;
     box-shadow: var(--soft-out);
     transition: box-shadow 0.12s, color 0.12s;
@@ -423,7 +441,9 @@
 [data-buttons="soft"] .player-container .nav-btn,
 [data-buttons="soft"] .player-container .heart-btn,
 [data-buttons="soft"] .player-container #loop-btn,
-[data-buttons="soft"] .player-container #shuffle-btn {
+[data-buttons="soft"] .player-container #shuffle-btn,
+[data-buttons="soft"] .player-container #radio-mute-btn,
+[data-buttons="soft"] .player-container #radio-loud-btn {
     background: var(--bg-color);
     color: var(--text-color);
     border-radius: 12px;
@@ -450,7 +470,9 @@
 [data-buttons="soft"] .player-container .nav-btn:active,
 [data-buttons="soft"] .player-container .heart-btn:active,
 [data-buttons="soft"] .player-container #loop-btn:active,
-[data-buttons="soft"] .player-container #shuffle-btn:active {
+[data-buttons="soft"] .player-container #shuffle-btn:active,
+[data-buttons="soft"] .player-container #radio-mute-btn:active,
+[data-buttons="soft"] .player-container #radio-loud-btn:active {
     transform: none;
     box-shadow: var(--soft-in);
 }
@@ -556,12 +578,6 @@
     display: block;
 }
 
-/* The screen box behind the cover and the record: dark, like a record player, instead of the grey game screen. */
-[data-game="off"] #water-game-container:has(.screen-cover.has-cover) {
-    background: radial-gradient(ellipse at 60% 50%, #2b2b35 0%, #15151b 70%, #0d0d11 100%);
-    border-color: rgba(0, 0, 0, 0.55);
-}
-
 [data-game="off"] .screen-cover.has-cover ~ .game-frozen-icon {
     display: none;
 }
@@ -595,6 +611,40 @@
 [data-game="off"] #water-game-container {
     cursor: default;
 }
+
+/* ---- PIXEL RADIO (game OFF + a radio station plays) ----
+   It takes the place of the cover with the record (the cover of a station is only the app icon). The screen color is the GAME SCREEN color. */
+.radio-screen {
+    display: none;
+    position: absolute;
+    inset: 0;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.radio-screen svg { height: 78%; width: auto; }
+/* The screen keeps the color chosen in GAME SCREEN, so the radio uses the theme colors: a light body with a dark edge. */
+.radio-screen rect { fill: var(--border-color); }
+.radio-screen .radio-body { fill: var(--light-bg); stroke: var(--border-color); stroke-width: 1; }
+.radio-screen .radio-dial,
+.radio-screen .radio-wave rect { fill: var(--accent-color); }
+.radio-wave { animation: radio-wave 1.4s ease-in-out infinite; }
+.rw2 { animation-delay: 0.25s; }
+.rw3 { animation-delay: 0.5s; }
+
+@keyframes radio-wave {
+    0%, 100% { opacity: 0.15; }
+    40% { opacity: 1; }
+}
+
+[data-game="off"] .radio-mode .radio-screen { display: flex; }
+
+[data-game="off"] .radio-mode .screen-cover,
+[data-game="off"] .radio-mode .game-frozen-icon {
+    display: none !important;
+}
+
 
 /* A choice in the settings panel (for example RETRO / CLASSIC): one strip, the chosen part is filled. */
 .settings-choice {
