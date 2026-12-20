@@ -4,9 +4,9 @@
 .window-nav {
     position: absolute;
     right: 20px;
-    top: 15px;
+    top: 16px;
     display: flex;
-    gap: 4px;
+    gap: 2px;
     z-index: 50;
     -webkit-app-region: no-drag;
 }
@@ -16,8 +16,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     padding: 0;
     background: transparent;
     border: none;
@@ -26,8 +26,8 @@
 }
 
 .nav-icon svg {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     pointer-events: none;
 }
 
@@ -39,11 +39,11 @@
 .top-left-btns {
     position: absolute;
     left: 20px;
-    top: 15px;
-    height: 24px;
+    top: 16px;
+    height: 22px;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     z-index: 50;
 }
 
@@ -56,10 +56,10 @@
     font-size: 8px;
     cursor: pointer;
     -webkit-app-region: no-drag;
-    /* Height 24px = same as the icons at the top right (.nav-icon), so both groups sit on the same line. */
+    /* Height 22px = same as the icons at the top right (.nav-icon), so both groups sit on the same line. */
     box-sizing: border-box;
-    height: 24px;
-    padding: 0 10px;
+    height: 22px;
+    padding: 0 8px;
     display: flex;
     align-items: center;
     font-family: inherit;
@@ -68,6 +68,10 @@
 
 #list-toggle-btn {
     background: #6c5ce7;
+}
+
+#radio-toggle-btn {
+    background: #2ecc71;
 }
 
 .yt-icon-btn:active {
@@ -245,7 +249,11 @@
 .yt-icon-btn,
 #yt-close-btn,
 #yt-clear-btn,
-#yt-search-btn {
+#yt-search-btn,
+#radio-close-btn,
+#radio-add-btn,
+#radio-new-btn,
+#radio-cancel-btn {
     -webkit-app-region: no-drag !important;
     position: relative;
     z-index: 10;
@@ -300,6 +308,14 @@
 /* Edit popup of a playlist: the cover as a picture on the left, the name and the buttons on the right. */
 #custom-prompt-modal .hidden { display: none; }
 .custom-modal-content.prompt-wide { width: 290px; box-sizing: border-box; }
+
+/* The YES / NO popup is as wide as its title, so a long name (a station or a playlist) must not make it wider than the player:
+   the box stops at 250px and the name goes to the next line. */
+#custom-confirm-modal .custom-modal-content {
+    max-width: 250px;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+}
 .prompt-main { display: flex; gap: 12px; align-items: flex-start; }
 .prompt-fields { flex: 1; min-width: 0; }
 .prompt-cover-row { display: flex; gap: 8px; margin-top: 8px; }
