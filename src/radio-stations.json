@@ -1,0 +1,17 @@
+[
+  {"name": "Kral Pop", "url": "https://ssldyg.radyotvonline.com/smil/smil:kralpop.smil/playlist.m3u8"},
+  {"name": "Power Türk Slow", "url": "https://listen.powerapp.com.tr/powerturkslow/mpeg/icecast.audio"},
+  {"name": "Power Türk", "url": "https://listen.powerapp.com.tr/powerturk/mpeg/icecast.audio"},
+  {"name": "Pal Station", "url": "http://shoutcast.radyogrup.com:1020/;"},
+  {"name": "Europa Plus", "url": "https://ep128.hostingradio.ru:8030/ep128"},
+  {"name": "Capital FM", "url": "https://media-ice.musicradio.com/CapitalMP3"},
+  {"name": "Heart London", "url": "https://media-ice.musicradio.com/HeartLondonMP3"},
+  {"name": "LOS40 Urban", "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_URBAN.mp3"},
+  {"name": "LOS40", "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_SC"},
+  {"name": "Cadena Dial", "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL_SC"},
+  {"name": "Antenne Deutschpop", "url": "https://stream.antenne.de/deutsch-pop/stream/mp3"},
+  {"name": "Deutschrap", "url": "https://streams.ilovemusic.de/iloveradio6.mp3"},
+  {"name": "Radio Paradise", "url": "https://stream.radioparadise.com/mp3-128"},
+  {"name": "101 Smooth Jazz", "url": "http://jking.cdnstream1.com/b22139_128mp3"},
+  {"name": "Lofi 24/7", "url": "http://usa9.fastcast4u.com/proxy/jamz?mp=/1"}
+]
