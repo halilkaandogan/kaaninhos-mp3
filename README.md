@@ -19,7 +19,7 @@
 **No ads. No account. No login panel.**
 **Just open the app and listen to your songs.**
 
-kaaninho's mp3 is a small pixel-art music player for YouTube and for your own MP3 files. Its Mini Player can stay on top of your game while you play.
+kaaninho's mp3 is a small pixel-art music player for YouTube, live radio and your own MP3 files. Its Mini Player can stay on top of your game while you play.
 
 ## Features
 
@@ -31,6 +31,18 @@ YouTube and your own MP3 files, playlists and a queue, import from Spotify or Yo
 
 <div align="center">
   <img src="assets/features/playlists.png" alt="playlists, queue and import" width="800">
+</div>
+
+</details>
+
+<details>
+<summary><b>📻 Live radio</b></summary>
+<br>
+
+A RADIO panel with live stations: Turkish pop, Latin, German pop and rap, jazz and more. Add your own station with its stream address (MP3, AAC or .m3u8), delete or sort them by dragging. A pixel radio and a live sound bar show while a station plays, also in the Mini Player and the widget. RADIO and VINYL buttons give the stream a retro sound.
+
+<div align="center">
+  <img src="assets/features/radio.png" alt="radio mode, station list, Mini Player and widget" width="800">
 </div>
 
 </details>
@@ -51,7 +63,7 @@ Slow, Speed, Reverb, Bass, 8D and Muffle, an equalizer, sound modes, A-B loop, c
 <summary><b>🪟 Mini Player</b></summary>
 <br>
 
-A small window that stays on top of your game or your work. It remembers its size.
+A small window that stays on top of your game or your work. It remembers its size. A game in true fullscreen mode hides every window above it (also the widget), so use its windowed or borderless mode.
 
 <div align="center">
   <img src="assets/features/mini-player.png" alt="Mini Player and its buttons" width="800">
@@ -161,6 +173,8 @@ The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds yo
 ## Notice
 
 kaaninho's mp3 is a hobby project. It is not affiliated with or endorsed by Spotify, YouTube or YouTube Music. These names belong to their owners. The app does not host, store or sell any music.
+
+The radio list only has links to public live streams that the stations offer for free. The app plays them directly from the station, it does not record, copy or re-send them. Some of the streams are run by third parties, not by the owners of the music or the brands they play. The names belong to their owners. If you own a station and want its link removed, please open an issue or write to halilkaandogan@hotmail.com.
 
 ## License
 
