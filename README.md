@@ -27,7 +27,7 @@ kaaninho's mp3 is a small pixel-art music player for YouTube, live radio and you
 <summary><b>🎵 Music and playlists</b></summary>
 <br>
 
-YouTube and your own MP3 files, playlists and a queue, import from Spotify or YouTube Music, and a broken song check. Every playlist is a cover card: a collage of its songs, or a picture you choose (Spotify imports bring their own picture). Without internet, a song from your computer plays.
+YouTube and your own MP3 files, playlists and a queue, import from Spotify or YouTube Music (a Spotify link takes the first 100 songs; for all of them, select the songs in Spotify, copy and paste them), and a broken song check. Every playlist is a cover card: a collage of its songs, or a picture you choose (Spotify imports bring their own picture). Without internet, a song from your computer plays.
 
 <div align="center">
   <img src="assets/features/playlists.png" alt="playlists, queue and import" width="800">
@@ -56,6 +56,14 @@ Slow, Speed, Reverb, Bass, 8D and Muffle, an equalizer, sound modes, A-B loop, c
 <div align="center">
   <img src="assets/features/sound.png" alt="effect buttons, effect strength and equalizer" width="800">
 </div>
+
+</details>
+
+<details>
+<summary><b>💬 Discord status</b></summary>
+<br>
+
+Turn on DISCORD STATUS (settings > APP) and your profile says "Listening to kaaninho's mp3", with the song, its cover and a time bar. It is off at the start. When it is on, other people can see which song you play. It works while the Discord desktop app is open.
 
 </details>
 
@@ -138,7 +146,7 @@ The app is built with Electron, so you can try it on Linux or macOS too. However
 <br>
 
 ```
-main.js                     Main process: window, UI size, shortcuts, covers, link check
+main.js                     Main process: window, UI size, shortcuts, covers, link check, Discord status
 index.html                  The page layout
 widget.html                 The taskbar widget
 src/css/                    All styles and themes (one file for each part)
@@ -166,13 +174,13 @@ assets/                     App icons and README pictures
 <summary><b>Where your data is saved</b></summary>
 <br>
 
-The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds your playlists, the `covers` folder holds the album covers of your own files, `settings.json` holds the UI size and `widget.json` the place of the widget. Your theme, button style, game switch, game screen color, sound settings, A-B loops and best game score are stored in the app's local storage.
+The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds your playlists, the `covers` folder holds the album covers of your own files, `settings.json` holds the UI size and `widget.json` the place of the widget. Your theme, button style, game switch, game screen color, sound settings, Discord status, A-B loops and best game score are stored in the app's local storage.
 
 </details>
 
 ## Notice
 
-kaaninho's mp3 is a hobby project. It is not affiliated with or endorsed by Spotify, YouTube or YouTube Music. These names belong to their owners. The app does not host, store or sell any music.
+kaaninho's mp3 is a hobby project. It is not affiliated with or endorsed by Spotify, YouTube, YouTube Music or Discord. These names belong to their owners. The app does not host, store or sell any music.
 
 The radio list only has links to public live streams that the stations offer for free. The app plays them directly from the station, it does not record, copy or re-send them. Some of the streams are run by third parties, not by the owners of the music or the brands they play. The names belong to their owners. If you own a station and want its link removed, please open an issue or write to halilkaandogan@hotmail.com.
 
