@@ -43,6 +43,7 @@ class AudioManager {
 
         // Sound modes (RADIO, VINYL, CLUB): two filters that cut, two that boost, a level trim
         // and a "shaper" that makes the wave a bit round (warm sound).
+        // VINYL also has a slow pitch wobble (wowDelay), CLUB has a short room echo (roomDelay).
         // In the OFF mode no filter changes anything and the shaper has no curve, so the sound does not change.
         this.retroHighpass = this.ctx.createBiquadFilter();
         this.retroLowpass = this.ctx.createBiquadFilter();
@@ -62,6 +63,18 @@ class AudioManager {
         this.modeTrim = this.ctx.createGain();          // a mode that boosts gets a bit quieter here, so it does not clip
         this.modeTrim.gain.value = 1;
         this.retroMode = 'off';
+        // Wobble: a very short delay that a slow wave makes longer and shorter = the pitch goes a bit up and down.
+        this.wowDelay = this.ctx.createDelay(0.02);
+        this.wowDelay.delayTime.value = 0;
+        this.wowNodes = null;      // [wave, depth], only in a mode with wobble
+        // Room echo: a short delay that repeats itself more and more quietly.
+        this.roomDelay = this.ctx.createDelay(0.1);
+        this.roomDelay.delayTime.value = 0.07;
+        this.roomFeedback = this.ctx.createGain();
+        this.roomFeedback.gain.value = 0.35;
+        this.roomGain = this.ctx.createGain();
+        this.roomGain.gain.value = 0;
+        this.roomOn = false;
         // Background noise of a mode (record crackle). It does not go through the effects, only through the volume.
         // The highpass keeps only the sharp part of the crackle (low "thump" sounds are cut).
         this.noiseHighpass = this.ctx.createBiquadFilter();
@@ -79,7 +92,7 @@ class AudioManager {
 
         // ---- Connect the nodes ----
         // Main path (dry sound):
-        // deck A / deck B -> equalizer (low, mid, high) -> sound mode (highpass, lowpass, low boost, high boost, trim, shaper)
+        // deck A / deck B -> equalizer (low, mid, high) -> sound mode (highpass, lowpass, low boost, high boost, trim, wobble, shaper)
         //        -> bass -> muffle -> splitter -> left/right gain -> merger -> main volume -> speakers
         this.eqLow.connect(this.eqMid);
         this.eqMid.connect(this.eqHigh);
@@ -88,7 +101,8 @@ class AudioManager {
         this.retroLowpass.connect(this.modeLow);
         this.modeLow.connect(this.modeHigh);
         this.modeHigh.connect(this.modeTrim);
-        this.modeTrim.connect(this.retroShaper);
+        this.modeTrim.connect(this.wowDelay);
+        this.wowDelay.connect(this.retroShaper);
         this.retroShaper.connect(this.bassNode);
         this.bassNode.connect(this.muffleFilter);
         this.muffleFilter.connect(this.splitter);
@@ -105,6 +119,13 @@ class AudioManager {
         // Note: reverb does NOT go through bass/muffle.
         this.convolver.connect(this.reverbGain);
         this.reverbGain.connect(this.gainNode);
+
+        // Room path (side path, CLUB only): retro shaper -> roomDelay (repeats) -> roomGain -> bass
+        // The first link is made only in CLUB (setRetroMode).
+        this.roomDelay.connect(this.roomFeedback);
+        this.roomFeedback.connect(this.roomDelay);
+        this.roomDelay.connect(this.roomGain);
+        this.roomGain.connect(this.bassNode);
 
         // Noise path: noise -> highpass -> noiseGain -> main volume.
         this.noiseHighpass.connect(this.noiseGain);
@@ -417,12 +438,13 @@ class AudioManager {
     // ---- Sound modes ----
     // highpass/lowpass = which sounds are cut (Hz). low/high = boost of the bass / highs (dB). trim = level after the boost.
     // drive = how much the wave is made round (warm sound, 0 = none). noiseLevel = how loud the record crackle is (0 = none).
+    // wobble = how far the pitch wobble goes (seconds of delay, 0 = none). room = how loud the room echo is (0 = none).
     static get RETRO_MODES() {
         return {
-            off:   { highpass: 10,  lowpass: 22000, low: 0, high: 0, trim: 1,    drive: 0,   noiseLevel: 0 },
-            radio: { highpass: 450, lowpass: 3800,  low: 0, high: 0, trim: 1,    drive: 3,   noiseLevel: 0.25 },
-            vinyl: { highpass: 35,  lowpass: 11000, low: 2, high: 0, trim: 0.9,  drive: 1.2, noiseLevel: 1 },
-            club:  { highpass: 25,  lowpass: 22000, low: 6, high: 3, trim: 0.7,  drive: 1,   noiseLevel: 0 }
+            off:   { highpass: 10,  lowpass: 22000, low: 0,  high: 0, trim: 1,    drive: 0,   noiseLevel: 0,    wobble: 0,      room: 0 },
+            radio: { highpass: 450, lowpass: 3800,  low: 0,  high: 0, trim: 1,    drive: 3,   noiseLevel: 0.25, wobble: 0,      room: 0 },
+            vinyl: { highpass: 120, lowpass: 5000,  low: 0,  high: 0, trim: 0.6,  drive: 2,   noiseLevel: 1.4,  wobble: 0.0018, room: 0 },
+            club:  { highpass: 25,  lowpass: 22000, low: 10, high: 5, trim: 0.55, drive: 1.3, noiseLevel: 0,    wobble: 0,      room: 0.3 }
         };
     }
 
@@ -440,6 +462,11 @@ class AudioManager {
         this.modeTrim.gain.setTargetAtTime(m.trim, now, 0.02);
         this.retroShaper.curve = this._makeShaperCurve(m.drive);
         this.noiseLevel = m.noiseLevel;
+        this._setWobble(m.wobble);
+        this.roomGain.gain.setTargetAtTime(m.room, now, 0.02);
+        if (m.room && !this.roomOn) this.retroShaper.connect(this.roomDelay);
+        else if (!m.room && this.roomOn) this.retroShaper.disconnect(this.roomDelay);
+        this.roomOn = !!m.room;
         // The crackle runs only in a mode that has it (so it uses no CPU in the other modes).
         if (!m.noiseLevel && this.noiseSource) {
             this.noiseSource.stop();
@@ -455,6 +482,25 @@ class AudioManager {
             this.noiseSource.start();
         }
         this._setNoiseOn(!this.audio.paused);
+    }
+
+    // The wave runs only while there is a wobble (no CPU in the other modes).
+    _setWobble(depth) {
+        this.wowDelay.delayTime.setTargetAtTime(depth * 2, this.ctx.currentTime, 0.02); // the middle of the wobble
+        if (!depth && this.wowNodes) {
+            this.wowNodes[0].stop();
+            this.wowNodes.forEach(node => node.disconnect());
+            this.wowNodes = null;
+        }
+        if (!depth || this.wowNodes) return;
+        const wave = this.ctx.createOscillator();
+        wave.frequency.value = 0.55; // turns of a 33 rpm record in one second
+        const gain = this.ctx.createGain();
+        gain.gain.value = depth;
+        wave.connect(gain);
+        gain.connect(this.wowDelay.delayTime);
+        wave.start();
+        this.wowNodes = [wave, gain];
     }
 
     _setNoiseOn(on) {
