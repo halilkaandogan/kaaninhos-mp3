@@ -9,6 +9,7 @@
 //   6) import playlists (uses src/js/playlistImporter.js)
 //   7) keep yt-dlp updated (one check per day, src/js/ytdlp.js)
 //   8) taskbar preview buttons, widget mode (src/js/taskbar.js, widget.html)
+//   9) show the song on the Discord profile (only if the user turns it on)
 // The renderer side is: index.html + renderer.js + audioManager.js + playlist.js + game.js
 //
 // Empty fake File class. Some libraries look for a global File, and it can be missing
@@ -24,6 +25,7 @@ const { app, BrowserWindow, ipcMain, screen, globalShortcut, shell } = require('
 const path = require('path');
 const https = require('https');
 const fs = require('fs');
+const net = require('net');
 // Playlist import logic (YouTube/Spotify). It is in src/js/. Created later as 'importer'.
 const PlaylistImporter = require('./src/js/playlistImporter');
 
@@ -598,12 +600,142 @@ function registerMediaKeys() {
   });
 }
 
+// ---- Discord status ("Listening to kaaninho's mp3") ----
+// Talks to the Discord app on this computer through its local pipe (no library). Nothing is sent while the choice is OFF.
+// A message = 4 bytes type + 4 bytes length + JSON. Types: 0 = hello, 1 = normal, 2 = close, 3 = ping, 4 = pong.
+const DISCORD_APP_ID = '1587072592970518690'; // from discord.com/developers, not a secret
+let discordOn = false;      // settings panel > APP > DISCORD STATUS
+let discordSong = null;     // what the profile should show (null = nothing)
+let discordShown = 'null';  // what Discord has now
+let discordSocket = null;   // the open pipe (null = not connected)
+let discordReady = false;   // Discord answered the hello
+let discordSentAt = 0;
+let discordTimer = null;    // next send, or next try to connect
+
+function writeDiscord(type, data) {
+  const body = Buffer.from(JSON.stringify(data));
+  const head = Buffer.alloc(8);
+  head.writeInt32LE(type, 0);
+  head.writeInt32LE(body.length, 4);
+  discordSocket.write(Buffer.concat([head, body]));
+}
+
+// Closing the pipe also removes the status from the profile.
+function closeDiscord() {
+  const socket = discordSocket;
+  discordSocket = null;
+  discordReady = false;
+  discordShown = 'null';
+  if (socket) socket.destroy();
+}
+
+// Discord uses one of the pipes 0..9, so they are tried one after the other.
+function connectDiscord(number) {
+  const socket = net.connect('\\\\?\\pipe\\discord-ipc-' + number);
+  let opened = false;
+  let data = Buffer.alloc(0);
+  discordSocket = socket;
+  socket.on('connect', () => {
+    if (discordSocket !== socket) return;
+    opened = true;
+    writeDiscord(0, { v: 1, client_id: DISCORD_APP_ID });
+  });
+  socket.on('data', (chunk) => {
+    data = Buffer.concat([data, chunk]);
+    while (discordSocket === socket && data.length >= 8 && data.length >= 8 + data.readInt32LE(4)) {
+      const type = data.readInt32LE(0);
+      const end = 8 + data.readInt32LE(4);
+      let message = {};
+      try { message = JSON.parse(data.slice(8, end).toString('utf8')); } catch (e) { }
+      data = data.slice(end);
+      if (type === 3) writeDiscord(4, message);
+      else if (message.evt === 'READY') { discordReady = true; updateDiscord(); }
+      else if (message.evt === 'ERROR') console.error('Discord:', message.data && message.data.message);
+    }
+  });
+  socket.on('error', () => { }); // 'close' comes after it
+  socket.on('close', () => {
+    if (discordSocket !== socket) return; // closed by us
+    closeDiscord();
+    if (!opened && number < 9) connectDiscord(number + 1);
+    else discordTimer = setTimeout(updateDiscord, 30000); // Discord is not open: try again later
+  });
+}
+
+function updateDiscord() {
+  clearTimeout(discordTimer);
+  if (!discordOn) return closeDiscord();
+  if (!discordSocket) { if (discordSong) connectDiscord(0); return; }
+  // Discord takes about 5 changes in 20 seconds. The short wait also skips the pause between two songs.
+  if (discordReady) discordTimer = setTimeout(sendDiscordSong, Math.max(500, discordSentAt + 4000 - Date.now()));
+}
+
+function sendDiscordSong() {
+  const text = JSON.stringify(discordSong);
+  if (!discordReady || text === discordShown) return;
+  const song = discordSong;
+  const page = 'https://github.com/' + REPO;
+  const activity = song ? {
+    type: 2, // 2 = "Listening to"
+    details: song.details.slice(0, 128).padEnd(2, '\u200b'), // Discord wants 2 letters or more
+    state: song.state ? song.state.slice(0, 128).padEnd(2, '\u200b') : undefined,
+    timestamps: { start: song.start, end: song.end || undefined }, // start + end = a time bar
+    // The cover of the song, else the picture uploaded to the Discord app. (A large_text would be shown as a third line.)
+    // The cover of the song, else the picture uploaded to the Discord app. A click on it opens the page.
+    assets: { large_image: song.image || 'icon', large_url: page },
+    buttons: [{ label: "kaaninho's mp3 on GitHub", url: page }]
+  } : undefined; // no activity = remove the status
+  writeDiscord(1, { cmd: 'SET_ACTIVITY', args: { pid: process.pid, activity }, nonce: String(Date.now()) });
+  discordShown = text;
+  discordSentAt = Date.now();
+}
+
+// Discord can only show a picture from the internet. A YouTube thumbnail is changed to the size without black bars.
+function discordImage(address) {
+  if (typeof address !== 'string' || !address.startsWith('https://')) return '';
+  const video = address.match(/ytimg\.com\/vi(?:_webp)?\/([\w-]{11})\//);
+  if (video) return 'https://i.ytimg.com/vi/' + video[1] + '/mqdefault.jpg';
+  return address.length <= 256 ? address : ''; // a longer address is refused
+}
+
+// Called for every 'player-state' (about 1 per second). Discord gets a message only for a new song, pause or jump.
+function setDiscordSong(state) {
+  let song = null;
+  if (state.playing === true) {
+    const radio = state.radio === true;
+    // A name with " - " is shown in two lines, in the same order as in the app. A station name stays in one piece.
+    const cut = radio ? -1 : state.title.indexOf(' - ');
+    const start = Date.now() - Math.round((Number(state.position) || 0) * 1000);
+    const length = Math.round((Number(state.length) || 0) * 1000);
+    song = {
+      details: cut > 0 ? state.title.slice(0, cut) : state.title,
+      state: radio ? 'Live radio' : cut > 0 ? state.title.slice(cut + 3) : '',
+      radio,
+      image: discordImage(state.art),
+      start,
+      end: length > 0 && Number.isFinite(length) ? start + length : 0
+    };
+  }
+  const old = discordSong;
+  const same = old && song && old.details === song.details && old.state === song.state && old.radio === song.radio && old.image === song.image &&
+    (song.radio || (Math.abs(old.start - song.start) < 3000 && Math.abs(old.end - song.end) < 3000));
+  if (same || (!old && !song)) return;
+  discordSong = song;
+  if (discordOn) updateDiscord();
+}
+
+ipcMain.on('set-discord', (event, on) => {
+  discordOn = on === true;
+  updateDiscord();
+});
+
 // The renderer says which song plays, how far it is and if it is paused (end of renderer.js).
 ipcMain.on('player-cover', (event, src) => setCover(src));
 
 ipcMain.on('player-state', (event, state) => {
   if (!state || typeof state.title !== 'string') return;
   setPlayerState(state);
+  setDiscordSong(state);
   if (state.playing === true) registerMediaKeys(); // the song of the last time is only shown, it does not take them
 });
 
