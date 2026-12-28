@@ -403,7 +403,7 @@ function refreshSidebarLists() {
 
 async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
     const requestId = ++playRequestId;
-    streamRecoverTried = false;
+    streamRecoverTries = 0;
     if (!isFromQueue) {
         let pId = forcePlaylistId || playlistMgr.activeId;
         let p = playlistMgr.getPlaylist(pId);
@@ -424,6 +424,13 @@ async function playTrack(track, forcePlaylistId = null, isFromQueue = false) {
         let result = await ipcRenderer.invoke('yt-get-stream', track.url);
         if (requestId !== playRequestId) return;
         if (!result.success) {
+            result = await ipcRenderer.invoke('yt-get-stream', track.url, true);
+            if (requestId !== playRequestId) return;
+        }
+        // YouTube sometimes fails for a moment: wait a bit and try one last time before the error message.
+        if (!result.success && result.error !== "Live videos cannot be played.") {
+            await new Promise(r => setTimeout(r, 2500));
+            if (requestId !== playRequestId) return;
             result = await ipcRenderer.invoke('yt-get-stream', track.url, true);
             if (requestId !== playRequestId) return;
         }
@@ -964,10 +971,10 @@ player.onEnded(() => {
 // YouTube stream links stop working after some hours. If the song was paused for a long time
 // (or the link was bad from the start), the audio element gives an 'error'. Then we get a NEW link
 // and go on from the same second. Only one try, until the song plays again, so it never loops forever.
-let streamRecoverTried = false;
+let streamRecoverTries = 0; // new links asked for the song that plays now
 let badFilesInRow = 0; // local songs that could not be played, one after another
 player.on('playing', () => {
-    streamRecoverTried = false;
+    streamRecoverTries = 0;
     badFilesInRow = 0;
     if (currentTrackData && currentTrackData.type === 'youtube') offlineNoticeShown = false;
 });
@@ -1003,18 +1010,22 @@ async function recoverStream() {
     if (!track) return;
     if (track.type === 'local') { skipBadFile(track); return; }
     if (track.type === 'radio') { reconnectRadio(); return; }
-    if (streamRecoverTried) {
-        // The new link does not work either: say it, do not stay silent.
+    if (streamRecoverTries >= 2) {
+        // The new links do not work either: say it, do not stay silent.
         el.title.innerText = "ERROR";
         el.playBtn.innerText = "▶";
         updatePipPlayIcon(false);
         showPlayError(null);
         return;
     }
-    streamRecoverTried = true;
+    const secondTry = ++streamRecoverTries > 1;
     const requestId = playRequestId;
     const resumeAt = player.currentTime || 0;
     el.title.innerText = "LOADING...";
+    if (secondTry) {
+        await new Promise(r => setTimeout(r, 2500)); // a short problem of YouTube or the internet can pass
+        if (requestId !== playRequestId) return;
+    }
     const result = await ipcRenderer.invoke('yt-get-stream', track.url, true);
     // The user started another song in the meantime -> do nothing.
     if (requestId !== playRequestId) return;
@@ -1247,7 +1258,7 @@ window.addEventListener('keydown', (e) => {
     }
 });
 
-// ---- Song, time and play/pause state for main.js (taskbar preview buttons and widget) ----
+// ---- Song, time and play/pause state for main.js (taskbar preview buttons, widget and Discord status) ----
 let sentState = '';
 let sentCover = '';
 let coverColor = ''; // main color of the cover, for the widget (COLOR: COVER)
@@ -1294,6 +1305,7 @@ function sendPlayerState() {
     }
     const live = isRadio();
     const duration = player.duration || 0;
+    const rate = player.audio.playbackRate || 1; // SLOW / SPEED change how long the song really takes
     const state = {
         title: currentTrackData.title,
         time: live ? 'LIVE' : formatTime(player.currentTime) + ' / ' + formatTime(duration),
@@ -1301,7 +1313,10 @@ function sendPlayerState() {
         playing: player.isPlaying,
         accent: themeAccent,
         coverColor,
-        radio: live // the widget shows the pixel radio instead of the cover
+        radio: live, // the widget shows the pixel radio instead of the cover
+        art: /^https:\/\//.test(cover) ? cover : '', // cover address for Discord (a local cover has none)
+        position: live ? 0 : player.currentTime / rate, // seconds, for the Discord time bar
+        length: live ? 0 : duration / rate
     };
     // The time changes about 4 times a second, so send only when something is different.
     const key = state.title + state.time + state.playing + state.accent + state.coverColor + live;
