@@ -213,22 +213,24 @@ async function importSpotifyPlaylist(url) {
     let matched = 0;
     let failed = 0;
 
-    // Matching one song = one or two YouTube searches (about 1-2 seconds). We run SPOTIFY_PARALLEL searches
-    // at the same time, so the import is about 4 times faster. The songs are still added in the Spotify order:
-    // we wait for song i, and songs i+1 .. i+3 are already searching in the background.
+    // Matching one song = one or two YouTube searches (about 1-2 seconds). SPOTIFY_PARALLEL searches run at the
+    // same time, and as soon as ONE is ready the next song starts, so a slow song does not hold the others.
+    // The songs are still added in the Spotify order: we wait for song i while later songs search.
     // (Do not make this number much bigger: YouTube can block too many searches at once.)
-    const SPOTIFY_PARALLEL = 4;
+    const SPOTIFY_PARALLEL = 6;
     const pending = [];
-    const startMatch = (j) => {
-        if (j < spotifyTracks.length && !pending[j]) {
-            pending[j] = ipcRenderer.invoke('import-match-spotify', spotifyTracks[j]).catch(() => ({ success: false }));
-        }
+    let next = 0; // the first song that is not started yet
+    const startNext = () => {
+        if (importCancelled || next >= spotifyTracks.length) return;
+        const j = next++;
+        pending[j] = ipcRenderer.invoke('import-match-spotify', spotifyTracks[j])
+            .catch(() => ({ success: false }))
+            .finally(startNext);
     };
+    for (let k = 0; k < SPOTIFY_PARALLEL; k++) startNext();
 
     for (let i = 0; i < spotifyTracks.length; i++) {
         if (importCancelled) break;
-
-        for (let j = i; j < i + SPOTIFY_PARALLEL; j++) startMatch(j);
 
         const st = spotifyTracks[i];
         const displayName = st.title + (st.artist ? ' - ' + st.artist : '');
@@ -237,7 +239,7 @@ async function importSpotifyPlaylist(url) {
         el.importProgressLabel.innerText = 'Matched tracks: ' + (i + 1) + '/' + spotifyTracks.length;
 
         const matchResult = await pending[i];
-        pending[i] = true; // the answer is used, do not keep it in memory (true = "already started")
+        pending[i] = null; // the answer is used, do not keep it in memory
         if (importCancelled) break;
 
         if (matchResult.success && matchResult.track) {
