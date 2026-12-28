@@ -531,10 +531,14 @@ ipcMain.on('import-cancel', () => {
 ipcMain.handle('import-match-spotify', async (event, spotifyTrack) => {
   if (!spotifyTrack || typeof spotifyTrack !== 'object') return { success: false, error: 'Invalid track' };
   try {
+    // A pasted song link has only the id: its name and artist are read first.
+    if (!spotifyTrack.title) spotifyTrack = await importer.readSpotifyTrack(spotifyTrack.spotifyId);
+    if (!spotifyTrack) return { success: false, error: 'Song not found' };
+    const name = spotifyTrack.title + (spotifyTrack.artist ? ' - ' + spotifyTrack.artist : '');
     const matched = await importer.matchSpotifyTrackToYouTube(spotifyTrack, async (q) => {
       return await searchYouTubeVideos(q, 10);
     });
-    return { success: !!matched, track: matched };
+    return { success: !!matched, track: matched, name };
   } catch (e) {
     return { success: false, error: e.message };
   }
@@ -604,6 +608,7 @@ function registerMediaKeys() {
 // Talks to the Discord app on this computer through its local pipe (no library). Nothing is sent while the choice is OFF.
 // A message = 4 bytes type + 4 bytes length + JSON. Types: 0 = hello, 1 = normal, 2 = close, 3 = ping, 4 = pong.
 const DISCORD_APP_ID = '1587072592970518690'; // from discord.com/developers, not a secret
+const APP_STARTED_AT = Date.now();
 let discordOn = false;      // settings panel > APP > DISCORD STATUS
 let discordSong = null;     // what the profile should show (null = nothing)
 let discordShown = 'null';  // what Discord has now
@@ -679,10 +684,11 @@ function sendDiscordSong() {
     type: 2, // 2 = "Listening to"
     details: song.details.slice(0, 128).padEnd(2, '\u200b'), // Discord wants 2 letters or more
     state: song.state ? song.state.slice(0, 128).padEnd(2, '\u200b') : undefined,
-    timestamps: { start: song.start, end: song.end || undefined }, // start + end = a time bar
+    // start + end = a time bar. Radio has only a start: how long the app is open.
+    timestamps: { start: song.radio ? APP_STARTED_AT : song.start, end: song.end || undefined },
     // The cover of the song, else the picture uploaded to the Discord app. (A large_text would be shown as a third line.)
-    // The cover of the song, else the picture uploaded to the Discord app. A click on it opens the page.
-    assets: { large_image: song.image || 'icon', large_url: page },
+    // The cover of the song with our logo in its corner, else only the logo. A click on the cover opens the page.
+    assets: { large_image: song.image || 'icon', large_url: page, small_image: song.image ? 'icon' : undefined },
     buttons: [{ label: "kaaninho's mp3 on GitHub", url: page }]
   } : undefined; // no activity = remove the status
   writeDiscord(1, { cmd: 'SET_ACTIVITY', args: { pid: process.pid, activity }, nonce: String(Date.now()) });
