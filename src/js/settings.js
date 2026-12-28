@@ -592,6 +592,18 @@ function fadeOutAndPause() {
     setSleepTimer(0);
 })();
 
+// ---- App page: Discord status ----
+// main.js does the work. OFF at the start: with ON, other people see which song plays.
+(function buildDiscordChoice() {
+    const page = document.getElementById('settings-page-app');
+    const saved = localStorage.getItem('pixel_discord') === 'on';
+    buildChoiceRow(page, 'DISCORD STATUS', [[true, 'ON'], [false, 'OFF']], saved, (on) => {
+        localStorage.setItem('pixel_discord', on ? 'on' : 'off');
+        ipcRenderer.send('set-discord', on);
+    }, true);
+    ipcRenderer.send('set-discord', saved);
+})();
+
 // ---- Widget page: the strip on the taskbar ----
 // main.js does the work and keeps the choices (src/js/taskbar.js).
 (function buildWidgetPage() {
