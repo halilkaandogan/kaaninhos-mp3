@@ -316,6 +316,26 @@ class PlaylistImporter {
         return best;
     }
 
+    // Read ONE song from its public embed page (used for pasted song links, see importUI.js).
+    // Returns { title, artist, durationMs, spotifyId } or null. A failed request is tried one more time.
+    async readSpotifyTrack(spotifyId) {
+        if (!/^[A-Za-z0-9]{22}$/.test(spotifyId || '')) return null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+            if (attempt) await new Promise(r => setTimeout(r, 2000));
+            try {
+                const html = await this.fetchPage(`https://open.spotify.com/embed/track/${spotifyId}`);
+                const data = html.match(/<script\s+id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+                const song = JSON.parse(data[1]).props.pageProps.state.data.entity;
+                const title = song.name || song.title;
+                if (title) {
+                    const artist = (song.artists || []).map(a => a.name).join(', ');
+                    return { title, artist, durationMs: song.duration || 0, spotifyId };
+                }
+            } catch (e) { }
+        }
+        return null;
+    }
+
     // Get the album cover of a Spotify song using Spotify oEmbed (public, no key).
     // The replace() changes the image to a bigger size (…1e02 -> …b273 is the 640px version).
     // Returns '' if anything fails.
