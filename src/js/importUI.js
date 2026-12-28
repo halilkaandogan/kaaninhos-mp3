@@ -74,7 +74,9 @@ el.importStartBtn.onclick = async () => {
         return;
     }
 
-    const platform = await ipcRenderer.invoke('import-detect-platform', url);
+    // Songs copied in Spotify (Ctrl+A, Ctrl+C) are pasted as a row of song links. This way has no 100 song limit.
+    const songIds = Array.from(url.matchAll(/(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})/g), m => m[1]);
+    const platform = songIds.length ? 'spotify' : await ipcRenderer.invoke('import-detect-platform', url);
     if (!platform) {
         if (el.importErrorMsg) {
             el.importErrorMsg.innerText = 'Invalid link. Paste a Spotify or YouTube Music playlist URL.';
@@ -95,7 +97,7 @@ el.importStartBtn.onclick = async () => {
     if (platform === 'youtube') {
         await importYouTubePlaylist(url);
     } else {
-        await importSpotifyPlaylist(url);
+        await importSpotifyPlaylist(url, songIds);
     }
 };
 
@@ -178,12 +180,15 @@ async function importYouTubePlaylist(url) {
 // Spotify import: get the song list (names only), make a new playlist, then for EACH song ask main.js to find
 // the best YouTube video ('import-match-spotify'). It is slow because it is one search per song.
 // Songs that were not found are logged as fail, duplicates as skip. Playlist name = Spotify name (max 12 chars).
-async function importSpotifyPlaylist(url) {
-    el.importProgressLabel.innerText = 'Fetching Spotify playlist...';
+async function importSpotifyPlaylist(url, songIds = []) {
+    el.importProgressLabel.innerText = songIds.length ? 'Reading songs...' : 'Fetching Spotify playlist...';
     el.importProgressFill.style.width = '5%';
     el.importStats.innerText = '';
 
-    const result = await ipcRenderer.invoke('import-spotify-tracks', url);
+    // Pasted songs: there is only the id of each one, main.js reads the name when it searches the song.
+    const result = songIds.length
+        ? { success: true, title: 'Spotify', tracks: songIds.map(spotifyId => ({ spotifyId })) }
+        : await ipcRenderer.invoke('import-spotify-tracks', url);
     const spotifyTracks = (result && result.tracks && Array.isArray(result.tracks)) ? result.tracks : (Array.isArray(result) ? result : []);
 
     // Cancelled while the list was loading: do not make an empty playlist.
@@ -232,8 +237,6 @@ async function importSpotifyPlaylist(url) {
     for (let i = 0; i < spotifyTracks.length; i++) {
         if (importCancelled) break;
 
-        const st = spotifyTracks[i];
-        const displayName = st.title + (st.artist ? ' - ' + st.artist : '');
         const pct = Math.round(10 + ((i + 1) / spotifyTracks.length) * 90);
         el.importProgressFill.style.width = pct + '%';
         el.importProgressLabel.innerText = 'Matched tracks: ' + (i + 1) + '/' + spotifyTracks.length;
@@ -241,6 +244,8 @@ async function importSpotifyPlaylist(url) {
         const matchResult = await pending[i];
         pending[i] = null; // the answer is used, do not keep it in memory
         if (importCancelled) break;
+        const st = spotifyTracks[i];
+        const displayName = matchResult.name || (st.title ? st.title + (st.artist ? ' - ' + st.artist : '') : 'Song ' + (i + 1));
 
         if (matchResult.success && matchResult.track) {
             const wasAdded = playlistMgr.add({
