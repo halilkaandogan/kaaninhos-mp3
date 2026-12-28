@@ -4,6 +4,7 @@
 const { app, ipcMain } = require('electron');
 const path = require('path');
 const https = require('https');
+const zlib = require('zlib');
 const { execFile, spawn } = require('child_process');
 const fs = require('fs');
 
@@ -107,7 +108,8 @@ function searchYouTubeDirect(query, limit = 15) {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         'Accept-Language': 'en-US,en;q=0.9',
-        'Accept': 'text/html'
+        'Accept': 'text/html',
+        'Accept-Encoding': 'gzip' // the page is about 4 times smaller, so a search is much faster
       }
     }, (res) => {
       if (res.statusCode !== 200) {
@@ -116,13 +118,15 @@ function searchYouTubeDirect(query, limit = 15) {
         return;
       }
       let data = '';
-      res.setEncoding('utf8'); // a letter like "ş" must not be cut between two parts
-      res.on('data', chunk => {
+      const body = res.headers['content-encoding'] === 'gzip' ? res.pipe(zlib.createGunzip()) : res;
+      body.on('error', reject);
+      body.setEncoding('utf8'); // a letter like "ş" must not be cut between two parts
+      body.on('data', chunk => {
         data += chunk;
         // Stop if the page is too big (more than 5 MB) to save memory.
         if (data.length > 5 * 1024 * 1024) req.destroy(new Error('Response too large'));
       });
-      res.on('end', () => {
+      body.on('end', () => {
         try {
           // find the big JSON in the page (two different formats)
           const match = data.match(/var ytInitialData = (\{.*?\});<\/script>/) || data.match(/window\["ytInitialData"\] = (\{.*?\});/);
