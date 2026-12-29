@@ -193,7 +193,7 @@ body.pip-switching {
 }
 
 .sidebar-heading {
-    font-size: 18px; /* a playlist name of 12 letters (the longest) still fits without sliding */
+    font-size: 20px; /* about 12 letters fit, a longer playlist name slides */
     color: var(--accent-color);
     margin: 0;
     white-space: nowrap;
@@ -211,8 +211,8 @@ body.pip-switching {
     top: 0;
     z-index: 2;
     background: var(--light-bg);
-    padding-bottom: 4px;
-    margin-bottom: 6px;
+    padding-bottom: 2px;
+    margin-bottom: 0;
 }
 
 /* SAVE and CLEAR are a bit smaller, so "UP NEXT" still fits next to them. */
