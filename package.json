@@ -26,6 +26,7 @@
       "!assets/features${/*}",
       "!assets/screenshot1.png",
       "!licenses${/*}",
+      "!yt-dlp.exe",
       "!node_modules/hls.js/src${/*}",
       "!node_modules/hls.js/dist/!(hls.min.js)"
     ],
@@ -36,7 +37,7 @@
       "target": "portable",
       "icon": "assets/icon.ico",
       "extraResources": [
-        "yt-dlp.exe",
+        "yt-dlp_win.zip",
         "licenses"
       ]
     }

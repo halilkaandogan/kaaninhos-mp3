@@ -1,11 +1,12 @@
 // ytdlp.js = everything about yt-dlp and YouTube (runs in the MAIN process).
 // Search, audio stream link, "can this video be played", version and update.
 
-const { app, ipcMain } = require('electron');
+const { app, ipcMain, net } = require('electron');
 const path = require('path');
 const https = require('https');
 const zlib = require('zlib');
 const { execFile, spawn } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 
 // The project folder (yt-dlp.exe is there in dev mode).
@@ -13,23 +14,27 @@ const APP_ROOT = path.join(__dirname, '..', '..');
 
 // ---- yt-dlp ----
 // yt-dlp gets the audio link from YouTube.
-const isWin = process.platform === 'win32';
-const YT_DLP_NAME = isWin ? 'yt-dlp.exe' : 'yt-dlp';
-// yt-dlp is copied to userData, so it can update itself (the install folder is often read-only).
+// It comes as a zip and is unpacked to userData. The single yt-dlp.exe unpacks itself at every start,
+// that made every song about 1 second slower. It is updated there (the install folder is often read-only).
 const USER_DATA_PATH = app.getPath('userData');
-const YT_DLP_TARGET_PATH = path.join(USER_DATA_PATH, YT_DLP_NAME);
+const YT_DLP_ZIP = 'yt-dlp_win.zip';
+const YT_DLP_RELEASE = 'https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/';
+// This file holds the name of the folder that is in use. It is written only after a full unpack.
+const YT_DLP_CURRENT_FILE = path.join(USER_DATA_PATH, 'yt-dlp-now.txt');
+// The single .exe of older versions of this app.
+const OLD_YT_DLP_PATH = path.join(USER_DATA_PATH, 'yt-dlp.exe');
 // Time of the last yt-dlp update check (auto update at start, and the update button in the settings).
 const UPDATE_CHECK_FILE = path.join(USER_DATA_PATH, 'last_update_check.json');
+let ytDlpInstall = null; // set while the first unpack runs
 
 // ---- Stream link cache ----
-// YouTube audio links expire. We keep them in memory for 1 hour, so the same song starts fast.
+// YouTube audio links expire. We keep them in memory until then (60 songs at most), so the same song starts fast.
 // Format: streamCache[videoUrl] = { url: directAudioUrl, time: savedTimeMs }
 const streamCache = {};
-// Links are kept 1 hour, 20 songs at most.
-const CACHE_EXPIRY = 3600000;
-const MAX_CACHE_SIZE = 20;
+const CACHE_EXPIRY = 3600000; // when a link does not say how long it works
+const MAX_CACHE_SIZE = 60;
 
-// Save a stream link to the cache. If the cache is full (20), delete the OLDEST one first.
+// Save a stream link to the cache. If the cache is full, delete the OLDEST one first.
 function addToCache(videoUrl, streamUrl) {
   const keys = Object.keys(streamCache);
   if (keys.length >= MAX_CACHE_SIZE) {
@@ -43,7 +48,9 @@ function addToCache(videoUrl, streamUrl) {
     }
     delete streamCache[oldestKey];
   }
-  streamCache[videoUrl] = { url: streamUrl, time: Date.now() };
+  // YouTube writes the end of a link into it (expire=seconds). We stop 10 minutes before that.
+  const expire = Number((/[?&]expire=(\d+)/.exec(streamUrl) || [])[1]) * 1000;
+  streamCache[videoUrl] = { url: streamUrl, time: Date.now(), until: expire ? expire - 600000 : Date.now() + CACHE_EXPIRY };
 }
 
 // Check that a value is a safe http(s) URL string.
@@ -65,17 +72,74 @@ function isYouTubeUrl(value) {
   return host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com');
 }
 
-// Find where yt-dlp is. Order (first one that exists wins):
-//   1) userData folder (the copy that can auto-update)  2) packaged app resources folder
-//   3) in the project folder (dev mode)  4) just 'yt-dlp' from the system PATH
+// ---- Where yt-dlp is, and how it gets there ----
+const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
+const folderFor = sum => 'yt-dlp-' + sum.slice(0, 12); // one folder for every version
+
+function currentFolder() {
+  try { return fs.readFileSync(YT_DLP_CURRENT_FILE, 'utf8').trim(); } catch (e) { return ''; }
+}
+
+// The unpacked yt-dlp.exe that is in use, or null.
+function unpackedPath() {
+  const folder = currentFolder();
+  const exe = path.join(USER_DATA_PATH, folder, 'yt-dlp.exe');
+  return folder && fs.existsSync(exe) ? exe : null;
+}
+
 // Also used as getYtDlpPath for PlaylistImporter.
+// 'yt-dlp' = from the system PATH (not Windows).
 function getExecutablePath() {
-  if (fs.existsSync(YT_DLP_TARGET_PATH)) return YT_DLP_TARGET_PATH;
-  const packagedPath = path.join(process.resourcesPath, YT_DLP_NAME);
-  if (app.isPackaged && fs.existsSync(packagedPath)) return packagedPath;
-  const localPath = path.join(APP_ROOT, YT_DLP_NAME);
-  if (fs.existsSync(localPath)) return localPath;
-  return 'yt-dlp';
+  return unpackedPath() || (fs.existsSync(OLD_YT_DLP_PATH) ? OLD_YT_DLP_PATH : 'yt-dlp');
+}
+
+// Unpack a yt-dlp zip into its own folder and use it from now on. The tar of Windows can read zip files.
+async function installYtDlp(zipPath, folder) {
+  const target = path.join(USER_DATA_PATH, folder);
+  await fs.promises.rm(target, { recursive: true, force: true });
+  await fs.promises.mkdir(target, { recursive: true });
+  const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+  await new Promise((resolve, reject) => execFile(tar, ['-xf', zipPath, '-C', target], { windowsHide: true, timeout: 60000 },
+    error => error ? reject(error) : resolve()));
+  fs.writeFileSync(YT_DLP_CURRENT_FILE, folder);
+}
+
+// Delete the versions that are not used any more. Only at start: later a yt-dlp may still run from them.
+function removeOldYtDlp() {
+  const current = currentFolder();
+  if (!current || !unpackedPath()) return;
+  for (const name of fs.readdirSync(USER_DATA_PATH)) {
+    if (/^yt-dlp-[0-9a-f]{12}$/.test(name) && name !== current) {
+      fs.promises.rm(path.join(USER_DATA_PATH, name), { recursive: true, force: true }).catch(() => {});
+    }
+  }
+  fs.promises.rm(OLD_YT_DLP_PATH, { force: true }).catch(() => {});
+}
+
+// A file of the newest yt-dlp release.
+async function fetchFromRelease(name) {
+  const response = await net.fetch(YT_DLP_RELEASE + name, { signal: AbortSignal.timeout(120000) });
+  if (!response.ok) throw new Error('GitHub answered ' + response.status);
+  return Buffer.from(await response.arrayBuffer());
+}
+
+// Get the newest yt-dlp if we do not have it. Returns true if a new one was installed.
+// The download is only used if it matches the SHA-256 list of the release.
+async function downloadYtDlp() {
+  const sums = String(await fetchFromRelease('SHA2-256SUMS'));
+  const sum = (/^([0-9a-f]{64}) +yt-dlp_win\.zip\r?$/m.exec(sums) || [])[1];
+  if (!sum) throw new Error('No checksum for ' + YT_DLP_ZIP);
+  if (folderFor(sum) === currentFolder() && unpackedPath()) return false;
+  const zip = await fetchFromRelease(YT_DLP_ZIP);
+  if (sha256(zip) !== sum) throw new Error('The download is broken.');
+  const zipPath = path.join(USER_DATA_PATH, YT_DLP_ZIP);
+  fs.writeFileSync(zipPath, zip);
+  try {
+    await installYtDlp(zipPath, folderFor(sum));
+  } finally {
+    fs.rmSync(zipPath, { force: true });
+  }
+  return true;
 }
 
 // Seconds -> text. 75 -> '1:15', 3725 -> '1:02:05'. Used for yt-dlp search results.
@@ -243,12 +307,14 @@ ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) =>
     return { success: false, error: "Invalid link." };
   }
   const now = Date.now();
-  if (!forceRefresh && streamCache[videoUrl] && now - streamCache[videoUrl].time < CACHE_EXPIRY) {
+  if (!forceRefresh && streamCache[videoUrl] && now < streamCache[videoUrl].until) {
     return { success: true, url: streamCache[videoUrl].url };
   }
   if (forceRefresh) {
     delete streamCache[videoUrl];
   }
+
+  await ytDlpInstall; // only at the very first start
 
   // The same song is already asked (for example the preload of the next song is still running and the user
   // presses next): wait for that answer, do not start a second yt-dlp.
@@ -302,10 +368,11 @@ function getStreamWithYtDlp(videoUrl, retried = false) {
 
 // ---- yt-dlp version and update (settings panel > APP page) ----
 // 'ytdlp-version' -> the version text of yt-dlp (like "2025.01.15"), or null if yt-dlp cannot run.
-// 'ytdlp-update'  -> runs 'yt-dlp -U' and waits for it. Returns { success, status, version, error }:
+// 'ytdlp-update'  -> gets the newest version. Returns { success, status, version, error }:
 //   status 'updated' = a new version was installed, 'latest' = it was already the newest version.
 // Only one update runs at a time (a second click gets the answer of the running one).
-function getYtDlpVersion() {
+async function getYtDlpVersion() {
+  await ytDlpInstall;
   return new Promise((resolve) => {
     execFile(getExecutablePath(), ['--version'], { windowsHide: true, timeout: 15000 }, (error, stdout) => {
       const version = String(stdout || '').trim().split(/\r?\n/)[0];
@@ -314,88 +381,50 @@ function getYtDlpVersion() {
   });
 }
 
-function updateYtDlp() {
-  return new Promise((resolve) => {
-    execFile(getExecutablePath(), ['-U'], { windowsHide: true, timeout: 120000, maxBuffer: 1024 * 1024 }, async (error, stdout, stderr) => {
-      const output = String(stdout || '') + '\n' + String(stderr || '');
-      const text = output.toLowerCase();
-      const version = await getYtDlpVersion();
-      if (text.includes('is up to date')) {
-        resolve({ success: true, status: 'latest', version });
-      } else if (text.includes('updated yt-dlp')) {
-        // The daily auto update at start (see app.whenReady) does not need to run again today.
-        try { fs.writeFileSync(UPDATE_CHECK_FILE, JSON.stringify({ lastCheck: Date.now() })); } catch (e) { }
-        resolve({ success: true, status: 'updated', version });
-      } else {
-        // Show the first ERROR line of yt-dlp (for example "Unable to write to ..."), so the user knows why.
-        const errorLine = output.split(/\r?\n/).find(l => l.startsWith('ERROR:'));
-        resolve({ success: false, version, error: errorLine ? errorLine.slice(0, 140) : 'Update failed.' });
-      }
-    });
-  });
+async function updateYtDlp() {
+  try {
+    await ytDlpInstall;
+    const updated = await downloadYtDlp();
+    // The daily auto update does not need to run again today.
+    fs.writeFileSync(UPDATE_CHECK_FILE, JSON.stringify({ lastCheck: Date.now() }));
+    return { success: true, status: updated ? 'updated' : 'latest', version: await getYtDlpVersion() };
+  } catch (error) {
+    console.error('yt-dlp update failed:', error.message);
+    return { success: false, version: await getYtDlpVersion(), error: 'Update failed. Check your internet.' };
+  }
 }
 
-ipcMain.handle('ytdlp-version', () => getYtDlpVersion());
-
 let ytDlpUpdateRequest = null;
-ipcMain.handle('ytdlp-update', () => {
+function requestYtDlpUpdate() {
   if (!ytDlpUpdateRequest) {
     ytDlpUpdateRequest = updateYtDlp().finally(() => { ytDlpUpdateRequest = null; });
   }
   return ytDlpUpdateRequest;
-});
+}
 
-// Called once when the app is ready: copy yt-dlp to userData and update it once a day.
+ipcMain.handle('ytdlp-version', () => getYtDlpVersion());
+ipcMain.handle('ytdlp-update', requestYtDlpUpdate);
+
+// Called once when the app is ready: unpack yt-dlp at the first start and update it once a day.
 function prepareYtDlp() {
+  if (process.platform !== 'win32') return; // 'yt-dlp' from the system PATH is used there
   try {
-    // Where the original yt-dlp file is: resources folder (built app) or project folder (dev).
-    const sourcePath = app.isPackaged
-      ? path.join(process.resourcesPath, YT_DLP_NAME)
-      : path.join(APP_ROOT, YT_DLP_NAME);
-
-    // First start: copy yt-dlp to the userData folder (so it can be updated there).
-    if (!fs.existsSync(YT_DLP_TARGET_PATH)) {
-      if (fs.existsSync(sourcePath)) {
-        fs.copyFileSync(sourcePath, YT_DLP_TARGET_PATH);
-      }
+    removeOldYtDlp();
+    if (!unpackedPath()) {
+      // The zip that came with the app: resources folder (built app) or project folder (dev).
+      const bundled = path.join(app.isPackaged ? process.resourcesPath : APP_ROOT, YT_DLP_ZIP);
+      ytDlpInstall = installYtDlp(bundled, folderFor(sha256(fs.readFileSync(bundled))))
+        .catch(error => console.error('yt-dlp could not be unpacked:', error.message));
     }
-
-    // Use the userData copy if it exists, if not use the original.
-    const execPath = fs.existsSync(YT_DLP_TARGET_PATH) ? YT_DLP_TARGET_PATH : (fs.existsSync(sourcePath) ? sourcePath : null);
-    if (execPath) {
-      // Auto update of yt-dlp (it breaks often when YouTube changes, so we update it).
-      // Only once every 24 hours (time is saved in last_update_check.json). The user can also update by hand
-      // in the settings panel (APP page, see 'ytdlp-update').
-      let shouldCheck = true;
-      try {
-        if (fs.existsSync(UPDATE_CHECK_FILE)) {
-          const data = JSON.parse(fs.readFileSync(UPDATE_CHECK_FILE, 'utf8'));
-          // 86400000 ms = 24 hours
-          if (Date.now() - data.lastCheck < 86400000) {
-            shouldCheck = false;
-          }
-        }
-      } catch (e) { }
-
-      // Run 'yt-dlp -U' 20 seconds after start, in the background (detached), so the app start is not slow.
-      // The time is saved BEFORE the update, so a failed update does not run every start.
-      if (shouldCheck) {
-        setTimeout(() => {
-          try {
-            fs.writeFileSync(UPDATE_CHECK_FILE, JSON.stringify({ lastCheck: Date.now() }));
-            const updateProcess = spawn(execPath, ['-U'], {
-              detached: true,
-              stdio: 'ignore',
-              windowsHide: true
-            });
-            updateProcess.unref();
-          } catch (e) { }
-        }, 20000);
-      }
-    }
-
-  } catch (err) {
+  } catch (error) {
+    console.error('yt-dlp could not be prepared:', error.message);
   }
+
+  // Auto update (yt-dlp breaks often when YouTube changes). Once every 24 hours, 20 seconds after start,
+  // so the app start is not slow. The user can also update by hand (settings panel, APP page).
+  let lastCheck = 0;
+  try { lastCheck = JSON.parse(fs.readFileSync(UPDATE_CHECK_FILE, 'utf8')).lastCheck; } catch (e) { }
+  if (!(Date.now() - lastCheck < 86400000) || !unpackedPath()) setTimeout(requestYtDlpUpdate, 20000);
 }
 
 module.exports = {
