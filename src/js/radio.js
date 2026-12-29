@@ -1,11 +1,6 @@
-// ===================================================================
-// radio.js = the RADIO panel (the green RADIO button at the top left).
-// This is a normal script (not a module), loaded after renderer.js, so it can use
-// the names from renderer.js: el, player, playTrack, currentTrackData, isRadio, showCustomAlert, updatePipPlayIcon, path.
-// Stations = src/radio-stations.json (copied one time) + the stations the user adds or changes (saved in localStorage 'radioStationsV19').
-// A station is played as a track with type 'radio' (see playTrack and setRadioMode in renderer.js).
-// MP3 / AAC streams play directly. HLS (.m3u8) streams are played with hls.js (see _setSource in audioManager.js).
-// ===================================================================
+// radio.js = the RADIO panel and the mute button next to the volume slider. Loaded after renderer.js.
+// Stations = src/radio-stations.json + the ones the user adds. A station is a track of type 'radio'.
+// MP3 / AAC streams play directly, HLS (.m3u8) with hls.js (audioManager.js, _setSource).
 
 const radioFs = require('fs');
 const RADIO_KEY = 'radioStationsV19';
@@ -75,7 +70,7 @@ function renderRadioList() {
         const row = document.createElement('div');
         row.className = 'fav-item radio-item';
         row.draggable = true;
-        row.innerHTML = (playing ? '<span class="radio-bars"><i></i><i></i><i></i></span>' : '<span class="radio-dot"></span>') +
+        row.innerHTML = '<span class="radio-dot' + (playing ? ' on' : '') + '"></span>' +
             '<div class="row-title' + (playing ? ' current' : '') + '">' + escapeHtml(station.name) + '</div>' +
             '<div class="row-buttons">' +
             '<button class="row-btn edit-track-btn" title="Edit">✏️</button>' +
@@ -206,7 +201,7 @@ function reconnectRadio() {
         radioRetries = 0;
         player.unload();
         el.title.innerText = 'ERROR';
-        el.playBtn.innerText = '▶';
+        setPlayIcon(false);
         updatePipPlayIcon(false);
         // No internet is a different problem from a wrong address, so the message says which one.
         ipcRenderer.invoke('is-online').then(online => showCustomAlert(
@@ -231,8 +226,8 @@ player.on('playing', () => {
 ['playing', 'pause', 'emptied', 'error'].forEach(name => player.on(name, () => document.body.classList.toggle('radio-playing', name === 'playing')));
 
 // ---- Live spectrum ----
-// While a station plays and the wave is ON (settings > PROGRESS WAVE, or the SOFT style), the wave picture is replaced by moving bars
-// that follow the real sound (the analyser of the player). It draws about 25 times a second, only when the window can be seen.
+// While a station plays, moving bars follow the real sound (the analyser of the player).
+// It draws about 10 times a second (more costs CPU and looks nervous), only when the window can be seen.
 const spectrumCanvas = document.createElement('canvas');
 spectrumCanvas.className = 'radio-spectrum';
 document.getElementById('progress-wrap').appendChild(spectrumCanvas);
@@ -263,12 +258,12 @@ function drawSpectrum() {
 
 function spectrumLoop() {
     if (!radioModeOn || !player.isPlaying) { spectrumRunning = false; return; }
-    if (document.hidden || document.body.classList.contains('pip-mode') || !waveOn()) {
+    if (document.hidden || document.body.classList.contains('pip-mode')) {
         setTimeout(spectrumLoop, 500); // nothing to see now: only look again later
         return;
     }
     drawSpectrum();
-    setTimeout(spectrumLoop, 40);
+    setTimeout(spectrumLoop, 100);
 }
 
 player.on('playing', () => {
@@ -277,42 +272,22 @@ player.on('playing', () => {
     spectrumLoop();
 });
 
-// ---- Volume row: speaker icons and mute ----
-// The box on the left mutes (a second click gives the old volume back), the one on the right sets the volume to 100%. The slider is the
-// normal volume slider; the boxes are only shown in radio mode (CSS: body.radio-mode), in the place of LOOP and SHUFFLE.
+// ---- Mute button left of the volume slider, a second click gives the old volume back ----
 const SPEAKER_LOW = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.5 12A4.5 4.5 0 0016 7.97v8.05A4.5 4.5 0 0018.5 12zM5 9v6h4l5 5V4L9 9H5z"/></svg>';
-const SPEAKER_LOUD = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0014 7.97v8.05A4.5 4.5 0 0016.5 12zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>';
 const SPEAKER_MUTED = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 12A4.5 4.5 0 0014 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zM19 12c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0021 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 003.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>';
 
 const radioMuteBtn = document.createElement('button');
 radioMuteBtn.id = 'radio-mute-btn';
 radioMuteBtn.title = 'Mute';
-const radioLoudBtn = document.createElement('button');
-radioLoudBtn.id = 'radio-loud-btn';
-radioLoudBtn.title = 'Volume up';
-radioLoudBtn.innerHTML = SPEAKER_LOUD;
 const volumeWrapper = el.vol.parentElement;
 volumeWrapper.parentElement.insertBefore(radioMuteBtn, volumeWrapper);
-volumeWrapper.parentElement.insertBefore(radioLoudBtn, volumeWrapper.nextSibling);
 
-let radioPrevVolume = 50;
-// Also called by changeVolume (renderer.js), so the icon follows the Alt +/- keys too.
+// Called by setVolumePercent (renderer.js), so the icon follows every volume control.
 function syncRadioMuteIcon() {
     const muted = parseFloat(el.vol.value) === 0;
     radioMuteBtn.innerHTML = muted ? SPEAKER_MUTED : SPEAKER_LOW;
     radioMuteBtn.classList.toggle('muted', muted);
     radioMuteBtn.title = muted ? 'Unmute' : 'Mute';
 }
-radioMuteBtn.onclick = () => {
-    const volume = parseFloat(el.vol.value);
-    if (volume > 0) {
-        radioPrevVolume = volume;
-        changeVolume(-volume);
-    } else {
-        changeVolume(radioPrevVolume || 50);
-    }
-    syncRadioMuteIcon();
-};
-radioLoudBtn.onclick = () => { changeVolume(100); syncRadioMuteIcon(); };
-el.vol.addEventListener('input', syncRadioMuteIcon);
+radioMuteBtn.onclick = toggleMute;
 syncRadioMuteIcon();
