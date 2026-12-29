@@ -1,9 +1,7 @@
 /* miniPlayer.css = the Mini Player. */
 
-/* ================= MINI PLAYER (PiP) =================
-   The Mini Player is the same Electron window, but smaller (290x340). renderer.js adds class 'pip-mode' on <body>
-   (enterPipMode), then these rules hide the main player parts and show .pip-player-container.
-   All the classes that start with 'pip-' are only for this mode. ================= */
+/* The Mini Player is the same window, made small. miniPlayer.js adds 'pip-mode' on <body>.
+   Classes that start with 'pip-' are only for this mode. */
 body.pip-mode {
     padding: 0 !important;
     margin: 0 !important;
@@ -24,26 +22,18 @@ body.pip-mode .app-wrapper {
 
 body.pip-mode .player-container,
 body.pip-mode .playlist-sidebar,
-body.pip-mode #playlist-sidebar,
 body.pip-mode #yt-panel,
 body.pip-mode #radio-panel {
     display: none !important;
-    visibility: hidden !important;
-    opacity: 0 !important;
-    transition: none !important;
-    animation: none !important;
 }
 
-/* In pip-mode: show the Mini Player container. */
 body.pip-mode .pip-player-container {
     width: 100% !important;
     height: 100% !important;
     border-radius: 12px !important;
     overflow: hidden !important;
-    box-sizing: border-box !important;
 }
 
-/* The Mini Player box. */
 .pip-player-container {
     background: linear-gradient(0deg, #121214 0%, #1a1a1e 45%, #25252b 100%);
     border: none;
@@ -55,15 +45,12 @@ body.pip-mode .pip-player-container {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    box-shadow: none;
-    user-select: none;
-    box-sizing: border-box;
     container-type: inline-size;
     transform: translateZ(0);
     isolation: isolate;
 }
 
-/* Ambient glow = blurred copy of the cover image behind the Mini Player (renderer.js keeps its src the same as the cover). */
+/* Ambient glow = blurred copy of the cover image behind the Mini Player (miniPlayer.js keeps its src the same as the cover). */
 .pip-ambient-glow {
     position: absolute;
     top: -24px;
@@ -81,13 +68,11 @@ body.pip-mode .pip-player-container {
 
 /* Mini Player top bar: drag zone (move the window), logo dot, title and the buttons (expand / close). */
 .pip-header {
-    height: clamp(22px, 8cqi, 28px);
-    background: transparent;
-    border-bottom: none;
+    height: 26px; /* fixed, with the fixed buttons below: miniPlayer.js puts the window by the place of the expand button */
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: clamp(4px, 2cqi, 6px) clamp(8px, 3.5cqi, 12px) 2px clamp(8px, 3.5cqi, 12px);
+    padding: 3px 6px 1px clamp(10px, 4.4cqi, 15px);
     -webkit-app-region: drag;
     flex-shrink: 0;
     position: relative;
@@ -111,7 +96,7 @@ body.pip-mode .pip-player-container {
 
 .pip-title-text {
     font-family: inherit;
-    font-size: 8px;
+    font-size: clamp(10px, 4.2cqi, 14px);
     font-weight: bold;
     color: #d0d0d0;
     letter-spacing: 0.5px;
@@ -123,18 +108,21 @@ body.pip-mode .pip-player-container {
 .pip-nav-btns {
     -webkit-app-region: no-drag;
     display: flex;
-    gap: 10px;
+    gap: 4px;
     align-items: center;
 }
 
 .pip-nav-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
     background: transparent;
     border: none;
     color: #aaa;
-    font-size: 15px;
     cursor: pointer;
-    padding: 0 2px;
-    line-height: 1;
     transition: color 0.15s ease, transform 0.15s ease;
 }
 
@@ -143,13 +131,13 @@ body.pip-mode .pip-player-container {
     transform: scale(1.15);
 }
 
-#pip-close-btn {
-    font-size: 20px;
-    line-height: 1;
+.pip-nav-btn svg {
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
 }
 
-/* Cover image area. The controls and the progress bar are hidden and appear only on mouse hover over
-   .pip-cover-wrapper (see the ':hover' rules below). */
+/* Cover area. The controls and the progress bar show only while the mouse is over it. */
 .pip-cover-wrapper {
     position: relative;
     width: calc(100% - 10px);
@@ -160,9 +148,6 @@ body.pip-mode .pip-player-container {
     display: flex;
     justify-content: center;
     align-items: center;
-    box-shadow: none;
-    border: none;
-    box-sizing: border-box;
     flex: 1 1 0;
     min-height: 0;
     z-index: 1;
@@ -173,25 +158,27 @@ body.pip-mode .pip-player-container {
     height: 100%;
     object-fit: cover;
 }
+/* Our logo (no cover) has an empty edge and round corners: it is made bigger, so no black is seen. */
+.pip-cover-img[src$="icon.png"] { transform: scale(1.2); }
 
-/* Pixel radio on the cover while a station plays (the cover of a station is only the app icon). Same colors as .radio-screen. */
+/* The radio picture on the cover while a station plays (the cover of a station is only the app icon). Same colors as .radio-screen (player.css). */
 .pip-radio {
     display: none;
     position: absolute;
     inset: 0;
     align-items: center;
     justify-content: center;
-    background: var(--game-bg, linear-gradient(to bottom, #dcdcdc, #b0b0b0)); /* the GAME SCREEN color (game.js) */
+    background: var(--bg-color);
     pointer-events: none;
     z-index: 1;
 }
 
 .radio-mode .pip-radio { display: flex; }
 .pip-radio svg { width: 62%; height: auto; }
-.pip-radio rect { fill: var(--border-color); }
-.pip-radio .radio-body { fill: var(--light-bg); stroke: var(--border-color); stroke-width: 1; }
-.pip-radio .radio-dial,
-.pip-radio .radio-wave rect { fill: var(--accent-color); }
+.pip-radio rect,
+.pip-radio circle { fill: var(--radio-color, #2f86d6); }
+.pip-radio .radio-body { fill: var(--bg-color); stroke: var(--radio-color, #2f86d6); stroke-width: 1; }
+.pip-radio .radio-line { fill: none; stroke: var(--radio-color, #2f86d6); stroke-width: 1.1; stroke-linecap: round; }
 
 .pip-hover-overlay {
     position: absolute;
@@ -213,7 +200,7 @@ body.pip-mode .pip-player-container {
     background: rgba(0, 0, 0, 0.45);
 }
 
-/* Control buttons on the cover (prev / play / next on the middle, loop+shuffle left, mute+volume+effects right). */
+/* Buttons on the cover. Left: volume, shuffle, previous. Middle: play. Right: next, loop, FX. */
 .pip-controls-row {
     display: flex;
     align-items: center;
@@ -221,8 +208,6 @@ body.pip-mode .pip-player-container {
     width: 100%;
     padding: 0 clamp(4px, 2cqi, 8px);
     box-sizing: border-box;
-    transform: none;
-    opacity: 1;
 }
 
 .pip-controls-side {
@@ -240,15 +225,9 @@ body.pip-mode .pip-player-container {
     justify-content: flex-start;
 }
 
-.pip-cover-wrapper:hover .pip-controls-row {
-    transform: none;
-    opacity: 1;
-}
-
-/* Big round play button in the middle of the cover. */
 .pip-main-play-btn {
-    width: clamp(30px, 14cqi, 52px);
-    height: clamp(30px, 14cqi, 52px);
+    width: clamp(34px, 16cqi, 58px);
+    height: clamp(34px, 16cqi, 58px);
     border-radius: 50%;
     background: #ffffff;
     color: #121212;
@@ -263,8 +242,8 @@ body.pip-mode .pip-player-container {
 }
 
 .pip-main-play-btn svg {
-    width: clamp(13px, 6cqi, 22px);
-    height: clamp(13px, 6cqi, 22px);
+    width: clamp(16px, 7.5cqi, 27px);
+    height: clamp(16px, 7.5cqi, 27px);
 }
 
 .pip-main-play-btn:hover {
@@ -276,7 +255,7 @@ body.pip-mode .pip-player-container {
     transform: scale(0.95);
 }
 
-/* Small round control buttons. .active = ON. */
+/* Small round buttons, .active = ON. */
 .pip-ctrl-btn {
     background: transparent;
     border: none;
@@ -293,8 +272,8 @@ body.pip-mode .pip-player-container {
 }
 
 .pip-ctrl-btn svg {
-    width: clamp(10px, 4.5cqi, 17px);
-    height: clamp(10px, 4.5cqi, 17px);
+    width: clamp(13px, 6cqi, 22px);
+    height: clamp(13px, 6cqi, 22px);
 }
 
 .pip-ctrl-btn:hover {
@@ -307,24 +286,22 @@ body.pip-mode .pip-player-container {
     opacity: 1;
 }
 
-/* Effects (FX) button and its popup list. */
 .pip-fx-trigger {
     font-family: inherit;
-    font-size: clamp(6.5px, 2.5cqi, 9.5px);
+    font-size: clamp(9px, 3.4cqi, 12px);
     font-weight: bold;
     background: rgba(255, 255, 255, 0.18);
     border-radius: 4px;
     padding: clamp(2px, 0.9cqi, 3px) clamp(3px, 1.4cqi, 5px);
-    height: clamp(16px, 6cqi, 20px);
+    height: clamp(19px, 7.6cqi, 26px);
 }
 
-.pip-fx-trigger:hover,
-.pip-fx-trigger.active {
+.pip-fx-trigger:hover {
     background: #6c5ce7;
     color: #fff;
 }
 
-/* Volume group: the slider is hidden at first and opens when you hold/hover (class .holding is added from renderer.js). */
+/* Volume group: the slider is hidden at first and opens when you hold/hover (class .holding is added from miniPlayer.js). */
 .pip-vol-group {
     display: flex;
     align-items: center;
@@ -334,7 +311,7 @@ body.pip-mode .pip-player-container {
 
 .pip-vol-slider-wrap {
     position: absolute;
-    bottom: 24px;
+    bottom: 26px;
     left: 50%;
     transform: translateX(-50%);
     width: 62px;
@@ -367,48 +344,48 @@ body.pip-mode .pip-player-container {
     display: flex;
 }
 
-/* Mini Player volume slider (--pip-vol-pct is the fill % set from renderer.js). */
+/* Mini Player volume slider (--pip-vol-pct is the fill % set from miniPlayer.js). */
 #pip-vol-slider {
-    -webkit-appearance: none !important;
-    appearance: none !important;
-    width: 50px !important;
-    height: 3px !important;
-    border-radius: 2px !important;
-    outline: none !important;
-    cursor: pointer !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    background: linear-gradient(to right, #1db954 0%, #1db954 var(--pip-vol-pct, 50%), rgba(255, 255, 255, 0.25) var(--pip-vol-pct, 50%), rgba(255, 255, 255, 0.25) 100%) !important;
-    accent-color: #1db954 !important;
-    -webkit-app-region: no-drag !important;
+    -webkit-appearance: none;
+    appearance: none;
+    width: 50px;
+    height: 3px;
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+    margin: 0;
+    padding: 0;
+    background: linear-gradient(to right, #1db954 0%, #1db954 var(--pip-vol-pct, 50%), rgba(255, 255, 255, 0.25) var(--pip-vol-pct, 50%), rgba(255, 255, 255, 0.25) 100%);
+    accent-color: #1db954;
+    -webkit-app-region: no-drag;
 }
 
 #pip-vol-slider::-webkit-slider-runnable-track {
-    height: 3px !important;
-    border-radius: 2px !important;
-    background: transparent !important;
-    border: none !important;
+    height: 3px;
+    border-radius: 2px;
+    background: transparent;
+    border: none;
 }
 
 #pip-vol-slider::-webkit-slider-thumb {
-    -webkit-appearance: none !important;
-    appearance: none !important;
-    width: 10px !important;
-    height: 10px !important;
-    border-radius: 50% !important;
-    background: #ffffff !important;
-    border: none !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.7) !important;
-    cursor: pointer !important;
-    margin-top: -3.5px !important;
-    transition: transform 0.1s ease !important;
+    -webkit-appearance: none;
+    appearance: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: none;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+    cursor: pointer;
+    margin-top: -3.5px;
+    transition: transform 0.1s ease;
 }
 
 #pip-vol-slider:hover::-webkit-slider-thumb {
-    transform: scale(1.15) !important;
+    transform: scale(1.15);
 }
 
-/* FX popup with the 6 effect buttons (class .hidden = closed). .pip-fx-btn.active = effect ON. */
+/* FX popup with the effect buttons (class .hidden = closed). .pip-fx-btn.active = effect ON. */
 .pip-fx-popover {
     position: absolute;
     bottom: 38px; /* JS sets the real value so the popup sits right above the FX button */
@@ -431,7 +408,7 @@ body.pip-mode .pip-player-container {
 
 .pip-fx-btn {
     font-family: inherit;
-    font-size: 7px;
+    font-size: 10px;
     background: rgba(255, 255, 255, 0.1);
     border: 1px solid #444;
     color: #ccc;
@@ -486,7 +463,7 @@ body.pip-mode .pip-player-container {
 
 #pip-current-time,
 #pip-duration {
-    font-size: 7.5px;
+    font-size: 10px;
     color: #e0e0e0;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
     letter-spacing: 0.3px;
@@ -532,10 +509,9 @@ body.pip-mode .pip-player-container {
     transform: scale(1.15);
 }
 
-/* Bottom bar of the Mini Player: song title + artist text + favorite button. */
+/* Bottom bar: song name and where it comes from. */
 .pip-bottom-bar {
     padding: clamp(4px, 1.8cqi, 6px) clamp(8px, 3.5cqi, 12px) clamp(6px, 2.5cqi, 10px) clamp(8px, 3.5cqi, 12px);
-    background: transparent;
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -563,12 +539,12 @@ body.pip-mode .pip-player-container {
 }
 
 .pip-song-title {
-    font-size: clamp(7.5px, 3.1cqi, 12px);
+    font-size: clamp(11.5px, 4.9cqi, 17px);
     color: #ffffff;
     font-weight: bold;
     text-align: left;
     white-space: nowrap;
-    display: inline-block;
+    display: block;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -576,19 +552,19 @@ body.pip-mode .pip-player-container {
     margin-top: 2px;
 }
 
-
 .pip-song-artist {
-    font-size: clamp(6.5px, 2.4cqi, 9.5px);
+    font-size: clamp(10px, 3.9cqi, 13.5px);
     color: #929292;
     text-align: left;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    margin-top: 2px;
+    padding: 2px 0;
+    margin: 0 0 -2px;
 }
 
-/* Resize grip in the corner. Drag = resize, click = change size preset (see the resize code in renderer.js).
-   The size limits (210-380px) are in renderer.js, not here. */
+/* Resize grip in the corner. Drag = resize, click = change size preset (see the resize code in miniPlayer.js).
+   The size limits (210-380px) are in miniPlayer.js, not here. */
 .pip-resize-grip {
     position: absolute;
     bottom: 0px;
