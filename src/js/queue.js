@@ -1,21 +1,15 @@
-// ===================================================================
-// queue.js = the 'Up Next' queue (QUEUE tab of the side panel). Moved out of renderer.js.
-// This is a normal script (not a module), loaded after renderer.js, so it can use
-// the names from renderer.js: el, queue, currentTrackData, playlistMgr, escapeHtml, playTrack, playNext,
-// preloadNextTrack, checkFavStatus, showPrompt, showCustomAlert, renderPlaylistsGrid.
-// The 'queue' array itself stays in renderer.js, because playNext and preloadNextTrack use it too.
-// ===================================================================
+// queue.js = the 'Up Next' queue (QUEUE tab). Loaded after renderer.js and uses its names.
+// The 'queue' array stays in renderer.js, because playNext and preloadNextTrack use it too.
 
 // Add a song to the end of the queue. If the queue was empty and nothing plays yet, start it now.
 function addToQueue(track) {
     queue.push(track);
     renderQueue();
-    if (queue.length === 1 && !player.src) playNext(); // no song is loaded
+    if (queue.length === 1 && !player.src && !songIsLoading) playNext(); // nothing plays or loads
 }
 
-// Draw the queue list: current song on top (accent color), then the 'Up Next' songs.
-// Click a song = play it now (and remove it from the queue). ❌ = remove. Drag = change the order.
-// After a change we call preloadNextTrack() because the next song may be different now.
+// Draw the list: the song that plays on top, then the queue. Click = play now (and take it out),
+// ❌ = remove, drag = change the order. After a change the next song is preloaded again.
 function renderQueue() {
     if (!el.queueList) return;
     el.queueList.innerHTML = '';
@@ -79,7 +73,6 @@ function renderQueue() {
     });
 }
 
-// CLEAR button empties the queue.
 el.clearQueueBtn.onclick = () => {
     queue = [];
     renderQueue();
