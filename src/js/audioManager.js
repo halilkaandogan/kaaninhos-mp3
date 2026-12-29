@@ -299,6 +299,10 @@ class AudioManager {
         this.pause();
         this.crossfadePending = 0;
         this._clearSource(this.decks[this.active]);
+        // Clearing the source drops the 'pause' event, so the engine is put to sleep here too.
+        this._setNoiseOn(false);
+        this._tapeSend({ playing: false });
+        this._suspendSoon();
     }
 
     // Play if paused, pause if playing. Returns true if music is playing now.
