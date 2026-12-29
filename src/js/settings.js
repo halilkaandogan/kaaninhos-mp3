@@ -1,20 +1,12 @@
-// ===================================================================
-// settings.js = the settings panel (opens on the right, like the playlist panel).
-// This is a normal script (not a module), loaded after renderer.js, so it can use
-// the names from renderer.js: el, ipcRenderer, player, formatTime, isPlaylistOpen, playlistResizeTimeout
-// (and updatePipPlayIcon from miniPlayer.js, only when the sleep timer ends; queue is used by the sleep timer too).
-// Only one panel (playlists or settings) is open at a time.
-// Pages: VISUAL (theme, buttons, game, UI size),
-// AUDIO (effect strength, equalizer, sound mode, crossfade, end silence, A-B loop), APP (yt-dlp update, sleep timer, app version at the bottom),
-// WIDGET (the strip on the taskbar).
-// ===================================================================
+// settings.js = the settings panel (same place as the playlist panel, only one is open). Loaded after
+// renderer.js. Pages: VISUAL, AUDIO, WIDGET, APP. The player style and the MP3 colors are in views.js.
 
 const settingsSidebar = document.getElementById('settings-sidebar');
 const settingsToggleBtn = document.getElementById('settings-toggle-btn');
 const settingsTabs = document.querySelectorAll('.settings-tab');
 const settingsPages = document.querySelectorAll('.settings-page');
 
-// Window width (base size) when the settings panel is open. Panel is 210px wide in the CSS: 326 + 210 + 9 = 545.
+// Window width (base size) with the settings panel open: 326 + 210 + 9 = 545.
 const SETTINGS_WINDOW_WIDTH = 545;
 
 let isSettingsOpen = false;
@@ -29,7 +21,7 @@ function closeSettingsPanel(skipResize = false) {
     if (skipResize) return;
     // Wait for the CSS animation (300 ms) before making the window smaller.
     settingsResizeTimeout = setTimeout(() => {
-        if (!isSettingsOpen && !isPlaylistOpen) ipcRenderer.send('resize-window', 340, 545);
+        if (!isSettingsOpen && !isPlaylistOpen) ipcRenderer.send('resize-window', ...mainSize(340));
     }, 300);
 }
 
@@ -41,7 +33,7 @@ function openSettingsPanel() {
         isPlaylistOpen = false;
         el.playlistSidebar.classList.remove('active');
     }
-    ipcRenderer.send('resize-window', SETTINGS_WINDOW_WIDTH, 545);
+    ipcRenderer.send('resize-window', ...mainSize(SETTINGS_WINDOW_WIDTH));
     isSettingsOpen = true;
     settingsSidebar.classList.add('active');
 }
@@ -51,7 +43,6 @@ settingsToggleBtn.onclick = () => {
     else openSettingsPanel();
 };
 
-// Arrow left of the tabs: close the panel.
 document.getElementById('settings-close-btn').onclick = () => closeSettingsPanel();
 
 // Tabs: show the page that matches data-page.
@@ -69,34 +60,29 @@ settingsTabs.forEach(tab => {
     };
 });
 
-// Theme page: mark the chosen color dot. renderer.js already changes and saves the theme on click.
+// The chosen color dot gets a mark. renderer.js changes and saves the theme.
 const settingsThemeDots = document.querySelectorAll('.settings-page .theme-dot');
 function markSelectedTheme() {
-    const saved = localStorage.getItem('pixel_theme') || 'default';
+    const saved = localStorage.getItem('pixel_theme') || 'silver';
     settingsThemeDots.forEach(dot => dot.classList.toggle('selected', dot.dataset.theme === saved));
 }
 settingsThemeDots.forEach(dot => dot.addEventListener('click', markSelectedTheme));
 markSelectedTheme();
-// COLOR THEME slides open and closed. It is open at first, the last choice is saved.
+// Color rows slide open and closed. index.html says which one is open at first, a click saves the choice.
 document.querySelectorAll('.fold-title').forEach(title => {
+    const key = title.dataset.key || 'pixel_theme_panel';
     const show = open => {
         title.classList.toggle('open', open);
         title.nextElementSibling.classList.toggle('open', open);
     };
-    show(localStorage.getItem('pixel_theme_panel') !== 'closed');
+    const saved = localStorage.getItem(key);
+    show(saved ? saved === 'open' : title.classList.contains('open'));
     title.onclick = () => {
         const open = !title.classList.contains('open');
         show(open);
-        localStorage.setItem('pixel_theme_panel', open ? 'open' : 'closed');
+        localStorage.setItem(key, open ? 'open' : 'closed');
     };
 });
-
-// A new theme also changes the color of the widget (renderer.js).
-settingsThemeDots.forEach(dot => dot.addEventListener('click', () => {
-    themeAccent = readAccent();
-    sendPlayerState();
-}));
-themeAccent = readAccent();
 
 // A click on the widget opens the app on the WIDGET page (taskbar.js).
 ipcRenderer.on('open-widget-settings', () => {
@@ -105,34 +91,33 @@ ipcRenderer.on('open-widget-settings', () => {
     document.querySelector('.settings-tab[data-page="widget"]').click();
 });
 
-// ---- Star on the AUDIO page: this setting is not the normal one, so the sound is changed ----
+// ---- Star: this setting is not the normal one, so the sound is changed (AUDIO page, and the effect in the FX box) ----
 function markEdited(element, edited) {
     element.classList.toggle('edited', edited);
     const page = document.getElementById('settings-page-audio');
     document.querySelector('.settings-tab[data-page="audio"]').classList.toggle('edited', page.querySelector('.edited') !== null);
 }
 
-// ---- Audio page: one slider for each effect strength, and the equalizer ----
-// The effect buttons (REVERB, BASS...) still turn the effects on and off. These sliders only change how strong they are.
-// The equalizer (LOW, MID, HIGH) is always on: 0 dB = no change.
-// key = name in player.amounts (audioManager.js). show = how the value is written next to the slider.
-// section = a title is put before this slider. Every section has its own RESET button under it,
-// so resetting the effects does not change the equalizer (and the other way). RESET sets the sliders back to "def".
+// ---- AUDIO page: strength of each effect, and the equalizer ----
+// The effect buttons turn effects on and off, these sliders only change how strong they are.
+// key = name in player.amounts, show = the text next to the slider, fx = the effect button that gets the
+// star, section = a title above this slider. Every section has its own RESET (back to "def").
+// min and max are the same far from "def", so the normal value is the middle of every slider.
 const showDb = v => (v > 0 ? '+' : '') + v + ' dB';
 const AUDIO_SETTINGS = [
-    { key: 'reverb',   label: 'REVERB',     min: 0.5,   max: 3,    step: 0.1,   def: 1.5,   show: v => v.toFixed(1) },
-    { key: 'bass',     label: 'BASS',       min: 5,     max: 25,   step: 1,     def: 15,    show: v => v + ' dB' },
-    { key: 'muffle',   label: 'MUFFLE',     min: 300,   max: 1500, step: 50,    def: 600,   show: v => v + ' Hz' },
-    { key: 'slow',     label: 'SLOW SPEED', min: 0.7,   max: 0.95, step: 0.01,  def: 0.9,   show: v => v.toFixed(2) + 'x' },
-    { key: 'fast',     label: 'FAST SPEED', min: 1.05,  max: 1.5,  step: 0.01,  def: 1.2,   show: v => v.toFixed(2) + 'x' },
-    { key: 'panSpeed', label: '8D SPEED',   min: 0.0075, max: 0.0375, step: 0.00075, def: 0.015, show: v => Math.round(v / 0.015 * 100) + '%' },
+    { key: 'reverb',   label: 'REVERB',     fx: 'reverb', min: 0,     max: 3,    step: 0.1,   def: 1.5,   show: v => v.toFixed(1) },
+    { key: 'bass',     label: 'BASS',       fx: 'bass',   min: 5,     max: 25,   step: 1,     def: 15,    show: v => v + ' dB' },
+    { key: 'muffle',   label: 'MUFFLE',     fx: 'muffle', min: 200,   max: 1000, step: 50,    def: 600,   show: v => v + ' Hz' },
+    { key: 'slow',     label: 'SLOW SPEED', fx: 'slow',   min: 0.8,   max: 1,    step: 0.01,  def: 0.9,   show: v => v.toFixed(2) + 'x' },
+    { key: 'fast',     label: 'FAST SPEED', fx: 'speed',  min: 1,     max: 1.4,  step: 0.01,  def: 1.2,   show: v => v.toFixed(2) + 'x' },
+    { key: 'panSpeed', label: '8D SPEED',   fx: '8d',     min: 0.003, max: 0.027, step: 0.00075, def: 0.015, show: v => Math.round(v / 0.015 * 100) + '%' },
     { key: 'eqLow',    label: 'LOW',        min: -12,   max: 12,   step: 1,     def: 0,     show: showDb, section: 'EQUALIZER' },
     { key: 'eqMid',    label: 'MID',        min: -12,   max: 12,   step: 1,     def: 0,     show: showDb },
     { key: 'eqHigh',   label: 'HIGH',       min: -12,   max: 12,   step: 1,     def: 0,     show: showDb }
 ];
 const AUDIO_STORAGE_KEY = 'pixel_audio_amounts';
 
-// Read the saved values. If the saved text is broken or a number is out of range, use the default for that one.
+// Read the saved values. A broken one = the default. One outside the slider (saved by an older version) = its end.
 function loadAudioAmounts() {
     let saved = {};
     try {
@@ -144,7 +129,7 @@ function loadAudioAmounts() {
     const result = {};
     AUDIO_SETTINGS.forEach(s => {
         const v = Number(saved[s.key]);
-        result[s.key] = Number.isFinite(v) && v >= s.min && v <= s.max ? v : s.def;
+        result[s.key] = saved[s.key] !== undefined && Number.isFinite(v) ? Math.min(s.max, Math.max(s.min, v)) : s.def;
     });
     return result;
 }
@@ -161,9 +146,11 @@ function setAudioAmount(setting, value) {
     player.setAmount(setting.key, value);
     audioSliderRows[setting.key].value.textContent = setting.show(value);
     markEdited(audioSliderRows[setting.key].name, value !== setting.def);
+    if (!setting.fx) return; // the equalizer has no effect button
+    [setting.fx + '-btn', 'pip-fx-' + setting.fx].forEach(id => document.getElementById(id).classList.toggle('edited', value !== setting.def));
 }
 
-// RESET button for some sliders (one section).
+// RESET of one section.
 function addAudioResetButton(page, settings) {
     const resetBtn = document.createElement('button');
     resetBtn.className = 'settings-reset-btn';
@@ -233,17 +220,14 @@ function addAudioResetButton(page, settings) {
 })();
 
 // A title + a row of choice buttons. options = [[value, label], ...]. The button of "current" is marked.
-// onPick(value) runs on a click. spaced = more space above the title. wrap = 2 buttons per line.
-// normal = the normal value: with it, the title gets a star when another value is chosen.
-function buildChoiceRow(page, titleText, options, current, onPick, spaced = false, wrap = false, normal) {
+// onPick(value) runs on a click. spaced = more space above the title.
+function buildChoiceRow(page, titleText, options, current, onPick, spaced = false) {
     const title = document.createElement('div');
     title.className = 'settings-title' + (spaced ? ' settings-title-spaced' : '');
-    const label = document.createElement('span');
-    label.textContent = titleText;
-    title.appendChild(label);
+    title.textContent = titleText;
     page.appendChild(title);
     const row = document.createElement('div');
-    row.className = 'settings-choice' + (wrap ? ' settings-choice-wrap' : '');
+    row.className = 'settings-choice';
     const buttons = options.map(([value, label]) => {
         const b = document.createElement('button');
         b.textContent = label;
@@ -255,50 +239,36 @@ function buildChoiceRow(page, titleText, options, current, onPick, spaced = fals
         return { b, value };
     });
     page.appendChild(row);
-    const mark = (value) => {
-        buttons.forEach(x => x.b.classList.toggle('selected', x.value === value));
-        if (normal !== undefined) markEdited(label, value !== normal);
-    };
+    const mark = (value) => buttons.forEach(x => x.b.classList.toggle('selected', x.value === value));
     mark(current);
-    return (value) => { const x = buttons.find(y => y.value === value); if (x) x.b.click(); }; // choose a value from code
 }
 
-// The RADIO / VINYL buttons (main player + Mini Player) show the sound mode that is ON.
+// The VINYL / RADIO / CLUB buttons (FX box; the Mini Player has no CLUB) show the sound mode that is ON.
 function syncSoundFx() {
-    ['radio', 'vinyl'].forEach(mode => {
+    ['vinyl', 'radio', 'club'].forEach(mode => {
         const on = player.retroMode === mode;
         document.getElementById(mode + '-fx-btn').classList.toggle('active', on);
-        document.getElementById('pip-fx-' + mode).classList.toggle('active', on);
+        const mini = document.getElementById('pip-fx-' + mode);
+        if (mini) mini.classList.toggle('active', on);
     });
 }
 
-// ---- Audio page: sound mode, crossfade, end silence ----
-// Sound mode = a retro sound (audioManager.js, setRetroMode). Crossfade and end silence are in playbackTools.js.
+// Sound modes of the FX box (audioManager.js, setRetroMode), a second click = off. Not saved.
+['vinyl', 'radio', 'club'].forEach(mode => {
+    document.getElementById(mode + '-fx-btn').onclick = () => {
+        player.setRetroMode(player.retroMode === mode ? 'off' : mode);
+        syncSoundFx();
+    };
+});
+
+// ---- Audio page: crossfade, end silence (both are in playbackTools.js) ----
 (function buildPlaybackOptions() {
     const page = document.getElementById('settings-page-audio');
 
-    const savedMode = localStorage.getItem('pixel_sound_mode') || 'off';
-    player.setRetroMode(savedMode);
-    const pickSoundMode = buildChoiceRow(page, 'SOUND MODE', [['off', 'OFF'], ['radio', 'RADIO'], ['vinyl', 'VINYL'], ['club', 'CLUB']], player.retroMode, (mode) => {
-        player.setRetroMode(mode);
-        localStorage.setItem('pixel_sound_mode', mode);
-        syncSoundFx();
-    }, true, true, 'off');
-    // RADIO and VINYL buttons of the effect grid (radio mode only, CSS). A second click on the same one = OFF.
-    ['radio', 'vinyl'].forEach(mode => {
-        document.getElementById(mode + '-fx-btn').onclick = () => pickSoundMode(player.retroMode === mode ? 'off' : mode);
-    });
-    syncSoundFx();
-
     if (![0, 3, 5].includes(crossfadeSeconds)) setCrossfade(0);
-    buildChoiceRow(page, 'CROSSFADE', [[0, 'OFF'], [3, '3S'], [5, '5S']], crossfadeSeconds, setCrossfade);
+    buildChoiceRow(page, 'CROSSFADE', [[0, 'OFF'], [3, '3S'], [5, '5S']], crossfadeSeconds, setCrossfade, true);
 
     buildChoiceRow(page, 'SKIP END SILENCE', [[true, 'ON'], [false, 'OFF']], skipEndSilence, setSkipEndSilence);
-
-    // A-B loop (playbackTools.js): show the button, and if the part plays once (then the next song) or always.
-    buildChoiceRow(page, 'A-B LOOP BUTTON', [[true, 'ON'], [false, 'OFF']], abButtonOn, setAbButtonOn);
-    if (![0, 1].includes(abRepeatTarget)) setAbRepeat(0);
-    buildChoiceRow(page, 'A-B REPEAT', [[1, 'ONCE'], [0, 'ALWAYS']], abRepeatTarget, setAbRepeat);
 
     const note = document.createElement('div');
     note.className = 'settings-info';
@@ -364,84 +334,6 @@ async function runYtDlpUpdate() {
     page.appendChild(ytDlpStatusText);
 })();
 
-// ---- Visual page: button style (classic, retro or soft) ----
-// The choice is saved. CSS reads data-buttons on <html> (classic = no attribute).
-const buttonStyleButtons = document.querySelectorAll('#button-style-choice button');
-
-function applyButtonStyle(style) {
-    if (style === 'retro' || style === 'soft') document.documentElement.setAttribute('data-buttons', style);
-    else document.documentElement.removeAttribute('data-buttons');
-    buttonStyleButtons.forEach(b => b.classList.toggle('selected', b.dataset.style === style));
-}
-
-buttonStyleButtons.forEach(b => {
-    b.onclick = () => {
-        applyButtonStyle(b.dataset.style);
-        paintFill(el.progressBar); // SOFT shows the wave, so the picture must be made
-        localStorage.setItem('pixel_button_style', b.dataset.style);
-    };
-});
-const savedButtonStyle = localStorage.getItem('pixel_button_style');
-applyButtonStyle(savedButtonStyle === 'retro' || savedButtonStyle === 'soft' ? savedButtonStyle : 'classic');
-
-// ---- Visual page: basketball game on/off ----
-// OFF = the game loop is stopped (saves CPU) and the app icon is shown instead (CSS: data-game="off" on <html>).
-// window.gameFrozen is read by game.js, so the loop does not start again by itself (for example after the Mini Player).
-const gameToggleButtons = document.querySelectorAll('#game-toggle-choice button');
-
-function applyGameSetting(mode) {
-    const off = mode === 'off';
-    window.gameFrozen = off;
-    if (off) {
-        document.documentElement.setAttribute('data-game', 'off');
-        if (window.pauseGameLoop) window.pauseGameLoop();
-    } else {
-        document.documentElement.removeAttribute('data-game');
-        if (window.resumeGameLoop && !window.isPipActive) window.resumeGameLoop();
-    }
-    gameToggleButtons.forEach(b => b.classList.toggle('selected', b.dataset.game === mode));
-}
-
-gameToggleButtons.forEach(b => {
-    b.onclick = () => {
-        applyGameSetting(b.dataset.game);
-        localStorage.setItem('pixel_game', b.dataset.game);
-    };
-});
-applyGameSetting(localStorage.getItem('pixel_game') === 'off' ? 'off' : 'on');
-
-// ---- Visual page: game screen color ----
-// GREY is the normal look. The last dot opens the color window of Windows. game.js picks the colors of the
-// score, net, board and bubbles, so they can be seen on every background.
-const gameColorDots = document.querySelectorAll('#game-color-choice .game-color-dot');
-const gameColorInput = document.getElementById('game-color-input');
-
-// value = 'default' or '#rrggbb'
-function applyGameColor(value) {
-    const color = /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : 'default';
-    window.setGameColor(color);
-    let preset = false;
-    gameColorDots.forEach(dot => {
-        const selected = dot.dataset.color === color;
-        if (selected) preset = true;
-        dot.classList.toggle('selected', selected);
-    });
-    gameColorInput.classList.toggle('selected', !preset);
-    if (color !== 'default') gameColorInput.value = color;
-}
-
-function saveGameColor(value) {
-    applyGameColor(value);
-    localStorage.setItem('pixel_game_color', value);
-}
-
-gameColorDots.forEach(dot => {
-    dot.style.background = dot.dataset.color === 'default' ? '#c6c6c6' : dot.dataset.color;
-    dot.onclick = () => saveGameColor(dot.dataset.color);
-});
-gameColorInput.oninput = () => saveGameColor(gameColorInput.value);
-applyGameColor(localStorage.getItem('pixel_game_color') || 'default');
-
 // ---- Visual page: UI size ----
 // - and + change the size by 5% (from 85% to 115%). main.js keeps the choice and changes the window size and the zoom.
 const UI_SCALE_STEP_MIN = 85;
@@ -450,7 +342,7 @@ const scaleMinusBtn = document.getElementById('ui-scale-minus');
 const scalePlusBtn = document.getElementById('ui-scale-plus');
 const scaleValueText = document.getElementById('ui-scale-value');
 
-// Percent is a whole number (100 = 100%). We send it to main.js divided by 100.
+// Percent here, main.js wants 1 = 100%.
 let uiScalePercent = Math.round(ipcRenderer.sendSync('get-ui-scale-pref') * 100);
 if (!Number.isFinite(uiScalePercent)) uiScalePercent = 100;
 
@@ -493,7 +385,7 @@ function setSleepTimer(choice) {
     sleepEndTime = choice > 0 ? Date.now() + choice * 60000 : 0;
     sleepButtons.forEach(b => b.classList.toggle('selected', b.dataset.sleep === String(choice)));
     // A song with LOOP on never ends, so END SONG / END QUEUE turn LOOP off.
-    if (sleepAtEnd && el.loop.classList.contains('active')) el.loop.click();
+    if (sleepAtEnd && el.loop.classList.contains('active')) setLoopMode('off');
     if (sleepEndTime) sleepTicker = setInterval(sleepTick, 1000);
     sleepTick();
 }
@@ -535,7 +427,7 @@ function fadeOutAndPause() {
             clearInterval(fade);
             if (player.isPlaying) {
                 player.pause();
-                el.playBtn.innerText = '▶';
+                setPlayIcon(false);
                 updatePipPlayIcon(false);
             }
             player.setVolume(el.vol.value / 100);
@@ -673,16 +565,15 @@ function checkAppVersion() {
 }
 
 // ---- DEFAULT SETTINGS: every setting goes back to how it was at the first start ----
-// Playlists and songs are not touched. The saved A-B loops and the best game score are kept too.
+// Playlists and songs are not touched.
 function makeDefaultButton() {
     const button = document.createElement('button');
     button.className = 'settings-reset-btn default-settings-btn';
     button.textContent = 'DEFAULT SETTINGS';
     button.onclick = () => showConfirm('Reset all settings? Playlists stay.', (yes) => {
         if (!yes) return;
-        const keep = ['pixel_ab_loops', 'pixel_game_best'];
         Object.keys(localStorage)
-            .filter(key => key.startsWith('pixel_') && !keep.includes(key))
+            .filter(key => key.startsWith('pixel_'))
             .forEach(key => localStorage.removeItem(key));
         ipcRenderer.send('resize-window', 340, 545); // the panel is closed after the reload
         ipcRenderer.send('reset-settings'); // main.js resets the rest and loads the page again
@@ -720,7 +611,7 @@ function makeDefaultButton() {
 
 // ---- Choices work like sliders ----
 // The filled part is a knob: hold and move it, and on release it goes to the nearest choice.
-// A normal click works as before.
+// A normal click works too.
 function makeSlider(row) {
     const knob = document.createElement('span');
     knob.className = 'choice-knob';
@@ -810,4 +701,4 @@ waveButtons.forEach(b => {
         setWave(b.dataset.wave === 'on');
     };
 });
-setWave(localStorage.getItem('pixel_wave') !== 'off'); // nothing saved yet = ON
+setWave(localStorage.getItem('pixel_wave') === 'on'); // nothing saved yet = OFF (a plain line)
