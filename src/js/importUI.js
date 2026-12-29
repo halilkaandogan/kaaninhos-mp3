@@ -137,7 +137,7 @@ async function importYouTubePlaylist(url) {
     }
 
     const rawName = result.title || 'YT Music';
-    const playlistName = rawName.trim().substring(0, 12);
+    const playlistName = rawName.trim().substring(0, PLAYLIST_NAME_MAX);
     const newId = playlistMgr.createPlaylist(playlistName);
     playlistMgr.setActive(newId);
 
@@ -187,7 +187,7 @@ async function importYouTubePlaylist(url) {
 }
 
 // Spotify: first the song names, then main.js looks for the best YouTube video of EACH song, so it is
-// slow. Not found = fail, already there = skip. The playlist gets the Spotify name (12 characters).
+// slow. Not found = fail, already there = skip. The playlist gets the Spotify name.
 async function importSpotifyPlaylist(url) {
     el.importProgressLabel.innerText = 'Fetching Spotify playlist...';
     el.importProgressFill.style.width = '5%';
@@ -214,7 +214,7 @@ async function importSpotifyPlaylist(url) {
     }
 
     const rawName = result.title || 'Spotify';
-    const playlistName = rawName.trim().substring(0, 12);
+    const playlistName = rawName.trim().substring(0, PLAYLIST_NAME_MAX);
     const newId = playlistMgr.createPlaylist(playlistName);
     playlistMgr.setActive(newId);
     // The picture of the Spotify playlist becomes the card cover (if the page has one).
