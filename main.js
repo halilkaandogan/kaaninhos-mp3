@@ -629,9 +629,9 @@ function sendDiscordSong() {
     // start + end = a time bar. Radio has only a start: how long the app is open.
     timestamps: { start: song.radio ? APP_STARTED_AT : song.start, end: song.end || undefined },
     // The cover of the song. Without one (a radio station): our logo, uploaded to the Discord app with the name "icon".
-    // A click on the picture opens the page. (A large_text would be shown as a third line.)
-    assets: { large_image: song.image || 'icon', large_url: page },
-    buttons: [{ label: "kaaninho's mp3 on GitHub", url: page }]
+    // A click on the picture opens the page. large_text is the third line, only used for the station of a radio song.
+    assets: { large_image: song.image || 'icon', large_url: page,
+      large_text: song.station ? ('📻 ' + song.station).slice(0, 128) : undefined }
   } : undefined; // no activity = remove the status
   writeDiscord(1, { cmd: 'SET_ACTIVITY', args: { pid: process.pid, activity }, nonce: String(Date.now()) });
   discordShown = text;
@@ -652,12 +652,16 @@ function setDiscordSong(state) {
   if (state.playing === true) {
     const radio = state.radio === true;
     // A name with " - " is shown in two lines, in the same order as in the app. A station name stays in one piece.
-    const cut = radio ? -1 : state.title.indexOf(' - ');
+    // A station that sends the song name is shown like a song, with the station as the third line.
+    const station = radio && typeof state.song === 'string' && state.song ? state.title : '';
+    const name = station ? state.song : state.title;
+    const cut = radio && !station ? -1 : name.indexOf(' - ');
     const start = Date.now() - Math.round((Number(state.position) || 0) * 1000);
     const length = Math.round((Number(state.length) || 0) * 1000);
     song = {
-      details: cut > 0 ? state.title.slice(0, cut) : state.title,
-      state: radio ? '📻 Live radio' : cut > 0 ? state.title.slice(cut + 3) : '',
+      details: cut > 0 ? name.slice(0, cut) : name,
+      state: cut > 0 ? name.slice(cut + 3) : radio ? '📻 Live radio' : '',
+      station,
       radio,
       image: discordImage(state.art),
       start,
@@ -665,7 +669,7 @@ function setDiscordSong(state) {
     };
   }
   const old = discordSong;
-  const same = old && song && old.details === song.details && old.state === song.state && old.radio === song.radio && old.image === song.image &&
+  const same = old && song && old.details === song.details && old.state === song.state && old.station === song.station && old.radio === song.radio && old.image === song.image &&
     (song.radio || (Math.abs(old.start - song.start) < 3000 && Math.abs(old.end - song.end) < 3000));
   if (same || (!old && !song)) return;
   discordSong = song;
