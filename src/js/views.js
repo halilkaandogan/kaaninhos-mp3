@@ -263,11 +263,11 @@ function mp3Entries() {
     if (mp3Screen === 'add') {
         const rows = playlistMgr.getAllPlaylists().map(p => ({
             name: p.name, sub: songCount(p.tracks), mark: p.tracks.some(t => t.url === mp3AddTrack.url) ? '✓' : '+',
-            pick: () => addFromMp3(p.id)
+            pick: () => { if (!p.tracks.some(t => t.url === mp3AddTrack.url)) askToAdd("Add to '" + p.name + "'?", () => addFromMp3(p.id)); }
         }));
         rows.push({
             name: 'New Playlist', mark: '+',
-            pick: () => addFromMp3(playlistMgr.createPlaylist('My List ' + (playlistMgr.getAllPlaylists().length + 1)))
+            pick: () => askToAdd('Add to a new playlist?', () => addFromMp3(playlistMgr.createPlaylist('My List ' + (playlistMgr.getAllPlaylists().length + 1))))
         });
         return rows;
     }
@@ -483,6 +483,14 @@ new MutationObserver(() => {
 
 // M: open the menu, or go one step back.
 document.getElementById('wheel-menu-btn').onclick = goMp3Back;
+// New list and import fill the display, but their popup still covers the wheel. A click on M there closes them.
+[el.promptModal, el.importModal].forEach(modal => modal.addEventListener('click', (e) => {
+    if (!isMp3() || e.target !== modal) return;
+    if (!document.elementsFromPoint(e.clientX, e.clientY).some(under => under.id === 'wheel-menu-btn')) return;
+    if (modal === el.promptModal) hidePrompt();
+    else if (el.importStep1.style.display !== 'none') closeImportModal();
+    else if (el.importDoneBtn.style.display !== 'none') el.importDoneBtn.click(); // a running import stays
+}));
 // FX: the effects in the display. Pressed again it goes back to what was there.
 document.getElementById('wheel-fx-btn').onclick = () => {
     if (mp3Screen === 'effects' && !openMp3Box()) return goMp3Back();
@@ -562,7 +570,8 @@ viewButtons.forEach(b => {
 });
 
 // ---- Settings: the MP3 colors and the radio color, rows of color dots ----
-const MP3_COLORS = [['Silver', '#c6c9d1'], ['Pink', '#f58fb8'], ['Orange', '#ff9a30'], ['Mint', '#76d3b8'], ['Lilac', '#bd9fe3'], ['Blue', '#64b5f6'], ['Black', '#33313c']];
+// Five colors in a row, then your own: one line.
+const MP3_COLORS = [['Silver', '#c6c9d1'], ['Pink', '#f58fb8'], ['Mint', '#76d3b8'], ['Blue', '#64b5f6'], ['Black', '#33313c']];
 const MP3_WHEEL_COLORS = [['White', '#f4f2f6'], ...MP3_COLORS.slice(1)]; // white, not silver
 const mp3ColorInput = document.getElementById('mp3-color-input');
 let mp3Color = MP3_COLORS[0][1];        // the body
@@ -633,7 +642,7 @@ const mp3ScreenInput = document.getElementById('mp3-screen-input');
 mp3ScreenInput.oninput = () => saveMp3Display(mp3ScreenInput.value);
 
 // The color of the radio: the RADIO button, the station box and the radio picture with its frame (--radio-color).
-const RADIO_COLORS = [['Blue', '#2f86d6'], ['Green', '#3aa655'], ['Brown', '#a9714b'], ['Teal', '#16a394'], ['Orange', '#ff9a30'], ['Pink', '#f06292'], ['Grey', '#5d6575']];
+const RADIO_COLORS = [['Blue', '#2f86d6'], ['Green', '#3aa655'], ['Orange', '#ff9a30'], ['Pink', '#f06292'], ['Grey', '#5d6575']];
 const radioColorInput = document.getElementById('radio-color-input');
 function applyRadioColor(value) {
     const color = validColor(value, RADIO_COLORS[0][1]);
@@ -650,7 +659,7 @@ radioColorInput.oninput = () => saveRadioColor(radioColorInput.value);
 // of one theme: its light color behind, its main color on the top line and the boxes.
 const LCD_DARK = ['#15121f', '#231f35', '#4a4366', '#8b7bff', '#b9b2d4'];
 const LCD_VARS = ['--lcd', '--lcd-box', '--lcd-border', '--lcd-accent', '--lcd-text'];
-const LCD_THEMES = ['silver', 'cassette', 'peach', 'mint', 'ocean', 'grape'];
+const LCD_THEMES = ['silver', 'cassette', 'cherry', 'peach', 'gameboy', 'mint', 'ocean', 'grape', 'blueberry', 'pink'];
 let mp3Display = 'dark'; // or the name of one of these themes, or your own color (#rrggbb)
 
 function themeColors(name) {
@@ -718,14 +727,22 @@ paintFx();
 
 fillDots('mp3-body-dots', MP3_COLORS, saveMp3Color);
 fillDots('mp3-wheel-dots', MP3_WHEEL_COLORS, saveMp3Wheel);
-// Dark and some of the themes of the settings panel, with their names and colors.
-const lcdThemeDots = LCD_THEMES.map(name => [...el.themeDots].find(dot => dot.dataset.theme === name));
-fillDots('mp3-screen-dots', [['Dark', 'dark', LCD_DARK[0]], ...lcdThemeDots.map(dot => [dot.title, dot.dataset.theme, getComputedStyle(dot).backgroundColor])], saveMp3Display);
+// The screen has the colors of COLOR THEME, but one dark screen is enough: ours (the one at the start) is first,
+// there is no Neon, and pink is in the place of Black.
+const screenDots = [['Dark', 'dark', LCD_DARK[0]]];
+el.themeDots.forEach(dot => {
+    const theme = dot.dataset.theme;
+    if (theme === 'black') screenDots.push(['Pink', 'pink', themeColors('pink')[1]]);
+    else if (!['custom', 'neon'].includes(theme)) screenDots.push([dot.title, theme, getComputedStyle(dot).backgroundColor]);
+});
+fillDots('mp3-screen-dots', screenDots, saveMp3Display);
+// data-theme gives each dot the edge color of its theme, as in COLOR THEME.
+document.querySelectorAll('#mp3-screen-dots button').forEach((dot, i) => { if (i) dot.setAttribute('data-theme', screenDots[i][1]); });
 fillDots('radio-dots', RADIO_COLORS, saveRadioColor);
 applyRadioColor(localStorage.getItem('pixel_radio_color'));
 applyMp3Color(localStorage.getItem('pixel_mp3_color'));
 applyMp3Wheel(localStorage.getItem('pixel_mp3_wheel'));
-applyMp3Display(localStorage.getItem('pixel_mp3_screen'));
+applyMp3Display((localStorage.getItem('pixel_mp3_screen') || '').replace('white', 'silver')); // a test build called SILVER "white"
 applySpin(localStorage.getItem('pixel_spin') === 'off' ? 'off' : 'on');
 const savedView = localStorage.getItem('pixel_view');
 applyView(savedView === 'mp3' ? 'mp3' : 'record');
