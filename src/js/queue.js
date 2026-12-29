@@ -89,7 +89,7 @@ function saveQueueAsPlaylist() {
     }
     showPrompt('Save Queue As:', 'Queue', (name) => {
         if (!name || !name.trim()) return;
-        const playlistName = name.trim().substring(0, 12);
+        const playlistName = name.trim().substring(0, PLAYLIST_NAME_MAX);
         const newId = playlistMgr.createPlaylist(playlistName);
         let added = 0;
         tracks.forEach(t => {
@@ -99,7 +99,7 @@ function saveQueueAsPlaylist() {
         renderPlaylistsGrid();
         checkFavStatus();
         showCustomAlert(added + (added === 1 ? ' song was' : ' songs were') + " saved to\n'" + playlistName + "'.", 'Saved');
-    }, 12);
+    }, PLAYLIST_NAME_MAX);
 }
 
 el.saveQueueBtn.onclick = saveQueueAsPlaylist;
