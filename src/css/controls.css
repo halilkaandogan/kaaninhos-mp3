@@ -11,6 +11,12 @@
     -webkit-app-region: no-drag;
 }
 
+/* BASIC view, a song: the progress bar is a bit nearer to the buttons. */
+:root:not([data-view]) body:not(.radio-mode) :is(#progress-wrap, .time-row) {
+    position: relative;
+    top: 6px;
+}
+
 /* Custom style for all sliders (progress bar and volume): track + round thumb. */
 input[type=range] {
     -webkit-appearance: none;
@@ -246,6 +252,7 @@ input[type=range]::-webkit-slider-thumb {
     border: var(--b2) solid var(--border-color);
     border-radius: 18px;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+    -webkit-app-region: no-drag; /* it lies over the drag area, its buttons must take the click */
 }
 
 .fx-grid.open { display: grid; }
