@@ -1,4 +1,4 @@
-// ytdlp.js = everything about yt-dlp and YouTube (runs in the MAIN process). Moved out of main.js.
+// ytdlp.js = everything about yt-dlp and YouTube (runs in the MAIN process).
 // Search, audio stream link, "can this video be played", version and update.
 
 const { app, ipcMain } = require('electron');
@@ -11,12 +11,11 @@ const fs = require('fs');
 // The project folder (yt-dlp.exe is there in dev mode).
 const APP_ROOT = path.join(__dirname, '..', '..');
 
-// ---- yt-dlp setup ----
-// yt-dlp = the tool that gives us the audio link from YouTube. File name depends on the OS.
+// ---- yt-dlp ----
+// yt-dlp gets the audio link from YouTube.
 const isWin = process.platform === 'win32';
 const YT_DLP_NAME = isWin ? 'yt-dlp.exe' : 'yt-dlp';
-// userData = Electron folder for app data (playlists.json is saved here too, see playlist.js).
-// We copy yt-dlp here, so it can update itself (the install folder is often read-only).
+// yt-dlp is copied to userData, so it can update itself (the install folder is often read-only).
 const USER_DATA_PATH = app.getPath('userData');
 const YT_DLP_TARGET_PATH = path.join(USER_DATA_PATH, YT_DLP_NAME);
 // Time of the last yt-dlp update check (auto update at start, and the update button in the settings).
@@ -26,7 +25,7 @@ const UPDATE_CHECK_FILE = path.join(USER_DATA_PATH, 'last_update_check.json');
 // YouTube audio links expire. We keep them in memory for 1 hour, so the same song starts fast.
 // Format: streamCache[videoUrl] = { url: directAudioUrl, time: savedTimeMs }
 const streamCache = {};
-// CACHE_EXPIRY = 1 hour in milliseconds. MAX_CACHE_SIZE = max 20 songs in the cache.
+// Links are kept 1 hour, 20 songs at most.
 const CACHE_EXPIRY = 3600000;
 const MAX_CACHE_SIZE = 20;
 
@@ -227,7 +226,6 @@ async function searchYouTubeVideos(query, limit = 15) {
   return await searchYouTubeViaYtDlp(query, limit);
 }
 
-// IPC: renderer search box -> list of 15 videos. Returns [] on error.
 ipcMain.handle('yt-search-list', async (event, query) => {
   try {
     return await searchYouTubeVideos(query, 15);
@@ -241,7 +239,6 @@ ipcMain.handle('yt-search-list', async (event, query) => {
 // 'yt-dlp -f bestaudio -g' prints the direct link of the best audio. We take the last line that starts with http.
 // Returns { success: true, url } or { success: false, error }.
 ipcMain.handle('yt-get-stream', async (event, videoUrl, forceRefresh = false) => {
-  // Only YouTube links are allowed.
   if (!isYouTubeUrl(videoUrl)) {
     return { success: false, error: "Invalid link." };
   }
@@ -299,20 +296,6 @@ function getStreamWithYtDlp(videoUrl, retried = false) {
       } else {
         resolve({ success: false, error: "No audio link found." });
       }
-    });
-  });
-}
-
-// Ask yt-dlp if the video can be played. Does not download anything.
-function checkVideoWithYtDlp(videoUrl) {
-  return new Promise((resolve) => {
-    const args = ['--skip-download', '--no-warnings', '--no-playlist', '--print', 'id', '--', videoUrl];
-    execFile(getExecutablePath(), args, { windowsHide: true, timeout: 30000 }, (error, stdout, stderr) => {
-      if (!error) { resolve('ok'); return; }
-      // These yt-dlp messages mean the video is really gone. Any other error = we do not know.
-      const text = String(stderr || '').toLowerCase();
-      const gone = ['private video', 'video unavailable', 'has been removed', 'account associated', 'terminated', 'does not exist'];
-      resolve(gone.some(w => text.includes(w)) ? 'broken' : 'unknown');
     });
   });
 }
@@ -419,8 +402,6 @@ module.exports = {
   prepareYtDlp,
   getExecutablePath,
   searchYouTubeVideos,
-  checkVideoWithYtDlp,
   youtubeAgent,
-  isSafeHttpUrl,
-  isYouTubeUrl
+  isSafeHttpUrl
 };
