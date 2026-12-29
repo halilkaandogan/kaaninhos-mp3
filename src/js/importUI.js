@@ -1,15 +1,9 @@
-// ===================================================================
-// importUI.js = the IMPORT PLAYLIST popup (Spotify / YouTube Music). Moved out of renderer.js.
-// This is a normal script (not a module), loaded after renderer.js, so it can use
-// the names from renderer.js: el, ipcRenderer, playlistMgr, escapeHtml, renderPlaylistsGrid.
-// The real work (reading the playlist, finding the YouTube videos) is done in main.js + playlistImporter.js.
-// renderer.js calls openImportModal() from the IMPORT card in the playlist grid.
-// ===================================================================
+// importUI.js = the IMPORT popup (Spotify / YouTube Music), opened from the playlist grid.
+// main.js and playlistImporter.js do the real work. Loaded after renderer.js and uses its names.
 
 // importCancelled = user pressed cancel/close. The loops below check it and stop.
 let importCancelled = false;
 
-// Open the popup at step 1 (paste a link) and clean old errors.
 function openImportModal() {
     el.importModal.classList.remove('hidden');
     el.importStep1.style.display = 'flex';
@@ -22,7 +16,6 @@ function openImportModal() {
     el.importUrlInput.focus();
 }
 
-// Close the popup and cancel any running YouTube import in main.js.
 function closeImportModal() {
     el.importModal.classList.add('hidden');
     importCancelled = true;
@@ -62,8 +55,6 @@ function importLogAdd(text, status) {
     el.importLog.scrollTop = el.importLog.scrollHeight;
 }
 
-// Start button: check the link ('import-detect-platform' in main.js -> 'youtube' or 'spotify'), show step 2 (progress),
-// and run the right import function.
 el.importStartBtn.onclick = async () => {
     const url = el.importUrlInput.value.trim();
     if (!url) {
@@ -74,9 +65,7 @@ el.importStartBtn.onclick = async () => {
         return;
     }
 
-    // Songs copied in Spotify (Ctrl+A, Ctrl+C) are pasted as a row of song links. This way has no 100 song limit.
-    const songIds = Array.from(url.matchAll(/(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})/g), m => m[1]);
-    const platform = songIds.length ? 'spotify' : await ipcRenderer.invoke('import-detect-platform', url);
+    const platform = await ipcRenderer.invoke('import-detect-platform', url);
     if (!platform) {
         if (el.importErrorMsg) {
             el.importErrorMsg.innerText = 'Invalid link. Paste a Spotify or YouTube Music playlist URL.';
@@ -97,14 +86,12 @@ el.importStartBtn.onclick = async () => {
     if (platform === 'youtube') {
         await importYouTubePlaylist(url);
     } else {
-        await importSpotifyPlaylist(url, songIds);
+        await importSpotifyPlaylist(url);
     }
 };
 
-// YouTube import: ask main.js for ALL tracks ('import-youtube-tracks', waits until yt-dlp finishes),
-// make a new playlist, and add the songs one by one.
-// Duplicates are skipped (playlist.add returns false).
-// NOTE: main.js does not send 'title' for this call, so the playlist name is always 'YT Music' (max 12 chars).
+// YouTube: main.js reads the whole playlist first, then the songs are added one by one (doubles are
+// skipped). main.js sends no title here, so the playlist is always called 'YT Music'.
 async function importYouTubePlaylist(url) {
     el.importProgressLabel.innerText = 'Fetching YouTube playlist...';
     el.importProgressFill.style.width = '10%';
@@ -135,7 +122,7 @@ async function importYouTubePlaylist(url) {
 
     let added = 0;
     let failed = 0;
-    // Small wait after every song, so you can see the list filling. Short lists use 45 ms per song (the old feel),
+    // Small wait after every song, so you can see the list filling. Short lists use 45 ms per song,
     // long lists wait less, so the whole animation takes only about 4 seconds (min 8 ms per song).
     const stepDelay = Math.max(8, Math.min(45, Math.round(4000 / tracks.length)));
 
@@ -177,18 +164,14 @@ async function importYouTubePlaylist(url) {
     renderPlaylistsGrid();
 }
 
-// Spotify import: get the song list (names only), make a new playlist, then for EACH song ask main.js to find
-// the best YouTube video ('import-match-spotify'). It is slow because it is one search per song.
-// Songs that were not found are logged as fail, duplicates as skip. Playlist name = Spotify name (max 12 chars).
-async function importSpotifyPlaylist(url, songIds = []) {
-    el.importProgressLabel.innerText = songIds.length ? 'Reading songs...' : 'Fetching Spotify playlist...';
+// Spotify: first the song names, then main.js looks for the best YouTube video of EACH song, so it is
+// slow. Not found = fail, already there = skip. The playlist gets the Spotify name (12 characters).
+async function importSpotifyPlaylist(url) {
+    el.importProgressLabel.innerText = 'Fetching Spotify playlist...';
     el.importProgressFill.style.width = '5%';
     el.importStats.innerText = '';
 
-    // Pasted songs: there is only the id of each one, main.js reads the name when it searches the song.
-    const result = songIds.length
-        ? { success: true, title: 'Spotify', tracks: songIds.map(spotifyId => ({ spotifyId })) }
-        : await ipcRenderer.invoke('import-spotify-tracks', url);
+    const result = await ipcRenderer.invoke('import-spotify-tracks', url);
     const spotifyTracks = (result && result.tracks && Array.isArray(result.tracks)) ? result.tracks : (Array.isArray(result) ? result : []);
 
     // Cancelled while the list was loading: do not make an empty playlist.
@@ -245,7 +228,7 @@ async function importSpotifyPlaylist(url, songIds = []) {
         pending[i] = null; // the answer is used, do not keep it in memory
         if (importCancelled) break;
         const st = spotifyTracks[i];
-        const displayName = matchResult.name || (st.title ? st.title + (st.artist ? ' - ' + st.artist : '') : 'Song ' + (i + 1));
+        const displayName = st.title + (st.artist ? ' - ' + st.artist : '');
 
         if (matchResult.success && matchResult.track) {
             const wasAdded = playlistMgr.add({
