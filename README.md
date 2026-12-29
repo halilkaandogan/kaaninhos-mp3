@@ -2,7 +2,7 @@
   <img src="assets/icon.png" alt="kaaninho's mp3 logo" width="110" style="border-radius: 22px;">
 
   <h1>kaaninho's mp3</h1>
-  <p><b>Your music, your games, one tiny retro player.</b></p>
+  <p><b>Your music in one tiny player: a record, or a click wheel.</b></p>
 
   [![Download](https://img.shields.io/badge/Download-.exe-success?style=for-the-badge&logo=windows)](https://github.com/halilkaandogan/kaaninhos-mp3/releases/latest)
   ![Electron](https://img.shields.io/badge/Electron-191970?style=for-the-badge&logo=Electron&logoColor=white)
@@ -16,21 +16,50 @@
 
 ## Why should you use kaaninho's mp3?
 
-**No ads. No account. No login panel.**
+**No ads. No account. No login.**
 **Just open the app and listen to your songs.**
 
-kaaninho's mp3 is a small pixel-art music player for YouTube, live radio and your own MP3 files. Its Mini Player can stay on top of your game while you play.
+kaaninho's mp3 is a small music player for YouTube, live radio and your own MP3 files. It takes little room on the screen, and its Mini Player can stay on top of your game or your work.
 
 ## Features
 
 <details open>
+<summary><b>💿 Two looks: BASIC and MP3</b></summary>
+<br>
+
+Choose one in settings > VISUAL > PLAYER STYLE.
+
+- **BASIC:** a record with your album cover in the middle. It turns while the music plays, and you can hold it and scratch. Click the arm to pause and to play again. Turn RECORD SPIN off to see a still, square cover.
+- **MP3:** a small music player with a screen and a round wheel. **M** opens the menu, **FX** opens the effects, and the mouse wheel moves in the menu or changes the volume. The keys on the left side change the volume too. Playlists, YouTube, radio and questions all open inside the screen.
+
+The BASIC view has 11 color themes and one with your own color. In the MP3 view you choose the color of the screen, the body and the wheel.
+
+<div align="center">
+  <img src="assets/features/themes.png" alt="four BASIC themes and four MP3 colors, each with its settings" width="800">
+</div>
+
+In the MP3 view the song, the menu, your playlists and the radio are all on the small screen:
+
+<div align="center">
+  <img src="assets/features/mp3.png" alt="the MP3 view: the playing song, menu, playlists, songs, radio stations and a playing station" width="700">
+</div>
+
+</details>
+
+<details>
 <summary><b>🎵 Music and playlists</b></summary>
 <br>
 
-YouTube and your own MP3 files, playlists and a queue, import from Spotify or YouTube Music (a Spotify link takes the first 100 songs; for all of them, select the songs in Spotify, copy and paste them), and a broken song check. Every playlist is a cover card: a collage of its songs, or a picture you choose (Spotify imports bring their own picture). Without internet, a song from your computer plays.
+- Search YouTube, or open MP3 files from your computer.
+- Make playlists, and add songs with the heart button or by dragging them onto a playlist.
+- Put songs in the queue (UP NEXT). You can save the queue as a new playlist.
+- Search inside a playlist, shuffle it, and repeat one song one more time or again and again.
+- Every playlist is a cover card: a collage of its songs, or a picture you choose.
+- Import a playlist from Spotify or YouTube Music. A Spotify link takes the first 100 songs.
+- The app remembers your last song. Without internet, a song from your computer plays.
 
 <div align="center">
-  <img src="assets/features/playlists.png" alt="playlists, queue and import" width="800">
+  <img src="assets/features/playlists.png" alt="playlists, a list of songs, the queue, editing and import" width="800">
 </div>
 
 </details>
@@ -39,7 +68,9 @@ YouTube and your own MP3 files, playlists and a queue, import from Spotify or Yo
 <summary><b>📻 Live radio</b></summary>
 <br>
 
-A RADIO panel with live stations: Turkish pop, Latin, German pop and rap, jazz and more. Add your own station with its stream address (MP3, AAC or .m3u8), delete or sort them by dragging. A pixel radio and a live sound bar show while a station plays, also in the Mini Player and the widget. RADIO and VINYL buttons give the stream a retro sound.
+The RADIO panel has 15 live stations: Turkish pop, British hits, Latin, German pop and rap, jazz, lofi and more. You can add your own station with its stream address (MP3, AAC or .m3u8), edit it, delete it and sort the list by dragging.
+
+While a station plays you see a small radio picture, also in the Mini Player and the widget, and moving bars that follow the live sound. You can choose the color of the radio.
 
 <div align="center">
   <img src="assets/features/radio.png" alt="radio mode, station list, Mini Player and widget" width="800">
@@ -51,10 +82,48 @@ A RADIO panel with live stations: Turkish pop, Latin, German pop and rap, jazz a
 <summary><b>🎛️ Sound</b></summary>
 <br>
 
-Slow, Speed, Reverb, Bass, 8D and Muffle, an equalizer, sound modes, A-B loop, crossfade and a sleep timer.
+- **FX button, 9 effects:** Slowed, Speed Up, Reverb, Bass, 8D and Muffled, and three sound modes: Vinyl, Radio and Club (one mode at a time). All effects are off when you open the app.
+- **Effect strength and equalizer** (settings > AUDIO): your values are saved. A small `*` shows that an effect is not at its normal strength, also on its FX button.
+- **Crossfade** (3 or 5 seconds) and skipping the silence at the end of a song.
+- A speaker button to mute, next to the volume bar.
 
 <div align="center">
-  <img src="assets/features/sound.png" alt="effect buttons, effect strength and equalizer" width="800">
+  <img src="assets/features/sound.png" alt="effect strength, equalizer and effect buttons" width="800">
+</div>
+
+</details>
+
+<details>
+<summary><b>🪟 Mini Player</b></summary>
+<br>
+
+A small window that stays on top of your game or your work, with the cover, the buttons, the volume and the effects. Drag a corner to change its size, it remembers the size. Move the mouse over it to see the buttons, and a long song name slides so you can read it.
+
+A game in true fullscreen mode hides every window above it (also the widget), so use its windowed or borderless mode.
+
+<div align="center">
+  <img src="assets/features/mini-player.png" alt="Mini Player and its buttons" width="800">
+</div>
+
+</details>
+
+<details>
+<summary><b>📌 Taskbar widget and keys</b></summary>
+<br>
+
+A small widget on the taskbar or anywhere on the screen, in three styles: card, line and mini. You can choose how it shows the song name and the time, its color, and if it is see-through. The taskbar preview of the app also has play buttons.
+
+| Keys | What they do |
+| --- | --- |
+| Media keys | play / pause, next, previous (after the first song) |
+| `Alt + P` | play / pause |
+| `Alt + Left` / `Alt + Right` | previous / next |
+| `Alt + +` / `Alt + -` | volume up / down |
+
+These keys also work while another app or a game is open.
+
+<div align="center">
+  <img src="assets/features/widget.png" alt="widget styles card, line and mini, see-through and solid, and the widget settings" width="800">
 </div>
 
 </details>
@@ -68,56 +137,25 @@ Turn on DISCORD STATUS (settings > APP) and your profile says "Listening to kaan
 </details>
 
 <details>
-<summary><b>🪟 Mini Player</b></summary>
-<br>
-
-A small window that stays on top of your game or your work. It remembers its size. A game in true fullscreen mode hides every window above it (also the widget), so use its windowed or borderless mode.
-
-<div align="center">
-  <img src="assets/features/mini-player.png" alt="Mini Player and its buttons" width="800">
-</div>
-
-</details>
-
-<details>
-<summary><b>📌 Taskbar widget and keys</b></summary>
-<br>
-
-A small widget on the taskbar or anywhere on the screen. Media keys and global shortcuts work too: `Alt + P` play/pause, `Alt + Left / Right` previous/next, `Alt + + / -` volume.
-
-<div align="center">
-  <img src="assets/features/widget.png" alt="widget styles: card, line and mini" width="800">
-</div>
-
-</details>
-
-<details>
-<summary><b>🎨 Themes and look</b></summary>
-<br>
-
-16 color themes, three button styles (Basic, Retro and Soft), a wave progress bar you can click or drag, your own game screen color and UI size.
-
-<div align="center">
-  <img src="assets/features/themes.png" alt="five looks of the main view" width="800">
-</div>
-
-</details>
-
-<details>
 <summary><b>⚙️ Settings</b></summary>
 <br>
 
-Everything in one panel, one button back to default, and one click to update yt-dlp. The basketball game can be turned off to use less CPU.
+- **VISUAL:** player style, colors, record spin, sliding of long song names, a wave progress bar that you can click or drag, and UI size (85% to 115%).
+- **AUDIO:** effect strength, equalizer, crossfade, end silence.
+- **WIDGET:** open the widget and choose how it looks.
+- **APP:** sleep timer (15, 30 or 60 minutes, or at the end of the song or the queue), Discord status, one click to update yt-dlp, and one button that sets every setting back to default. Your playlists stay.
+
+A red dot tells you when there is a new version of the app.
 
 <div align="center">
-  <img src="assets/features/settings.png" alt="settings pages and the basketball game on and off" width="800">
+  <img src="assets/features/settings.png" alt="settings pages" width="800">
 </div>
 
 </details>
 
 ### What you will not find
 
-No ads · No account · No login panel
+No ads · No account · No login
 
 ## Download
 
@@ -150,21 +188,25 @@ main.js                     Main process: window, UI size, shortcuts, covers, li
 index.html                  The page layout
 widget.html                 The taskbar widget
 src/css/                    All styles and themes (one file for each part)
-src/js/renderer.js          Main logic: playback, controls, YouTube search
+src/radio-stations.json     The stations of the radio
+
+src/js/renderer.js          Main logic: playback, controls, volume, YouTube search
+src/js/audioManager.js      Audio chain, effects, equalizer and sound modes (Web Audio)
+src/js/views.js             BASIC and MP3 view, scratching, the MP3 menu, the FX box
+src/js/radio.js             The RADIO panel and the mute button
+src/js/playlist.js          Saving and loading playlists
 src/js/playlistsUI.js       The playlists panel
+src/js/playlistTools.js     Drag and drop into playlists
+src/js/playlistImporter.js  Spotify / YouTube Music import
+src/js/importUI.js          The import playlist popup
+src/js/queue.js             The queue (Up Next)
+src/js/playbackTools.js     Crossfade, skipping the end silence
+src/js/settings.js          Settings panel, yt-dlp update, sleep timer, version check
+src/js/titleScroll.js       Sliding of long song names
+src/js/miniPlayer.js        Mini Player
 src/js/ytdlp.js             YouTube search, audio links, yt-dlp update
 src/js/taskbar.js           Widget mode and taskbar preview buttons
-src/js/queue.js             The queue (Up Next)
-src/js/importUI.js          The import playlist popup
-src/js/playbackTools.js     A-B loop, crossfade, skipping the end silence
-src/js/miniPlayer.js        Mini Player
-src/js/playlistTools.js     Drag and drop into playlists, playlist check
-src/js/settings.js          Settings panel, yt-dlp update, sleep timer, version check
-src/js/titleScroll.js       Scrolling of long song names
-src/js/audioManager.js      Audio chain, effects, equalizer and sound modes (Web Audio)
-src/js/playlist.js          Saving and loading playlists
-src/js/playlistImporter.js  Spotify / YouTube Music import
-src/js/game.js              The basketball game
+
 assets/                     App icons and README pictures
 ```
 
@@ -174,7 +216,7 @@ assets/                     App icons and README pictures
 <summary><b>Where your data is saved</b></summary>
 <br>
 
-The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds your playlists, the `covers` folder holds the album covers of your own files, `settings.json` holds the UI size and `widget.json` the place of the widget. Your theme, button style, game switch, game screen color, sound settings, Discord status, A-B loops and best game score are stored in the app's local storage.
+The app saves everything on your computer, in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds your playlists, the `covers` folder holds the album covers of your own files, `settings.json` holds the UI size and `widget.json` the choices of the widget. Your view, colors, sound settings, radio stations and last song are kept in the app's local storage.
 
 </details>
 
@@ -182,8 +224,18 @@ The app saves everything in `%APPDATA%\kaaninhos-mp3`: `playlists.json` holds yo
 
 kaaninho's mp3 is a hobby project. It is not affiliated with or endorsed by Spotify, YouTube, YouTube Music or Discord. These names belong to their owners. The app does not host, store or sell any music.
 
-The radio list only has links to public live streams that the stations offer for free. The app plays them directly from the station, it does not record, copy or re-send them. Some of the streams are run by third parties, not by the owners of the music or the brands they play. The names belong to their owners. If you own a station and want its link removed, please open an issue or write to halilkaandogan@hotmail.com.
+The radio list only has links to public live streams that the stations offer for free. The app plays them directly from the station, it does not record, copy or re-send them. Some of the streams are run by third parties, not by the owners of the music or the brands they play. The names belong to their owners.
+
+The app gets the audio of YouTube songs with yt-dlp. The Terms of Service of YouTube limit how its content may be used, and copyright laws are not the same in every country. Use the app only for music that you are allowed to play this way. You are responsible for how you use it.
+
+**Copyright requests:** if you own a station, a song or any other right, and you want something removed from this project, please open an issue or write to halilkaandogan@hotmail.com.
+
+## Third-party software
+
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp): the ready-made app includes `yt-dlp.exe`. The code of yt-dlp is under the Unlicense, but the `.exe` file is under GPLv3+ because of the parts packed into it. See its [third-party licenses](https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt).
+- [Electron](https://github.com/electron/electron): MIT
+- [hls.js](https://github.com/video-dev/hls.js): Apache 2.0
 
 ## License
 
-MIT
+The code of this project is under the [MIT License](LICENSE).

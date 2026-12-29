@@ -1,6 +1,6 @@
 {
   "name": "kaaninhos-mp3",
-  "version": "1.9.0",
+  "version": "2.0.0",
   "description": "kaaninho's mp3",
   "main": "main.js",
   "scripts": {
@@ -25,6 +25,7 @@
     "files": [
       "!assets/features${/*}",
       "!assets/screenshot1.png",
+      "!licenses${/*}",
       "!node_modules/hls.js/src${/*}",
       "!node_modules/hls.js/dist/!(hls.min.js)"
     ],
@@ -35,7 +36,8 @@
       "target": "portable",
       "icon": "assets/icon.ico",
       "extraResources": [
-        "yt-dlp.exe"
+        "yt-dlp.exe",
+        "licenses"
       ]
     }
   },
