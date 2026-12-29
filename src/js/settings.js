@@ -166,23 +166,44 @@ function addAudioResetButton(page, settings) {
     page.appendChild(resetBtn);
 }
 
+// Every page is made of groups: a small name and a card under it (the VISUAL page has them in index.html).
+function addCard(page, name) {
+    if (name) {
+        const title = document.createElement('div');
+        title.className = 'set-group';
+        title.textContent = name;
+        page.appendChild(title);
+    }
+    const card = document.createElement('div');
+    card.className = 'set-card';
+    page.appendChild(card);
+    return card;
+}
+
+// One line of a card. inline = the name is left and the control right.
+function addLine(card, name, inline = false) {
+    const line = document.createElement('div');
+    line.className = inline ? 'set-line inline' : 'set-line';
+    if (name) {
+        const title = document.createElement('div');
+        title.className = 'settings-title';
+        title.textContent = name;
+        line.appendChild(title);
+    }
+    card.appendChild(line);
+    return line;
+}
+
 (function buildAudioPage() {
     const page = document.getElementById('settings-page-audio');
-
-    const title = document.createElement('div');
-    title.className = 'settings-title';
-    title.textContent = 'EFFECT STRENGTH';
-    page.appendChild(title);
+    let line = addLine(addCard(page, 'EFFECT STRENGTH'));
 
     let sectionSettings = []; // the sliders of the section that is being built
     AUDIO_SETTINGS.forEach(setting => {
         if (setting.section) {
-            addAudioResetButton(page, sectionSettings);
+            addAudioResetButton(line, sectionSettings);
             sectionSettings = [];
-            const sectionTitle = document.createElement('div');
-            sectionTitle.className = 'settings-title settings-title-spaced';
-            sectionTitle.textContent = setting.section;
-            page.appendChild(sectionTitle);
+            line = addLine(addCard(page, setting.section));
         }
         const row = document.createElement('div');
         row.className = 'audio-row';
@@ -208,7 +229,7 @@ function addAudioResetButton(page, settings) {
 
         row.appendChild(head);
         row.appendChild(slider);
-        page.appendChild(row);
+        line.appendChild(row);
         audioSliderRows[setting.key] = { slider, value, name };
         sectionSettings.push(setting);
 
@@ -216,21 +237,18 @@ function addAudioResetButton(page, settings) {
         setAudioAmount(setting, audioAmounts[setting.key]);
     });
 
-    addAudioResetButton(page, sectionSettings);
+    addAudioResetButton(line, sectionSettings);
 })();
 
-// A title + a row of choice buttons. options = [[value, label], ...]. The button of "current" is marked.
-// onPick(value) runs on a click. spaced = more space above the title.
-function buildChoiceRow(page, titleText, options, current, onPick, spaced = false) {
-    const title = document.createElement('div');
-    title.className = 'settings-title' + (spaced ? ' settings-title-spaced' : '');
-    title.textContent = titleText;
-    page.appendChild(title);
+// A line of a card with a name and choice buttons. options = [[value, label], ...]. The button of "current" is marked.
+// onPick(value) runs on a click. isSwitch = two choices drawn as one switch, the first one is ON (no labels).
+function buildChoiceRow(card, titleText, options, current, onPick, isSwitch = false) {
+    const line = addLine(card, titleText, isSwitch);
     const row = document.createElement('div');
-    row.className = 'settings-choice';
+    row.className = isSwitch ? 'settings-switch' : 'settings-choice';
     const buttons = options.map(([value, label]) => {
         const b = document.createElement('button');
-        b.textContent = label;
+        if (!isSwitch) b.textContent = label;
         b.onclick = () => {
             mark(value);
             onPick(value);
@@ -238,7 +256,7 @@ function buildChoiceRow(page, titleText, options, current, onPick, spaced = fals
         row.appendChild(b);
         return { b, value };
     });
-    page.appendChild(row);
+    line.appendChild(row);
     const mark = (value) => buttons.forEach(x => x.b.classList.toggle('selected', x.value === value));
     mark(current);
 }
@@ -265,10 +283,11 @@ function syncSoundFx() {
 (function buildPlaybackOptions() {
     const page = document.getElementById('settings-page-audio');
 
+    const card = addCard(page, 'PLAYBACK');
     if (![0, 3, 5].includes(crossfadeSeconds)) setCrossfade(0);
-    buildChoiceRow(page, 'CROSSFADE', [[0, 'OFF'], [3, '3S'], [5, '5S']], crossfadeSeconds, setCrossfade, true);
+    buildChoiceRow(card, 'CROSSFADE', [[0, 'OFF'], [3, '3S'], [5, '5S']], crossfadeSeconds, setCrossfade);
 
-    buildChoiceRow(page, 'SKIP END SILENCE', [[true, 'ON'], [false, 'OFF']], skipEndSilence, setSkipEndSilence);
+    buildChoiceRow(card, 'SKIP END SILENCE', [[true, 'ON'], [false, 'OFF']], skipEndSilence, setSkipEndSilence, true);
 
     const note = document.createElement('div');
     note.className = 'settings-info';
@@ -311,27 +330,22 @@ async function runYtDlpUpdate() {
 
 (function buildAppPage() {
     const page = document.getElementById('settings-page-app');
-    page.appendChild(makeDefaultButton()); // first thing on the page
-
-    const title = document.createElement('div');
-    title.className = 'settings-title settings-title-spaced';
-    title.textContent = 'YT-DLP';
-    page.appendChild(title);
+    const line = addLine(addCard(page, 'YT-DLP'));
 
     ytDlpVersionText = document.createElement('div');
-    ytDlpVersionText.className = 'settings-info settings-info-tight';
+    ytDlpVersionText.className = 'settings-info';
     ytDlpVersionText.textContent = 'VERSION: ...';
-    page.appendChild(ytDlpVersionText);
+    line.appendChild(ytDlpVersionText);
 
     ytDlpUpdateBtn = document.createElement('button');
     ytDlpUpdateBtn.className = 'settings-reset-btn settings-btn-blue';
     ytDlpUpdateBtn.textContent = 'UPDATE YT-DLP';
     ytDlpUpdateBtn.onclick = runYtDlpUpdate;
-    page.appendChild(ytDlpUpdateBtn);
+    line.appendChild(ytDlpUpdateBtn);
 
     ytDlpStatusText = document.createElement('div');
     ytDlpStatusText.className = 'settings-status ytdlp-status';
-    page.appendChild(ytDlpStatusText);
+    line.appendChild(ytDlpStatusText);
 })();
 
 // ---- Visual page: UI size ----
@@ -440,13 +454,10 @@ function fadeOutAndPause() {
 (function buildSleepTimer() {
     const page = document.getElementById('settings-page-app');
 
-    const title = document.createElement('div');
-    title.className = 'settings-title settings-title-spaced';
-    title.textContent = 'SLEEP TIMER';
-    page.appendChild(title);
+    const line = addLine(addCard(page, 'SLEEP TIMER'));
 
     const choice = document.createElement('div');
-    choice.className = 'settings-choice settings-choice-tight';
+    choice.className = 'settings-choice';
     SLEEP_CHOICES.forEach(minutes => {
         const b = document.createElement('button');
         b.dataset.sleep = minutes;
@@ -456,7 +467,7 @@ function fadeOutAndPause() {
         choice.appendChild(b);
         sleepButtons.push(b);
     });
-    page.appendChild(choice);
+    line.appendChild(choice);
 
     const endChoice = document.createElement('div');
     endChoice.className = 'settings-choice sleep-end-choice';
@@ -470,11 +481,11 @@ function fadeOutAndPause() {
         endChoice.appendChild(b);
         sleepButtons.push(b);
     });
-    page.appendChild(endChoice);
+    line.appendChild(endChoice);
 
     sleepStatusText = document.createElement('div');
     sleepStatusText.className = 'settings-status sleep-status';
-    page.appendChild(sleepStatusText);
+    line.appendChild(sleepStatusText);
 
     // LOOP turned on again: the song would never end, so END SONG / END QUEUE are turned off.
     el.loop.addEventListener('click', () => {
@@ -489,7 +500,9 @@ function fadeOutAndPause() {
 (function buildDiscordChoice() {
     const page = document.getElementById('settings-page-app');
     const saved = localStorage.getItem('pixel_discord') === 'on';
-    buildChoiceRow(page, 'DISCORD STATUS', [[true, 'ON'], [false, 'OFF']], saved, (on) => {
+    const card = addCard(page, '');
+    page.prepend(card); // first thing on the page
+    buildChoiceRow(card, 'DISCORD STATUS', [[true, 'ON'], [false, 'OFF']], saved, (on) => {
         localStorage.setItem('pixel_discord', on ? 'on' : 'off');
         ipcRenderer.send('set-discord', on);
     }, true);
@@ -519,20 +532,24 @@ function fadeOutAndPause() {
     ipcRenderer.on('widget-open', () => { widgetOpen = true; openBtn.textContent = 'CLOSE WIDGET'; });
     ipcRenderer.on('widget-closed', () => { widgetOpen = false; openBtn.textContent = 'OPEN WIDGET'; });
 
-    [['style', 'STYLE', [['card', 'CARD'], ['line', 'LINE'], ['mini', 'MINI']]],
-     ['name', 'SONG NAME', [['short', 'SHORT'], ['full', 'FULL'], ['scroll', 'SCROLL']]],
-     ['time', 'SONG TIME', [['ring', 'RING'], ['text', 'TEXT'], ['off', 'OFF']]],
-     ['dock', 'ON TASKBAR', [['taskbar', 'YES'], ['free', 'NO']]],
-     ['side', 'PLACE', [['left', 'LEFT'], ['right', 'RIGHT']]],
-     ['color', 'COLOR', [['theme', 'THEME'], ['cover', 'COVER']]],
-     ['glass', 'TRANSPARENT', [['yes', 'YES'], ['no', 'NO']]],
-     ['icon', 'APP IN TASKBAR', [['show', 'SHOW'], ['hide', 'HIDE']]]].forEach(([name, text, options]) => {
-        buildChoiceRow(page, text, options, prefs[name], (value) => ipcRenderer.send('set-widget-pref', name, value), true);
+    // [group, [[name, title, options, isSwitch], ...]]
+    [['LOOK', [['style', 'STYLE', [['card', 'CARD'], ['line', 'LINE'], ['mini', 'MINI']]],
+               ['color', 'COLOR', [['theme', 'THEME'], ['cover', 'COVER']]],
+               ['glass', 'TRANSPARENT', [['yes', 'YES'], ['no', 'NO']], true]]],
+     ['SONG', [['name', 'SONG NAME', [['short', 'SHORT'], ['full', 'FULL'], ['scroll', 'SCROLL']]],
+               ['time', 'SONG TIME', [['ring', 'RING'], ['text', 'TEXT'], ['off', 'OFF']]]]],
+     ['PLACE', [['dock', 'ON TASKBAR', [['taskbar', 'YES'], ['free', 'NO']], true],
+                ['side', 'PLACE', [['left', 'LEFT'], ['right', 'RIGHT']]],
+                ['icon', 'APP IN TASKBAR', [['show', 'SHOW'], ['hide', 'HIDE']], true]]]].forEach(([group, rows]) => {
+        const card = addCard(page, group);
+        rows.forEach(([name, text, options, isSwitch]) => {
+            buildChoiceRow(card, text, options, prefs[name], (value) => ipcRenderer.send('set-widget-pref', name, value), isSwitch);
+        });
     });
 
     const info = document.createElement('div');
     info.className = 'settings-info';
-    info.textContent = 'HIDE: while the widget is open the app waits in the tray, not on the taskbar. Click the widget cover to come back, double click to close the widget.';
+    info.textContent = 'APP IN TASKBAR off: while the widget is open the app waits in the tray. Click the widget cover to come back, double click to close the widget.';
     page.appendChild(info);
 })();
 
@@ -604,6 +621,7 @@ function makeDefaultButton() {
     owner.className = 'app-footer-owner';
     owner.textContent = '\u00A9 2026 @halilkaandogan';
     footer.appendChild(owner);
+    footer.appendChild(makeDefaultButton()); // last, away from the buttons that are used often
 
     // A bit after the start, so it does not slow the start down.
     setTimeout(checkAppVersion, 3000);
