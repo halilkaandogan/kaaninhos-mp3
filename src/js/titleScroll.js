@@ -1,23 +1,20 @@
-// ===================================================================
-// titleScroll.js = a name that does not fit its box slides to the left, and after a small gap it comes again from the right.
-// Always: the title box, the Mini Player title and the name of the open playlist.
-// Only under the mouse: rows and cards of the lists (moving hundreds of rows at once would use the CPU).
-// settings > VISUAL > SONG NAME SCROLL: OFF / SLOW / FAST (OFF = the name is cut with "...").
-// This is a normal script (not a module). The other files only change the text, this file sees the change by itself.
-// ===================================================================
+// titleScroll.js = a name that does not fit slides to the left and comes again from the right.
+// Always: the title and the name of the open playlist. Only under the mouse: the Mini Player name (it stays
+// on top of other apps, so it should cost no CPU there) and list rows and cards. SONG NAME SCROLL = NO cuts
+// every name with "...".
+// The other files only change the text, this file sees it by itself.
 
-const SCROLL_SPEEDS = { off: 0, slow: 30, fast: 60 }; // pixels per second
+const SCROLL_SPEED = 30; // pixels per second
 const SCROLL_STORAGE_KEY = 'pixel_title_scroll';
 
-// Titles that are always on the screen.
+// The names that are watched for a new text or size.
 const scrollTitles = ['song-title', 'pip-song-title', 'current-playlist-title'].map(id => document.getElementById(id));
 // Rows and cards of the lists, and the name inside them.
 const SCROLL_ROWS = '.fav-item, .yt-item, .playlist-card, .import-log-item';
 const SCROLL_ROW_NAMES = '.row-title, .yt-meta-title, .playlist-card-title, .import-log-name';
 
 const scrollButtons = document.querySelectorAll('#title-scroll-choice button');
-let scrollMode = localStorage.getItem(SCROLL_STORAGE_KEY);
-if (!(scrollMode in SCROLL_SPEEDS)) scrollMode = 'slow';
+let scrollOn = localStorage.getItem(SCROLL_STORAGE_KEY) !== 'off'; // YES at the first start
 let hoveredName = null; // the name of the list row under the mouse
 
 function stopScroll(title) {
@@ -35,7 +32,8 @@ function startScroll(title) {
     // A hidden element has width 0: nothing to do, the ResizeObserver calls again when it shows.
     const box = title.clientWidth;
     const text = title.scrollWidth;
-    if (!SCROLL_SPEEDS[scrollMode] || !box || text <= box) return;
+    if (!scrollOn || !box || text <= box) return;
+    if (title === pipTitle && !miniPlayer.matches(':hover')) return;
 
     // A second copy of the name follows the first one after a gap (CSS: [data-loop]::after). When the copy is where
     // the name was at the start, the animation begins again, so no jump is seen.
@@ -45,7 +43,7 @@ function startScroll(title) {
     const distance = title.scrollWidth - text; // the name + the gap
     // It never stops. One step per pixel, so it does not redraw 60 times a second.
     title.scrollAnimation = title.animate([{ textIndent: '0px' }, { textIndent: -distance + 'px' }], {
-        duration: distance / SCROLL_SPEEDS[scrollMode] * 1000,
+        duration: distance / SCROLL_SPEED * 1000,
         easing: 'steps(' + Math.round(distance) + ')',
         iterations: Infinity
     });
@@ -62,6 +60,12 @@ songTitle.parentElement.addEventListener('mouseleave', () => {
     if (songTitle.scrollAnimation) songTitle.scrollAnimation.play();
 });
 
+// The Mini Player name slides while the mouse is anywhere on the Mini Player.
+const pipTitle = document.getElementById('pip-song-title');
+const miniPlayer = document.getElementById('pip-player-container');
+miniPlayer.addEventListener('mouseenter', () => startScroll(pipTitle));
+miniPlayer.addEventListener('mouseleave', () => stopScroll(pipTitle));
+
 function hoverName(name) {
     if (name === hoveredName) return;
     if (hoveredName) stopScroll(hoveredName);
@@ -76,16 +80,16 @@ document.addEventListener('mouseover', (e) => {
 });
 document.documentElement.addEventListener('mouseleave', () => hoverName(null));
 
-function setTitleScroll(mode) {
-    scrollMode = mode;
-    scrollButtons.forEach(b => b.classList.toggle('selected', b.dataset.scroll === mode));
+function setTitleScroll(on) {
+    scrollOn = on;
+    scrollButtons.forEach(b => b.classList.toggle('selected', (b.dataset.scroll === 'on') === on));
     scrollTitles.forEach(startScroll);
 }
 
 scrollButtons.forEach(b => {
     b.onclick = () => {
         localStorage.setItem(SCROLL_STORAGE_KEY, b.dataset.scroll);
-        setTitleScroll(b.dataset.scroll);
+        setTitleScroll(b.dataset.scroll === 'on');
     };
 });
 
@@ -94,6 +98,4 @@ scrollTitles.forEach(title => {
     new ResizeObserver(() => startScroll(title)).observe(title);
 });
 
-setTitleScroll(scrollMode);
-// The pixel font may load after this script, and it changes the width of the text.
-document.fonts.ready.then(() => scrollTitles.forEach(startScroll));
+setTitleScroll(scrollOn);
