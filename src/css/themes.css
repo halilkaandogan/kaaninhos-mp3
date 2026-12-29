@@ -1,39 +1,30 @@
 /* themes.css = the font and the color themes. */
-/* The CSS files are loaded in this order by index.html. The order matters, later rules win. */
-/* The font is loaded from the local file PressStart2P-Regular.ttf (same folder). */
-
-/* Local font file, so the app works offline and no outside site is needed. */
-@font-face {
-    font-family: 'Press Start 2P';
-    src: url('PressStart2P-Regular.ttf') format('truetype');
-    font-weight: normal;
-    font-style: normal;
-    font-display: swap;
-}
-
-/* ---- THEMES ---- */
-/* :root = default theme (purple). These variables are used everywhere with var(--name):
-   bg-color = main background | border-color = borders | light-bg = light boxes
+/* index.html loads the CSS files in a fixed order, later rules win. */
+/* :root = SILVER, the theme of a first start. The names:
+   bg-color = background | border-color = borders | light-bg = light boxes
    accent-color = highlight | text-color = text | heart-color = favorite heart */
-:root {
-    /* Border widths. renderer.js sets them again for the real pixel density, so a border is always a whole number of
-       screen pixels (with UI size below 100% a 2px border becomes 1.8 screen pixels and the browser would draw it 1px thick). */
+:root,
+[data-theme="silver"] { /* also by name: the MP3 view reads the colors of a theme this way */
+    /* Border widths. renderer.js makes them whole screen pixels (below 100% UI size a 2px border
+       would be drawn 1px thin). */
     --b2: 2px;
     --b3: 3px;
     --b4: 4px;
+
+    /* The font of the whole app (a Windows font, nothing is loaded). */
+    --ui-font: 'Segoe UI', system-ui, sans-serif;
     
-    --bg-color: #e2d5e7;
-    --border-color: #b2a4b9;
-    --light-bg: #f3ebf7;
-    --accent-color: #6c5ce7;
-    --text-color: #7a6a81;
+    --bg-color: #dcdde1;
+    --border-color: #a4a8b0;
+    --light-bg: #eef0f3;
+    --accent-color: #5d6575;
+    --text-color: #5a6070;
     --heart-color: #ff4757;
 }
 
-/* Other themes: renderer.js sets data-theme="..." on <html> when you click a theme dot in the settings panel
-   (and saves it in localStorage). Each theme only changes the same variables.
-   To add a new theme: copy one block, change the name and colors, and add a new .theme-dot with the same
-   data-theme in index.html (Settings panel > VISUAL page). */
+/* Other themes, chosen with data-theme on <html> (renderer.js). "custom" (your own color) has no block,
+   renderer.js sets its colors. New theme: copy a block, add a .theme-dot in index.html and its dot color
+   in settings.css. */
 [data-theme="black"] {
     --bg-color: #2d3436;
     --border-color: #636e72;
@@ -42,10 +33,6 @@
     --text-color: #dfe6e9;
     --heart-color: #ff4757;
 }
-
-
-
-
 
 [data-theme="cassette"] {
     --bg-color: #e8d9b5;
@@ -92,24 +79,6 @@
     --heart-color: #ff6b81;
 }
 
-[data-theme="silver"] {
-    --bg-color: #dcdde1;
-    --border-color: #a4a8b0;
-    --light-bg: #eef0f3;
-    --accent-color: #5d6575;
-    --text-color: #5a6070;
-    --heart-color: #ff4757;
-}
-
-[data-theme="midnight"] {
-    --bg-color: #1b2a41;
-    --border-color: #324a5f;
-    --light-bg: #0c1821;
-    --accent-color: #ccc9dc;
-    --text-color: #c9d6e8;
-    --heart-color: #ff6b6b;
-}
-
 [data-theme="ocean"] {
     --bg-color: #7fd1d6;
     --border-color: #2f8f9d;
@@ -128,15 +97,6 @@
     --heart-color: #fff0f0;
 }
 
-[data-theme="vinyl"] {
-    --bg-color: #3a3a3a;
-    --border-color: #f28c28;
-    --light-bg: #262626;
-    --accent-color: #f28c28;
-    --text-color: #f0e6d2;
-    --heart-color: #ff5e5e;
-}
-
 [data-theme="grape"] {
     --bg-color: #8e6bb3;
     --border-color: #5a3d85;
@@ -145,26 +105,6 @@
     --text-color: #2e1a52;
     --heart-color: #ffd166;
 }
-
-[data-theme="strawberry"] {
-    --bg-color: #ffcccc;
-    --border-color: #ff9999;
-    --light-bg: #ffe6e6;
-    --accent-color: #ff4757;
-    --text-color: #cf6a87;
-    --heart-color: #ff4757;
-}
-
-
-[data-theme="banana"] {
-    --bg-color: #ffeaa7;
-    --border-color: #fdcb6e;
-    --light-bg: #fff9e6;
-    --accent-color: #f39c12;
-    --text-color: #2d3436;
-    --heart-color: #ff4757;
-}
-
 
 [data-theme="blueberry"] {
     --bg-color: #dbeaff;
