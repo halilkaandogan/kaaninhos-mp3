@@ -25,6 +25,16 @@
 /* Other themes, chosen with data-theme on <html> (renderer.js). "custom" (your own color) has no block,
    renderer.js sets its colors. New theme: copy a block, add a .theme-dot in index.html and its dot color
    in settings.css. */
+/* Only a screen color of the MP3 view, not in COLOR THEME. */
+[data-theme="pink"] {
+    --bg-color: #f6b8cf;
+    --border-color: #d9739a;
+    --light-bg: #fbdbe7;
+    --accent-color: #b8396b;
+    --text-color: #7a2747;
+    --heart-color: #ff4757;
+}
+
 [data-theme="black"] {
     --bg-color: #2d3436;
     --border-color: #636e72;
