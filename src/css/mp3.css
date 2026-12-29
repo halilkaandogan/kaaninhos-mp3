@@ -380,18 +380,22 @@
 
 /* ---- POPUPS (questions and notices) ---- */
 /* They look like the display, and the short ones open over it. */
-[data-view="mp3"] .custom-modal-content :is(.modal-title, .modal-text, .modal-btn, .modal-input) { font-size: 11px; }
+[data-view="mp3"] .custom-modal-content :is(.modal-title, .modal-btn, .modal-input) { font-size: 11px; }
+[data-view="mp3"] .notice-title { font-size: 12px; }
+[data-view="mp3"] .notice.error .notice-title { font-size: 13px; }
+[data-view="mp3"] .notice-text { font-size: 11px; }
 
 [data-view="mp3"] :is(#custom-alert-modal, #custom-confirm-modal) { justify-content: flex-start; align-items: flex-start; }
 [data-view="mp3"] :is(#custom-alert-modal, #custom-confirm-modal) .custom-modal-content {
     box-sizing: border-box;
     width: 200px;
     max-width: 200px;
+    padding: 14px 12px 12px;
     margin: 94px 0 0 47px;
 }
 
 /* The edit popup of a playlist is wider than this window. */
-[data-view="mp3"] .custom-modal-content.prompt-wide { width: 260px; }
+[data-view="mp3"] .custom-modal-content.prompt-wide { width: 244px; }
 
 /* ---- WHEEL ---- */
 /* M = menu / back, left and right = previous / next (in the menu: up / down), FX = effects, middle = play / select. */

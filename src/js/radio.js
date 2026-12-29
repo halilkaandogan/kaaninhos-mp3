@@ -136,11 +136,11 @@ function addStation() {
     const url = radioUrlInput.value.trim();
     let name = radioNameInput.value.trim();
     if (!/^https?:\/\/\S+$/i.test(url)) {
-        showCustomAlert('The address must start with http:// or https://', 'Radio');
+        showCustomAlert('The address must start with\nhttp:// or https://', 'Radio');
         return;
     }
     if (/\.(m3u|pls)(\?|$)/i.test(url)) {
-        showCustomAlert('Use the stream address (MP3, AAC or .m3u8). Playlist files like .m3u and .pls do not work.', 'Radio');
+        showCustomAlert('This address does not work.\nUse an MP3, AAC or .m3u8 link.', 'Radio');
         return;
     }
     if (!name) {
@@ -149,7 +149,7 @@ function addStation() {
     name = name.substring(0, 20);
     const list = loadStations();
     if (list.some(s => s.url === url && s.url !== editingUrl)) {
-        showCustomAlert('This station is already in the list.', 'Radio');
+        showCustomAlert('This station is already\nin your list.', 'Radio');
         return;
     }
     const old = list.find(s => s.url === editingUrl);
@@ -205,8 +205,9 @@ function reconnectRadio() {
         updatePipPlayIcon(false);
         // No internet is a different problem from a wrong address, so the message says which one.
         ipcRenderer.invoke('is-online').then(online => showCustomAlert(
-            online ? 'The station does not play. Check the address.' : 'No internet connection. The station cannot play.', 'Radio'
-        )).catch(() => showCustomAlert('The station does not play. Check the address and your internet.', 'Radio'));
+            online ? 'This station does not play.\nCheck the address.' : 'The station cannot play.',
+            online ? 'Radio' : 'No internet!'
+        )).catch(() => showCustomAlert('This station does not play.\nCheck your internet.', 'Radio'));
         return;
     }
     const requestId = playRequestId;

@@ -494,15 +494,13 @@ and the width of progress bars.
         <div class="custom-modal-content">
             <h3 id="prompt-title" class="modal-title">Name</h3>
             <div class="prompt-main">
-                <!-- Only when a playlist is edited (renderer.js, showPrompt): the cover as it will be. A click chooses a picture. -->
+                <!-- Only when a playlist is edited (renderer.js, showPrompt): the cover as it will be, and two ways to change it. -->
                 <div id="prompt-cover-preview" class="prompt-cover-preview hidden" title="Choose a picture"></div>
-                <div class="prompt-fields">
-                    <input type="text" id="prompt-input" class="modal-input" />
-                    <div id="prompt-cover-row" class="prompt-cover-row hidden">
-                        <button id="prompt-cover-pick" class="modal-btn" title="Choose a picture"><span>PICK</span></button>
-                        <button id="prompt-cover-auto" class="modal-btn" title="Use the covers of the songs"><span>AUTO</span></button>
-                    </div>
+                <div id="prompt-cover-row" class="prompt-cover-row hidden">
+                    <button id="prompt-cover-pick" class="modal-chip" title="Choose a picture"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="2" width="10" height="8" rx="1.5"/><path d="M2 9l2.8-3 2 2 1.4-1.3L10 9"/><circle cx="8.2" cy="4.6" r=".5"/></svg><span>PICTURE</span></button>
+                    <button id="prompt-cover-auto" class="modal-chip" title="Use the covers of the songs"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6a4 4 0 1 1-1.2-2.8M9.2 1v2.4H6.8"/></svg><span>AUTO</span></button>
                 </div>
+                <input type="text" id="prompt-input" class="modal-input" />
             </div>
             <input type="file" id="prompt-cover-file" accept="image/*" hidden>
             <div class="modal-actions">
@@ -516,8 +514,8 @@ and the width of progress bars.
 
     <!-- Confirm popup: YES / NO. Used by showConfirm() (for example delete a playlist). -->
     <div id="custom-confirm-modal" class="custom-modal hidden">
-        <div class="custom-modal-content">
-            <h3 id="confirm-title" class="modal-title">Are you sure?</h3>
+        <div class="custom-modal-content notice">
+            <h3 id="confirm-title" class="notice-title">Are you sure?</h3>
             <div class="modal-actions">
                 <button id="confirm-ok" class="modal-btn modal-btn-danger"><span>YES</span></button>
                 <button id="confirm-cancel" class="modal-btn"><span>NO</span></button>
@@ -539,10 +537,10 @@ and the width of progress bars.
 
     <!-- Alert popup: simple message with OK. Used by showCustomAlert(). -->
     <div id="custom-alert-modal" class="custom-modal hidden">
-        <div class="custom-modal-content">
-            <h3 id="alert-title" class="modal-title modal-title-alert">Notice</h3>
-            <p id="alert-message" class="modal-text"></p>
-            <div class="modal-actions modal-actions-center">
+        <div id="alert-card" class="custom-modal-content notice">
+            <h3 id="alert-title" class="notice-title">Notice</h3>
+            <p id="alert-message" class="notice-text"></p>
+            <div class="modal-actions">
                 <button id="alert-ok" class="modal-btn modal-btn-ok"><span>OK</span></button>
             </div>
         </div>
@@ -584,7 +582,10 @@ and the width of progress bars.
                     <div class="import-stats" id="import-stats"></div>
                     <div class="import-log" id="import-log"></div>
                 </div>
-                <button id="import-cancel-btn" class="import-action-btn import-cancel-btn" style="display: none;">CANCEL</button>
+                <div class="import-buttons">
+                    <button id="import-pause-btn" class="import-action-btn" style="display: none;">PAUSE</button>
+                    <button id="import-cancel-btn" class="import-action-btn import-cancel-btn" style="display: none;">CANCEL</button>
+                </div>
                 <button id="import-done-btn" class="import-action-btn" style="display: none;">DONE</button>
             </div>
         </div>

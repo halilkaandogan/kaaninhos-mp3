@@ -570,7 +570,7 @@ function makeDefaultButton() {
     const button = document.createElement('button');
     button.className = 'settings-reset-btn default-settings-btn';
     button.textContent = 'DEFAULT SETTINGS';
-    button.onclick = () => showConfirm('Reset all settings? Playlists stay.', (yes) => {
+    button.onclick = () => showConfirm('Reset all settings?\nPlaylists stay.', (yes) => {
         if (!yes) return;
         Object.keys(localStorage)
             .filter(key => key.startsWith('pixel_'))

@@ -183,6 +183,9 @@
     text-align: center;
 }
 
+/* Without "block" the DOWNLOAD button is a few pixels to the right of the others. */
+.app-footer .settings-reset-btn:not([hidden]) { display: block; }
+
 .app-footer-status {
     min-height: 13px; /* empty with a new version: nothing moves */
     color: var(--accent-color);

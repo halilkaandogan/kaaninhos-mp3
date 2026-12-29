@@ -117,6 +117,9 @@
     opacity: 0.85;
 }
 
+/* PAUSE and CANCEL side by side. */
+.import-buttons { display: flex; gap: 8px; }
+
 .import-cancel-btn {
     background: var(--heart-color);
 }
@@ -245,13 +248,6 @@
 
 #file-input {
     display: none;
-}
-
-#custom-alert-modal .custom-modal-content {
-    max-width: 250px;
-    width: 80%;
-    text-align: center;
-    box-sizing: border-box;
 }
 
 input::placeholder {

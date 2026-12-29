@@ -98,7 +98,7 @@ function saveQueueAsPlaylist() {
         playlistMgr.save();
         renderPlaylistsGrid();
         checkFavStatus();
-        showCustomAlert(added + (added === 1 ? ' song' : ' songs') + " saved to '" + playlistName + "'.", 'Saved');
+        showCustomAlert(added + (added === 1 ? ' song was' : ' songs were') + " saved to\n'" + playlistName + "'.", 'Saved');
     }, 12);
 }
 

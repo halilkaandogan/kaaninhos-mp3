@@ -193,7 +193,7 @@ body.pip-switching {
 }
 
 .sidebar-heading {
-    font-size: 16px; /* a playlist name of 12 letters (the longest) fits without sliding */
+    font-size: 18px; /* a playlist name of 12 letters (the longest) still fits without sliding */
     color: var(--accent-color);
     margin: 0;
     white-space: nowrap;
@@ -203,12 +203,6 @@ body.pip-switching {
     flex: 1 1 0;
     min-width: 0;
     text-align: left;
-}
-
-/* MY LISTS and UP NEXT are fixed words, so they can be bigger than a playlist name. */
-#playlists-grid-view .sidebar-heading,
-#queue-container .sidebar-heading {
-    font-size: 18px;
 }
 
 /* The header above the playlist cards stays on top while the cards scroll. */
@@ -302,6 +296,7 @@ body.pip-switching {
 }
 
 .list-error {
-    color: red;
-    font-size: 10px;
+    color: #ff4757;
+    font-size: 14px;
+    font-weight: 800;
 }

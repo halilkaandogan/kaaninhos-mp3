@@ -517,12 +517,6 @@ body.scratching .record { cursor: grabbing; }
     line-height: 1.5;
     letter-spacing: 1px;
 }
-.modal-title-alert { color: var(--heart-color); }
-.modal-text {
-    font-size: 12px;
-    line-height: 1.8;
-    margin: 0;
-}
 .modal-input {
     width: 100%;
     line-height: 18px;
@@ -545,23 +539,27 @@ body.scratching .record { cursor: grabbing; }
     margin-top: 10px;
 }
 .modal-actions-center { justify-content: center; }
-/* Edit popup of a playlist: the cover as a picture on the left, the name and the buttons on the right. */
+/* Edit popup of a playlist: one column, with the cover in the middle. */
 #custom-prompt-modal .hidden { display: none; }
-.custom-modal-content.prompt-wide { width: 290px; box-sizing: border-box; }
+.custom-modal-content.prompt-wide { width: 244px; box-sizing: border-box; }
 
-/* The YES / NO popup is as wide as its title, so a long name (a station or a playlist) must not make it wider than the player:
-   the box stops at 250px and the name goes to the next line. */
-#custom-confirm-modal .custom-modal-content {
-    max-width: 250px;
-    box-sizing: border-box;
-    overflow-wrap: anywhere;
-}
-.prompt-main { display: flex; gap: 12px; align-items: flex-start; }
-.prompt-fields { flex: 1; min-width: 0; }
-.prompt-cover-row { display: flex; gap: 8px; margin-top: 8px; }
+/* ---- Messages and YES / NO: one width, bold text, buttons of one size. A red edge and title = an error. ---- */
+.custom-modal-content.notice { width: 244px; box-sizing: border-box; padding: 18px 16px 16px; text-align: center; }
+.notice-title { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: 0.5px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.notice-text { margin: 8px 0 0; font-size: 12px; font-weight: 700; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
+.notice .modal-actions { margin-top: 16px; }
+.notice .modal-actions .modal-btn { flex: 1; padding: 8px 0; }
+.custom-modal-content.notice.error { border: var(--b3) solid #ff4757; }
+.notice.error .notice-title { color: #ff4757; text-transform: uppercase; font-size: 17px; }
+.notice.error .modal-btn-ok { background: #ff4757; border-color: #ff4757; }
+
+.prompt-wide .modal-title { text-align: center; }
+.prompt-main { display: flex; flex-direction: column; align-items: center; }
+.prompt-cover-row { display: flex; justify-content: center; gap: 8px; margin: 10px 0 12px; }
+.prompt-wide .modal-input { text-align: center; }
 .prompt-cover-preview {
-    width: 96px;
-    height: 96px;
+    width: 128px;
+    height: 128px;
     flex: none;
     border-radius: 8px;
     overflow: hidden;
@@ -574,24 +572,40 @@ body.scratching .record { cursor: grabbing; }
 .prompt-cover-preview.collage { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; }
 .prompt-cover-preview.blank { place-items: center; font-size: 34px; }
 .prompt-cover-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
-#prompt-delete { margin-right: auto; }
+/* SAVE, CANCEL and DELETE share the width. */
+.prompt-wide .modal-actions .modal-btn { flex: 1; padding-left: 0; padding-right: 0; letter-spacing: 0.5px; }
+/* The two ways to change the cover: small round buttons with an icon. */
+.modal-chip {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 5px 11px;
+    cursor: pointer;
+    background: var(--light-bg);
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+}
+.modal-chip:hover { background: var(--accent-color); border-color: var(--accent-color); color: white; }
 #playlist-edit-btn { font-size: 12px; min-width: 0; }
+/* Flat, like the PLAYLISTS / QUEUE tabs: only the main button is filled. */
 .modal-btn {
     font-family: inherit;
     font-size: 11px;
+    font-weight: 700;
     letter-spacing: 1px;
-    padding: 6px 12px;
+    padding: 7px 12px;
     cursor: pointer;
     background: var(--light-bg);
     color: var(--text-color);
     border: var(--b2) solid var(--border-color);
     border-radius: 6px;
-    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
 }
 .modal-btn:hover { filter: brightness(1.05); }
-.modal-btn:active {
-    transform: translateY(2px);
-    box-shadow: none;
-}
-.modal-btn-ok { background: var(--accent-color); color: white; }
+.modal-btn:active { filter: brightness(0.92); }
+.modal-btn-ok { background: var(--accent-color); border-color: var(--accent-color); color: white; }
 .modal-btn-danger { background: #ff4757; border-color: #ff4757; color: white; } /* one red in every theme */

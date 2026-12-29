@@ -4,6 +4,22 @@
 // importCancelled = user pressed cancel/close. The loops below check it and stop.
 let importCancelled = false;
 
+// PAUSE: no new song is searched or added until RESUME (or CANCEL).
+const importPauseBtn = document.getElementById('import-pause-btn');
+let importPaused = false;
+let labelBeforePause = '';
+
+async function waitWhilePaused() {
+    while (importPaused && !importCancelled) await new Promise(r => setTimeout(r, 200));
+}
+
+importPauseBtn.onclick = () => {
+    importPaused = !importPaused;
+    importPauseBtn.innerText = importPaused ? 'RESUME' : 'PAUSE';
+    if (importPaused) labelBeforePause = el.importProgressLabel.innerText;
+    el.importProgressLabel.innerText = importPaused ? 'Paused.' : labelBeforePause;
+};
+
 function openImportModal() {
     el.importModal.classList.remove('hidden');
     el.importStep1.style.display = 'flex';
@@ -41,6 +57,7 @@ el.importDoneBtn.onclick = () => {
 el.importCancelBtn.onclick = () => {
     importCancelled = true;
     el.importCancelBtn.style.display = 'none';
+    importPauseBtn.style.display = 'none';
     ipcRenderer.send('import-cancel');
 };
 
@@ -82,12 +99,16 @@ el.importStartBtn.onclick = async () => {
     el.importStats.innerText = '';
     el.importDoneBtn.style.display = 'none';
     el.importCancelBtn.style.display = 'block';
+    importPaused = false;
+    importPauseBtn.innerText = 'PAUSE';
+    importPauseBtn.style.display = 'block';
 
     if (platform === 'youtube') {
         await importYouTubePlaylist(url);
     } else {
         await importSpotifyPlaylist(url);
     }
+    importPauseBtn.style.display = 'none'; // the import is over
 };
 
 // YouTube: main.js reads the whole playlist first, then the songs are added one by one (doubles are
@@ -127,6 +148,7 @@ async function importYouTubePlaylist(url) {
     const stepDelay = Math.max(8, Math.min(45, Math.round(4000 / tracks.length)));
 
     for (let i = 0; i < tracks.length; i++) {
+        await waitWhilePaused();
         if (importCancelled) break;
 
         const track = tracks[i];
@@ -211,7 +233,8 @@ async function importSpotifyPlaylist(url) {
     const startNext = () => {
         if (importCancelled || next >= spotifyTracks.length) return;
         const j = next++;
-        pending[j] = ipcRenderer.invoke('import-match-spotify', spotifyTracks[j])
+        pending[j] = waitWhilePaused()
+            .then(() => importCancelled ? { success: false } : ipcRenderer.invoke('import-match-spotify', spotifyTracks[j]))
             .catch(() => ({ success: false }))
             .finally(startNext);
     };
@@ -225,6 +248,7 @@ async function importSpotifyPlaylist(url) {
         el.importProgressLabel.innerText = 'Matched tracks: ' + (i + 1) + '/' + spotifyTracks.length;
 
         const matchResult = await pending[i];
+        await waitWhilePaused();
         pending[i] = null; // the answer is used, do not keep it in memory
         if (importCancelled) break;
         const st = spotifyTracks[i];

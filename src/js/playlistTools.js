@@ -66,7 +66,7 @@ async function addFilesToPlaylist(paths, playlistId, isNewPlaylist = false) {
             playlistMgr.deletePlaylist(playlistId);
             refreshAfterPlaylistChange(playlistId);
         }
-        showCustomAlert('No audio files found. (mp3, mp4, m4a, wav, ogg, flac, aac, opus)', 'Oops!');
+        showCustomAlert('No music files were found.', 'Oops!');
         return;
     }
     let added = 0;
@@ -77,9 +77,9 @@ async function addFilesToPlaylist(paths, playlistId, isNewPlaylist = false) {
     if (added > 0) playlistMgr.save();
     refreshAfterPlaylistChange(playlistId);
     const skipped = files.length - added;
-    let message = added + (added === 1 ? ' song' : ' songs') + " added to '" + p.name + "'.";
-    if (skipped > 0) message += ' ' + skipped + ' already there.';
-    if (files.length >= MAX_DROP_FILES) message += ' (max ' + MAX_DROP_FILES + ' files in one drop)';
+    let message = added + (added === 1 ? ' song was' : ' songs were') + " added to\n'" + p.name + "'.";
+    if (skipped > 0) message += '\n' + skipped + (skipped === 1 ? ' song was' : ' songs were') + ' already there.';
+    if (files.length >= MAX_DROP_FILES) message += '\nOnly ' + MAX_DROP_FILES + ' files at one time.';
     showCustomAlert(message, 'Added');
 }
 
@@ -107,7 +107,7 @@ function handlePlaylistDrop(e, playlistId, isNewPlaylist = false) {
                 type: 'youtube'
             });
             refreshAfterPlaylistChange(playlistId);
-            if (!added && p) showCustomAlert("Already in '" + p.name + "'.", 'Notice');
+            if (!added && p) showCustomAlert("This song is already in\n'" + p.name + "'.", 'Notice');
         }
         return true;
     }

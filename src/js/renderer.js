@@ -103,6 +103,7 @@ const el = {
     closeAddModalBtn: document.getElementById('close-add-modal-btn'),
 
     alertModal: document.getElementById('custom-alert-modal'),
+    alertCard: document.getElementById('alert-card'),
     alertTitle: document.getElementById('alert-title'),
     alertMessage: document.getElementById('alert-message'),
     alertOk: document.getElementById('alert-ok'),
@@ -287,15 +288,24 @@ el.confirmCancel.onclick = () => {
     hideConfirm();
 };
 
-function showCustomAlert(message, title = "Notice", align = "") {
+// Keep every line short (about 30 letters), so a sentence does not break in a strange place.
+const ERROR_TITLES = ['Error', 'No internet!', 'Radio']; // these popups are red
+function showCustomAlert(message, title = "Notice") {
+    el.alertCard.classList.toggle('error', ERROR_TITLES.includes(title));
     el.alertTitle.innerText = title;
     el.alertMessage.innerText = message;
-    el.alertMessage.style.textAlign = align; // "left" for a numbered list
     el.alertModal.classList.remove('hidden');
 }
-el.alertOk.onclick = () => {
+// A song that could not start does not stay on the screen as ERROR: back to the first look.
+function closeAlert() {
     el.alertModal.classList.add('hidden');
-};
+    if (el.title.textContent !== 'ERROR') return;
+    const track = lastPlaylistTrack, list = lastPlaylistId;
+    clearTrack();
+    lastPlaylistTrack = track; // next and previous still know where you were
+    lastPlaylistId = list;
+}
+el.alertOk.onclick = closeAlert;
 
 // Open / close the side panel: the window gets wider (635) or narrow again (340) after the animation.
 // A new panel width in CSS needs new numbers here, in settings.js and in resolveScale() in main.js.
@@ -553,7 +563,7 @@ async function playLocalInstead(track, requestId) {
             if (requestId !== playRequestId) return true;
             if (!exists) continue;
             playTrack(local, id, false);
-            if (!offlineNoticeShown) showCustomAlert("No internet. Playing a song from your computer.");
+            if (!offlineNoticeShown) showCustomAlert('A song from your computer\nis playing now.', 'No internet!');
             offlineNoticeShown = true;
             return true;
         }
@@ -673,6 +683,7 @@ document.addEventListener('dblclick', (e) => {
         if (e.target === el.promptModal) promptCallback = null;
         if (e.target === el.confirmModal) confirmCallback = null;
         if (e.target === el.addModal) pendingTrackToAdd = null;
+        if (e.target === el.alertModal) closeAlert();
     }
 });
 
@@ -727,6 +738,7 @@ el.ytSearchBtn.onclick = async () => {
 
             div.onclick = (e) => {
                 if(e.target.closest('.add-fav-btn') || e.target.closest('.add-queue-btn-yt')) return;
+                el.ytPanel.classList.add('hidden'); // the chosen song starts, the search is done
                 playTrack({ title: v.title, url: v.url, thumbnail: v.thumbnail, type: 'youtube' });
             };
 
@@ -997,9 +1009,8 @@ async function showPlayError(fixedMessage) {
     resetScreenCover();
     if (fixedMessage) { showCustomAlert(fixedMessage, "Error"); return; }
     const online = await ipcRenderer.invoke('is-online');
-    showCustomAlert(online
-        ? "1- Update yt-dlp\n2- Maybe try again?"
-        : "No internet. Check your connection and try again.", "Error", online ? "left" : "");
+    if (online) showCustomAlert('This song cannot play.\nUpdate yt-dlp and try again.', 'Error');
+    else showCustomAlert('Check your connection\nand try again.', 'No internet!');
 }
 
 // A local file is missing or broken: go to the next song. After 3 in a row, stop (else it could go on forever).
@@ -1008,7 +1019,7 @@ function skipBadFile(track) {
     setPlayIcon(false);
     updatePipPlayIcon(false);
     resetScreenCover();
-    showCustomAlert("File not found or cannot be played: " + track.title, "Error");
+    showCustomAlert('This file cannot be played:\n' + track.title, 'Error');
     if (++badFilesInRow < 3) playNext();
 }
 

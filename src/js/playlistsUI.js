@@ -68,7 +68,7 @@ function openPlaylistEditor(p, afterSave, afterDelete) {
         autoView: playlistCoverView(p, true),
         onDelete: () => showConfirm(`Delete '${p.name}'?`, (confirmed) => {
             if (!confirmed) return;
-            if (!playlistMgr.deletePlaylist(p.id)) showCustomAlert("Cannot delete the last playlist!", "Error");
+            if (!playlistMgr.deletePlaylist(p.id)) showCustomAlert('You cannot delete\nyour last playlist.', "Error");
             else afterDelete();
         })
     });
@@ -359,7 +359,7 @@ function checkFavStatus() {
 
 el.favBtn.onclick = () => {
     if (!currentTrackData) {
-        showCustomAlert("Play a track first!", "Oops!");
+        showCustomAlert('I cannot save silence!\nPlay a song first.', "Oops!");
         return;
     }
     openAddTrackModal(currentTrackData);
