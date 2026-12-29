@@ -11,11 +11,8 @@
 
 class AudioManager {
     constructor() {
-        // AudioContext = main object of Web Audio API. webkit one is only for old browsers.
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
         this.ctx = new AudioContext();
 
-        // ---- Create all the audio nodes (like small boxes that change the sound) ----
         this.gainNode = this.ctx.createGain();            // MAIN VOLUME (setVolume changes this)
         this.muffleFilter = this.ctx.createBiquadFilter(); // lowpass filter -> "muffle" effect
         this.bassNode = this.ctx.createBiquadFilter();     // lowshelf filter -> "bass boost" effect
@@ -111,7 +108,10 @@ class AudioManager {
         this.leftGain.connect(this.merger, 0, 0);
         this.rightGain.connect(this.merger, 0, 1);
         this.merger.connect(this.gainNode);
-        this.gainNode.connect(this.ctx.destination);
+        this.outGain = this.ctx.createGain();  // only muted while the record is scratched
+        this.gainNode.connect(this.outGain);
+        this.outGain.connect(this.ctx.destination);
+        this.tape = null; // for the scratch, see setScratch
 
         // Reverb path (side path, comes after the equalizer and the retro mode):
         // retro shaper -> convolver -> reverbGain -> main volume
@@ -167,6 +167,16 @@ class AudioManager {
         // deck = { audio, source, gain, fadeIn, stopTimer }. gain = level of this deck (1 normally, changes in a crossfade).
         this.decks = [this._makeDeck(), this._makeDeck()];
         this.active = 0;
+        this._suspendSoon(); // nothing plays yet
+    }
+
+    // The audio engine uses CPU also when it is silent (and the scratch reads it all the time),
+    // so it sleeps a short time after the music stops. play() wakes it up.
+    _suspendSoon() {
+        clearTimeout(this.suspendTimeout);
+        this.suspendTimeout = setTimeout(() => {
+            if (this.audio.paused && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+        }, 2500);
     }
 
     // The <audio> element of the active deck. Other files use player.audio (for example audio.playbackRate).
@@ -207,6 +217,7 @@ class AudioManager {
         ['pause', 'ended'].forEach(name => audio.addEventListener(name, () => {
             if (!isActive()) return;
             this._setNoiseOn(false);
+            this._suspendSoon();
         }));
 
         // Events for the other files: only from the active deck.
@@ -221,8 +232,6 @@ class AudioManager {
     // preservesPitch = false means pitch changes with speed (like old tape / nightcore style).
     _applySpeed(audio = this.audio) {
         audio.preservesPitch = false;
-        audio.mozPreservesPitch = false;
-        audio.webkitPreservesPitch = false;
 
         if (this.currentSpeedMode === 'slow') {
             audio.defaultPlaybackRate = this.amounts.slow;
@@ -243,13 +252,9 @@ class AudioManager {
     // If crossfadeNext() was called and a song plays now, the new song starts on the other deck (crossfade).
     // Returns the Promise from audio.play() (caller can use .catch).
     play(url) {
-        // cancel the "suspend after pause" timer, because we play again
-        if (this.suspendTimeout) {
-            clearTimeout(this.suspendTimeout);
-            this.suspendTimeout = null;
-        }
-        // Browser can suspend the AudioContext, so wake it up
-        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        clearTimeout(this.suspendTimeout); // we play again, the engine stays awake
+        // Always: a suspend() that was just asked for may not show in ctx.state yet.
+        this.ctx.resume().catch(() => {});
         if (url) {
             const seconds = this.crossfadePending;
             this.crossfadePending = 0;
@@ -279,17 +284,10 @@ class AudioManager {
     }
 
     // Pause the music. A running crossfade ends at once (the old song stops).
-    // After 2.5 seconds, suspend the AudioContext to save CPU/battery.
     pause() {
         this._stopDeck(this.decks[1 - this.active]);
         this._setDeckGain(this.decks[this.active], 1);
-        this.audio.pause();
-        if (this.suspendTimeout) clearTimeout(this.suspendTimeout);
-        this.suspendTimeout = setTimeout(() => {
-            if (this.audio.paused && this.ctx.state === 'running') {
-                this.ctx.suspend().catch(() => {});
-            }
-        }, 2500);
+        this.audio.pause(); // the 'pause' event lets the engine sleep
     }
 
     // Stop and forget the song.
@@ -354,7 +352,7 @@ class AudioManager {
                 hls.on(Hls.Events.ERROR, (event, data) => {
                     if (data.fatal && deck.hls === hls) deck.audio.dispatchEvent(new Event('error'));
                 });
-                // Kral Pop stays on its 64 kbps level: the 128 kbps one crackled (the user heard it).
+                // Kral Pop stays on its 64 kbps level: the 128 kbps one crackles.
                 // The level is found by its bitrate (the order of the levels is not the same every time). loadLevel = no automatic change.
                 if (url.includes('smil:kralpop')) hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
                     const low = data.levels.reduce((best, level, i) => level.bitrate < data.levels[best].bitrate ? i : best, 0);
@@ -448,7 +446,7 @@ class AudioManager {
         };
     }
 
-    // mode = 'off' | 'radio' | 'vinyl' | 'club'. An unknown name (for example an old saved 'tape') = 'off'.
+    // mode = 'off' | 'radio' | 'vinyl' | 'club'. An unknown name = 'off'.
     setRetroMode(mode) {
         const modes = AudioManager.RETRO_MODES;
         if (!modes[mode]) mode = 'off';
@@ -599,6 +597,91 @@ class AudioManager {
     // val = 0 to 1 (0 = silent, 1 = full). Uses the main gain node, not audio.volume.
     setVolume(val) { this.gainNode.gain.value = val; }
 
+    // ---- Scratch (the record of the BASIC view, views.js) ----
+    // The last seconds of the sound are kept. While the record is held, they are played back and forth with the speed
+    // of the hand, with some crackle, in place of the song. ON only while the record can be seen.
+    setScratch(on) {
+        if (on === !!this.tape) return;
+        if (!on) {
+            this.scratchRelease();
+            this.gainNode.disconnect(this.tape.node);
+            this.tape.node.disconnect();
+            this.tape.node.onaudioprocess = null;
+            this.tape = null;
+            return;
+        }
+        // ScriptProcessor is old, but it needs no extra file and it is light enough for this.
+        const node = this.ctx.createScriptProcessor(1024, 2, 2);
+        const size = Math.round(this.ctx.sampleRate * 6);
+        this.tape = { node, left: new Float32Array(size), right: new Float32Array(size), write: 0, held: false, start: 0, pos: 0, target: 0 };
+        node.onaudioprocess = (e) => this._runTape(e);
+        this.gainNode.connect(node);
+        node.connect(this.ctx.destination);
+    }
+
+    _runTape(e) {
+        const t = this.tape;
+        if (!t) return;
+        const inLeft = e.inputBuffer.getChannelData(0);
+        const inRight = e.inputBuffer.getChannelData(1);
+        const outLeft = e.outputBuffer.getChannelData(0);
+        const outRight = e.outputBuffer.getChannelData(1);
+        const size = t.left.length;
+        if (!t.held) {
+            outLeft.fill(0);
+            outRight.fill(0);
+            if (this.audio.paused) return; // silence must not push the song out of the memory
+            for (let i = 0; i < inLeft.length; i++) {
+                t.left[t.write % size] = inLeft[i];
+                t.right[t.write % size] = inRight[i];
+                t.write++;
+            }
+            return;
+        }
+        const volume = this.gainNode.gain.value;
+        for (let i = 0; i < outLeft.length; i++) {
+            const step = (t.target - t.pos) * 0.0009; // follows the hand, without jumps
+            t.pos += step;
+            const speed = Math.abs(step); // 1 = the normal speed of the song
+            const whole = Math.floor(t.pos);
+            const part = t.pos - whole;
+            const a = whole % size;
+            const b = (whole + 1) % size;
+            const level = Math.min(1, speed * 2); // a record that does not move is silent
+            const tick = Math.random() < 0.002 ? 0.3 : 0.02; // crackle: a soft hiss and some sharp ticks
+            const crackle = (Math.random() * 2 - 1) * tick * Math.min(1, speed) * volume;
+            outLeft[i] = (t.left[a] + (t.left[b] - t.left[a]) * part) * level + crackle;
+            outRight[i] = (t.right[a] + (t.right[b] - t.right[a]) * part) * level + crackle;
+        }
+    }
+
+    scratchGrab() {
+        const t = this.tape;
+        if (!t || t.held) return;
+        clearTimeout(this.suspendTimeout);
+        this.ctx.resume().catch(() => {});
+        // Start one second back, so the hand can also go forward.
+        t.start = t.pos = t.target = Math.max(0, t.write - this.ctx.sampleRate);
+        t.held = true;
+        this.outGain.gain.value = 0;
+    }
+
+    // seconds = how far the record was turned since it was grabbed (minus = back).
+    scratchMove(seconds) {
+        const t = this.tape;
+        if (!t || !t.held) return;
+        const oldest = Math.max(0, t.write - t.left.length + 1);
+        const newest = Math.max(oldest, t.write - 2);
+        t.target = Math.min(newest, Math.max(oldest, t.start + seconds * this.ctx.sampleRate));
+    }
+
+    scratchRelease() {
+        if (!this.tape || !this.tape.held) return;
+        this.tape.held = false;
+        this.outGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.02);
+        if (this.audio.paused) this._suspendSoon();
+    }
+
     // true = repeat the same song
     setLoop(active) {
         this.loopOn = active;
@@ -647,7 +730,6 @@ class AudioManager {
     get isPlaying() { return !this.audio.paused; }
     get src() { return this.audio.src; }
 
-    // Set the time in seconds directly
     set currentTime(val) { this.audio.currentTime = val; }
 
     // Make the impulse for reverb: 2 seconds of random noise that gets quiet slowly.
