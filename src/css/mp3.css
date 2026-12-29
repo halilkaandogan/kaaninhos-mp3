@@ -1,0 +1,478 @@
+/* mp3.css = the MP3 view: a small music player with a display and a round wheel.
+   views.js sets data-view="mp3" on <html>. It uses the same elements as the BASIC view, only placed and
+   painted differently. Colors (settings > VISUAL): body (--mp3-color), wheel (--wheel-color) and display
+   (dark, the colors of a theme or your own). The COLOR THEME does not change them. */
+
+.mp3-status,
+.mp3-menu,
+.mp3-volume {
+    display: none;
+}
+
+[data-view="mp3"] .record-only,
+:root:not([data-view="mp3"]) .mp3-only { display: none; }
+
+/* ---- BODY ---- */
+/* Narrower than the BASIC view, and the window is cut around it (mainSize in views.js): 4 + 11 (volume keys) + 264 + 4 =
+   283 wide, 4 + 520 + 4 = 528 high. */
+[data-view="mp3"] .app-wrapper { padding: 4px; }
+
+[data-view="mp3"] .player-container {
+    --mp3-light: color-mix(in srgb, var(--mp3-color) 74%, white);
+    --mp3-dark: color-mix(in srgb, var(--mp3-color) 80%, black);
+    width: 264px;
+    margin: 0 0 0 11px;
+    padding: 14px 18px 16px;
+    border: none;
+    overflow: visible; /* the volume keys stick out */
+    background: linear-gradient(90deg, var(--mp3-dark), var(--mp3-light) 18%, var(--mp3-color) 70%, var(--mp3-dark));
+}
+
+[data-view="mp3"] .top-left-btns { display: none; }
+/* The window buttons show while the mouse is on them: the unseen block is only as big as the four buttons. It is not a
+   drag area (Windows gives no mouse moves there), the window is moved by the rest of the body. */
+[data-view="mp3"] .window-nav { right: 12px; top: 6px; height: 24px; padding: 0 4px; align-items: center; opacity: 0;
+    transition: opacity 0.2s; }
+[data-view="mp3"] .window-nav:hover { opacity: 1; }
+[data-view="mp3"] .nav-icon { color: var(--mp3-ink); }
+[data-view="mp3"] .nav-icon:hover { color: var(--heart-color); }
+
+/* The volume keys stick out of the left side, like on a real player (the settings panel opens on the right). */
+.mp3-side-keys {
+    position: absolute;
+    left: -11px;
+    top: 120px;
+    display: flex;
+    flex-direction: column;
+    -webkit-app-region: no-drag;
+}
+
+.mp3-side-keys button {
+    width: 19px;
+    height: 42px;
+    padding: 0;
+    border: none;
+    background: var(--mp3-dark);
+    color: var(--mp3-ink);
+    font: 700 16px/1 var(--ui-font);
+    cursor: pointer;
+    filter: drop-shadow(-2px 2px 2px rgba(0, 0, 0, 0.25));
+}
+
+.mp3-side-keys button:first-child { border-radius: 9px 0 0 0; }
+.mp3-side-keys button:last-child { border-radius: 0 0 0 9px; }
+.mp3-side-keys button:active { filter: brightness(0.85); }
+
+/* ---- SETTINGS PANEL ---- */
+/* It starts at the right edge of the body and has its color. The other boxes open in the display. */
+[data-view="mp3"] .settings-sidebar {
+    --light-bg: color-mix(in srgb, var(--mp3-color) 22%, white);
+    /* Grey, whatever the COLOR THEME is: the MP3 view does not use it. */
+    --bg-color: #ffffff;
+    --border-color: #b9b8c0;
+    --accent-color: #45454d;
+    --text-color: #4b4953;
+    --heart-color: #ff4757;
+    left: 275px;
+    top: 34px;
+    height: 460px;
+    border: none;
+    border-radius: 0 22px 22px 0;
+    box-shadow: inset 7px 0 8px -6px rgba(0, 0, 0, 0.3);
+}
+
+[data-view="mp3"] .settings-sidebar:not(.active) { transform: translateX(-264px); }
+
+[data-view="mp3"] .settings-sidebar .settings-reset-btn { border: none; background: white; color: #4b4953; }
+[data-view="mp3"] .mp3-menu.grid .mp3-item.edited b::after { font-size: 13.5px; }
+
+/* ---- DISPLAY ---- */
+/* The display and the popups over it have their own colors (--lcd..., set by views.js), not those of the COLOR THEME. */
+[data-view="mp3"] :is(.screen, .custom-modal-content) {
+    --bg-color: var(--lcd);
+    --light-bg: var(--lcd-box);
+    --border-color: var(--lcd-border);
+    --accent-color: var(--lcd-accent);
+    --text-color: var(--lcd-text);
+    --heart-color: #ff4757;
+}
+
+[data-view="mp3"][data-mp3-screen="dark"] :is(#song-title, #mp3-status-title, .mp3-item b) { color: #fff; }
+
+[data-view="mp3"] .screen {
+    --line-color: color-mix(in srgb, var(--border-color) 45%, transparent);
+    --cursor-color: color-mix(in srgb, var(--accent-color) 22%, transparent);
+    color: var(--text-color);
+    position: relative;
+    flex: none;
+    height: 258px;
+    margin: 22px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-color);
+    border: 7px solid #101010;
+    border-radius: 13px;
+    -webkit-app-region: no-drag;
+}
+
+[data-view="mp3"] .mp3-status {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
+    background: var(--light-bg);
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-color);
+    font-family: var(--ui-font);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+#mp3-clock {
+    position: absolute;
+    left: 8px;
+    font-weight: 400;
+}
+
+/* A long playlist name must not run into the clock. */
+#mp3-status-title { max-width: 140px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* ‹ takes the place of the clock when there is a way back. */
+#mp3-back {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 28px;
+    height: 100%;
+    padding: 0 0 2px;
+    border: none;
+    background: none;
+    color: inherit;
+    font: 700 16px/1 var(--ui-font);
+    cursor: pointer;
+}
+
+.mp3-status.can-go-back #mp3-back { display: block; }
+.mp3-status.can-go-back #mp3-clock { visibility: hidden; }
+
+/* A song is loading: a turning ring on the cover, and a small one on the top line. */
+[data-view="mp3"] body.is-loading .record-label { filter: brightness(0.6); }
+
+[data-view="mp3"] body.is-loading .record::after,
+[data-view="mp3"] body.is-loading #mp3-status-title::before {
+    content: '';
+    border-radius: 50%;
+    animation: mp3-loading 0.8s linear infinite;
+}
+
+[data-view="mp3"] body.is-loading .record::after {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 34px;
+    height: 34px;
+    margin: -21px;
+    border: 4px solid rgba(255, 255, 255, 0.3);
+    border-top-color: white;
+}
+
+[data-view="mp3"] body.is-loading #mp3-status-title::before {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 5px;
+    border: 2px solid var(--border-color);
+    border-top-color: var(--text-color);
+}
+
+@keyframes mp3-loading { to { transform: rotate(360deg); } }
+
+[data-view="mp3"] .visual-area {
+    flex: none;
+    height: 146px;
+}
+
+/* No record here: only the square cover. */
+[data-view="mp3"] .record {
+    width: 130px;
+    height: 130px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+
+[data-view="mp3"] .record-label {
+    inset: 0;
+    border-radius: 10px;
+    background: var(--light-bg);
+}
+
+/* The square cover must stay straight (a scratched record keeps its angle, views.js). */
+[data-view="mp3"] .platter { animation: none; background: none; transform: none !important; }
+
+[data-view="mp3"] .record-label.has-cover::after,
+[data-view="mp3"] .tonearm { display: none; }
+/* No cover: our logo. 108.5% cuts its empty edge, and the corners are as round as its own. */
+[data-view="mp3"] .record-label:not(.has-cover) { border-radius: 11%; }
+[data-view="mp3"] .record-letter { width: 100%; height: 100%; background: url('../../assets/icon.png') center / 108.5% no-repeat; flex: none; }
+/* A station: no square behind the radio picture, and the picture is wider than the square of a cover. */
+[data-view="mp3"] .radio-screen { inset: 0 -22px; }
+[data-view="mp3"] .radio-screen svg { width: 170px; }
+[data-view="mp3"] body.radio-mode .record-label { background: transparent; box-shadow: none; }
+
+[data-view="mp3"] .header { margin: 0 8px 2px; }
+[data-view="mp3"] .pill-title { padding: 0 18px; }
+[data-view="mp3"] #song-artist { padding: 0; }
+[data-view="mp3"] #song-title { font-size: 13px; }
+[data-view="mp3"] .progress-wrap { margin-left: 14px; margin-right: 14px; top: 3px; }
+[data-view="mp3"] .time-row { position: relative; padding: 4px 14px; top: 3px; }
+
+/* ---- LISTS AND VOLUME (they cover the display below the status line) ---- */
+[data-view="mp3"] .mp3-menu,
+[data-view="mp3"] .mp3-volume {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 20px;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-color);
+    color: var(--text-color);
+    font-family: var(--ui-font);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+[data-view="mp3"] .mp3-menu.hidden,
+[data-view="mp3"] .mp3-volume.hidden { display: none; }
+
+.mp3-menu { overflow-y: auto; }
+
+.mp3-item {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 24px;
+    padding: 0 10px;
+    border: none;
+    border-bottom: 1px solid var(--line-color);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.mp3-item.two { height: 36px; }
+.mp3-item > span:last-child { display: flex; align-items: center; gap: 6px; }
+.mp3-item > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+.mp3-item b,
+.mp3-item small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp3-item b { font-weight: 600; }
+.mp3-item small { font-size: 10px; font-weight: 400; opacity: 0.8; }
+.mp3-item.cursor { background: var(--cursor-color); }
+
+/* FX: the effects as buttons, three side by side, SHUFFLE and LOOP wider below. A filled one is ON. */
+[data-view="mp3"] .mp3-menu.grid:not(.hidden) {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    align-content: center;
+    gap: 7px;
+    padding: 8px;
+}
+
+.mp3-menu.grid .mp3-item {
+    grid-column: span 2;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--light-bg);
+    font-size: 11px;
+}
+
+.mp3-menu.grid .mp3-item:nth-child(n+10) { grid-column: span 3; flex-direction: row; gap: 5px; height: 32px; }
+.mp3-menu.grid .mp3-item > span:empty { display: none; }
+.mp3-menu.grid .mp3-item.on { background: var(--accent-color); border-color: var(--accent-color); color: var(--bg-color); }
+/* The id is needed: in a dark display the names are white by a stronger rule. */
+[data-view="mp3"] #mp3-menu.grid .mp3-item.on b { color: var(--bg-color); }
+.mp3-menu.grid .mp3-item.cursor { box-shadow: 0 0 0 2px var(--text-color); }
+
+[data-view="mp3"] .mp3-volume {
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+}
+
+.mp3-volume-row { display: flex; align-items: center; gap: 10px; }
+.mp3-volume-row input { width: 140px; margin: 0; cursor: pointer; }
+
+.mp3-volume-row button {
+    width: 24px;
+    height: 24px;
+    padding: 0 0 2px;
+    border: none;
+    border-radius: 50%;
+    background: var(--light-bg);
+    color: var(--text-color);
+    font: 700 16px/1 var(--ui-font);
+    cursor: pointer;
+}
+
+/* ---- YOUTUBE, IMPORT / EDIT AND STATIONS INSIDE THE DISPLAY (views.js moves them here) ---- */
+[data-view="mp3"] .screen .yt-panel,
+[data-view="mp3"] .screen .playlist-sidebar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 20px;
+    bottom: 0;
+    width: auto;
+    height: auto;
+    border: none;
+    border-radius: 0;
+    background: var(--bg-color);
+    color: var(--text-color);
+    z-index: 4;
+}
+
+[data-view="mp3"] .screen .yt-panel { padding: 6px; gap: 6px; }
+[data-view="mp3"] .screen .playlist-sidebar:not(.active) { transform: translateY(100%); }
+[data-view="mp3"] .screen .sidebar-inner { padding: 6px; }
+[data-view="mp3"] .screen .sidebar-heading { font-size: 11px; }
+
+/* Plain rows with a line under each, no cards. */
+[data-view="mp3"] .screen .yt-results-list { border: none; background: none; padding: 0; }
+[data-view="mp3"] .screen :is(.yt-item, .fav-item) {
+    margin: 0;
+    border: none;
+    border-bottom: 1px solid var(--line-color);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--text-color); /* the rows are white cards with grey text in the other view */
+}
+
+[data-view="mp3"] .screen :is(.yt-item, .fav-item):hover { background: var(--cursor-color); }
+[data-view="mp3"] .screen :is(.yt-meta-time, .yt-hint) { color: inherit; opacity: 0.7; }
+
+[data-view="mp3"] .screen .playlist-card:not(.action):not(:hover) { background: var(--light-bg); }
+
+/* M closes the boxes, so their own close buttons are not needed. */
+[data-view="mp3"] .screen #yt-close-btn,
+[data-view="mp3"] .screen #radio-close-btn,
+[data-view="mp3"] .screen #playlists-close-btn { display: none; }
+
+/* The row chosen with the wheel. */
+[data-view="mp3"] .screen .wheel-row { background: var(--cursor-color); }
+
+/* ---- POPUPS (questions and notices) ---- */
+/* They look like the display, and the short ones open over it. */
+[data-view="mp3"] .custom-modal-content :is(.modal-title, .modal-text, .modal-btn, .modal-input) { font-size: 11px; }
+
+[data-view="mp3"] :is(#custom-alert-modal, #custom-confirm-modal) { justify-content: flex-start; align-items: flex-start; }
+[data-view="mp3"] :is(#custom-alert-modal, #custom-confirm-modal) .custom-modal-content {
+    box-sizing: border-box;
+    width: 200px;
+    max-width: 200px;
+    margin: 94px 0 0 47px;
+}
+
+/* The edit popup of a playlist is wider than this window. */
+[data-view="mp3"] .custom-modal-content.prompt-wide { width: 260px; }
+
+/* ---- WHEEL ---- */
+/* M = menu / back, left and right = previous / next (in the menu: up / down), FX = effects, middle = play / select. */
+[data-view="mp3"] .controls-area {
+    position: relative;
+    flex: none;
+    width: 190px;
+    height: 190px;
+    margin: auto; /* in the middle of the room under the display */
+    padding: 0;
+    border-radius: 50%;
+    background: var(--wheel-color, #f4f2f6);
+    box-shadow: 0 2px 7px rgba(0, 0, 0, 0.22);
+}
+
+[data-view="mp3"] .utility-row,
+[data-view="mp3"] .fx-grid,
+[data-view="mp3"] #fx-btn,
+[data-view="mp3"] #local-file-btn,
+[data-view="mp3"] #fav-btn,
+[data-view="mp3"] #shuffle-btn,
+[data-view="mp3"] #loop-btn { display: none; }
+
+[data-view="mp3"] .main-btns {
+    position: absolute;
+    inset: 0;
+    display: block;
+    margin: 0;
+    padding: 0;
+}
+
+[data-view="mp3"] .main-btns > button,
+[data-view="mp3"] .play-shell { position: absolute; }
+
+[data-view="mp3"] .main-btns > .wheel-btn,
+[data-view="mp3"] .main-btns > .nav-btn:not(#shuffle-btn, #loop-btn) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: none;
+    color: var(--wheel-ink, #77747f);
+    font-family: var(--ui-font);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+[data-view="mp3"] #wheel-menu-btn,
+[data-view="mp3"] #wheel-fx-btn {
+    left: 55px;
+    width: 80px;
+    height: 46px;
+}
+
+[data-view="mp3"] #wheel-menu-btn { top: 5px; font-size: 20px; }
+[data-view="mp3"] #wheel-fx-btn { bottom: 5px; font-size: 15px; }
+
+[data-view="mp3"] #restart-btn,
+[data-view="mp3"] #add-btn {
+    top: 65px;
+    width: 46px;
+    height: 60px;
+}
+
+[data-view="mp3"] #restart-btn { left: 8px; }
+[data-view="mp3"] #add-btn { right: 8px; }
+[data-view="mp3"] .main-btns > button:active { opacity: 0.5; }
+
+[data-view="mp3"] .play-shell {
+    left: 60px;
+    top: 60px;
+    width: 70px;
+    height: 70px;
+}
+
+[data-view="mp3"] .play-shell:active { transform: scale(0.95); }
+
+[data-view="mp3"] #play-btn {
+    width: 70px;
+    height: 70px;
+    color: rgba(255, 255, 255, 0.9);
+    background: var(--mp3-color);
+    box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.3);
+}
