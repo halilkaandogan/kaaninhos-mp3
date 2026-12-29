@@ -1,7 +1,6 @@
 /* base.css = page basics, the main player box, the side panel (playlists and queue). */
 
-/* ---- BASE ---- */
-/* Reset: size includes border/padding. user-select none = text cannot be selected (feels like an app, not a web page). */
+/* Reset. user-select none: text cannot be selected, so it feels like an app. */
 * {
     box-sizing: border-box;
     user-select: none;
@@ -12,30 +11,36 @@ body {
     margin: 0;
     padding: 0;
     background: transparent;
-    font-family: 'Press Start 2P', cursive;
+    font-family: var(--ui-font);
+    font-weight: 600;
     overflow: hidden;
     height: 100vh;
     display: flex;
     justify-content: flex-start;
-    
     align-items: flex-start;
+    /* While the window changes between the main player and the Mini Player, the page is hidden for a moment
+       (miniPlayer.js, resizeThenSwitch), so the old layout is never seen in the new window size. */
+    transition: opacity 0.08s;
 }
 
+/* Buttons and text boxes do not take the font of the page by themselves. */
+button,
+input {
+    font-family: inherit;
+    font-weight: inherit;
+}
 
-/* Wrapper: holds the main player and the side panel next to each other. */
 .app-wrapper {
     display: flex;
     align-items: flex-start;
     height: 100%;
     padding: 10px;
-    
+    position: relative;
 }
 
-
 /* ---- MAIN PLAYER BOX ---- */
-/* -webkit-app-region: drag = you can move the window by dragging this box (frameless window).
-   Everything inside that must be clickable needs -webkit-app-region: no-drag, or the click will not work. */
-/* Size 320x520 + wrapper padding = the base window size 340x545 in main.js. If you change it, change main.js too. */
+/* -webkit-app-region: drag = this box moves the window. What must be clickable inside it needs no-drag. */
+/* 320x520 + padding = the window size 340x545 in main.js, change both together. */
 .player-container {
     background-color: var(--bg-color);
     border: var(--b4) solid var(--border-color);
@@ -48,16 +53,9 @@ body {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    box-shadow: none;
     transition: background-color 0.3s, border-color 0.3s;
     z-index: 20;
     flex-shrink: 0 !important;
-}
-
-/* While the window changes between the main player and the Mini Player, the page is hidden for a moment
-   (renderer.js: resizeThenSwitch), so the old layout is never shown in the wrong window size. It fades in after. */
-body {
-    transition: opacity 0.08s;
 }
 
 /* While the Mini Player is resized with the mouse: no blur glow and no transitions (they are slow on every frame). */
@@ -74,23 +72,17 @@ body.pip-switching {
     transition: none;
 }
 
-/* ---- SIDE PANEL (queue + playlists) ---- */
-/* The panel sits behind the player (z-index 10 < 20). Closed = moved to the left, under the player, and invisible.
-   Class .active (added in renderer.js / settings.js) slides it out to the right. We animate only "transform"
-   (not width), so the browser does not need to calculate the layout again on every frame = smooth and light.
-   left: 326px = the right edge of the player (10 padding + 320 width) minus 4px.
-   Window width when open = 326 + panel width + 9: playlist 332px -> 667, settings 210px -> 545.
-   If you change a panel width here, change the window width in renderer.js / settings.js, and 667 in main.js. */
-.app-wrapper {
-    position: relative;
-}
-
+/* ---- SIDE PANEL (playlists + queue) ---- */
+/* It sits behind the player, .active slides it out to the right. Only "transform" is animated, so there is
+   no layout work on every frame. left 326px = the right edge of the player minus 4px.
+   Window width when open = 326 + panel width + 9 (playlists 300px -> 635, settings 210px -> 545).
+   A new panel width needs the new window width in renderer.js / settings.js and 635 in main.js. */
 .playlist-sidebar {
     position: absolute;
-    top: 35px;
+    top: 40px;
     left: 326px;
-    width: 332px;
-    height: 470px;
+    width: 300px;
+    height: 460px;
     background-color: var(--light-bg);
     border: var(--b4) solid var(--border-color);
     border-left: none;
@@ -101,7 +93,8 @@ body.pip-switching {
     z-index: 10;
     pointer-events: none;
     visibility: hidden;
-    /* Closed: slide left under the player. Not -100%: the panel is wider than the player, so it would stick out on the left. It also fades out. */
+    /* Closed: under the player and faded out. Not -100%: the panel is wider than the player and would stick
+       out on the left. */
     transform: translateX(-312px);
     opacity: 0;
     will-change: transform;
@@ -116,8 +109,7 @@ body.pip-switching {
     transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.1s, visibility 0s;
 }
 
-/* ---- SIDE PANEL CONTENT (playlists + queue) ---- */
-/* Tabs PLAYLISTS / QUEUE. The class .active (renderer.js) fills the open tab with the theme color. */
+/* Tabs PLAYLISTS / QUEUE, the open one (.active) is filled with the theme color. */
 .sidebar-tabs {
     display: flex;
     gap: 8px;
@@ -129,6 +121,7 @@ body.pip-switching {
     padding: 6px;
     font-family: inherit;
     font-size: 11px;
+    font-weight: 800;
     cursor: pointer;
     border: 1px solid var(--accent-color);
     background: transparent;
@@ -159,8 +152,7 @@ body.pip-switching {
     scrollbar-gutter: stable;
 }
 
-/* The scrollbar of the cards sits in the edge of the panel, so the cards do not get narrower (names were cut).
-   The song list of a playlist keeps its old width. */
+/* The scrollbar of the cards sits in the edge of the panel, so it takes no room from the cards. */
 #playlists-container {
     margin-right: -8px;
 }
@@ -180,7 +172,7 @@ body.pip-switching {
     overflow: hidden;
 }
 
-/* Header row of a view: back button (<), title, and buttons on the right (queue: SAVE, CLEAR). */
+/* Header of a view: back button, title, buttons on the right. */
 .sidebar-header {
     display: flex;
     align-items: center;
@@ -201,13 +193,22 @@ body.pip-switching {
 }
 
 .sidebar-heading {
+    font-size: 16px; /* a playlist name of 12 letters (the longest) fits without sliding */
     color: var(--accent-color);
     margin: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    flex-grow: 1;
+    /* The width must not depend on the text: the sliding copy (titleScroll.js) would resize it again and again. */
+    flex: 1 1 0;
+    min-width: 0;
     text-align: left;
+}
+
+/* MY LISTS and UP NEXT are fixed words, so they can be bigger than a playlist name. */
+#playlists-grid-view .sidebar-heading,
+#queue-container .sidebar-heading {
+    font-size: 18px;
 }
 
 /* The header above the playlist cards stays on top while the cards scroll. */
@@ -220,28 +221,6 @@ body.pip-switching {
     margin-bottom: 6px;
 }
 
-/* The close arrow shares the row with the 3 tabs, so it is narrow. */
-/* Four tabs do not fit in one line, so they are two lines of two. The arrow is left of both. */
-.settings-inner .settings-tabs {
-    display: grid;
-    grid-template-columns: auto 1fr 1fr;
-    gap: 4px;
-}
-
-.settings-tabs .sidebar-back-btn {
-    grid-row: span 2;
-}
-
-.settings-tabs .sidebar-back-btn {
-    margin-left: -4px;
-    min-width: 12px;
-}
-
-/* VISUAL page: a bit less space between the parts, so UI SIZE is not cut off. */
-#settings-page-visual .settings-choice {
-    margin-bottom: 8px;
-}
-
 /* SAVE and CLEAR are a bit smaller, so "UP NEXT" still fits next to them. */
 #queue-container .sidebar-header {
     gap: 6px;
@@ -252,14 +231,9 @@ body.pip-switching {
     border: none;
     color: var(--accent-color);
     cursor: pointer;
-    font-size: 9px;
+    font-size: 11px;
     font-family: inherit;
     padding: 0;
-}
-
-.settings-choice button:disabled {
-    opacity: 0.4;
-    cursor: default;
 }
 
 #clear-queue-btn {
@@ -278,11 +252,13 @@ body.pip-switching {
 #playlist-search-input {
     flex-grow: 1;
     min-width: 0;
-    padding: 6px 20px 6px 8px;
+    line-height: 16px;
+    padding: 3px 20px 3px 8px;
     font-family: inherit;
-    font-size: 8px;
-    color: #555; /* white box in every theme, like the song rows */
-    background: #fff;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-color);
+    background: var(--light-bg);
     border: 1px solid var(--border-color);
     border-radius: 4px;
     outline: none;
@@ -306,7 +282,6 @@ body.pip-switching {
     padding: 0 2px;
 }
 
-/* Song list of a playlist (#fav-list) and of the queue (#queue-list). */
 .song-list {
     flex-grow: 1;
     min-height: 0;
@@ -319,27 +294,14 @@ body.pip-switching {
     box-sizing: border-box;
 }
 
-#check-playlist-btn {
-    flex-shrink: 0;
-    margin: 8px 5px 1px;
-    padding: 6px;
-    background: transparent;
-    border: 1px dashed var(--accent-color);
-    border-radius: 4px;
-    color: var(--accent-color);
-    cursor: pointer;
-    font-size: 9px;
-    font-family: inherit;
-}
-
 /* Text like EMPTY LIST, NO MATCH, QUEUE EMPTY, NO RESULTS. */
 .list-empty {
     text-align: center;
-    font-size: 10px;
+    font-size: 12px;
     margin-top: 20px;
 }
 
 .list-error {
     color: red;
-    font-size: 8px;
+    font-size: 10px;
 }
