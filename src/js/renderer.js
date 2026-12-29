@@ -48,8 +48,6 @@ let isPlaylistDragging = false;
 let promptCallback = null;
 let promptCover = null; // rename popup of a playlist: null = cover not changed, 'auto' = songs' covers, or the path of a picked picture
 let confirmCallback = null;
-// Track that waits for the user to pick a playlist (in the 'add to playlist' popup).
-let pendingTrackToAdd = null;
 
 // 'el' = the elements of index.html (a changed id there must be changed here). 'pip' = Mini Player.
 const el = {
@@ -267,8 +265,10 @@ el.promptInput.onkeydown = (e) => {
     if (e.key === 'Escape') hidePrompt();
 };
 
-// callback gets true (OK) or false (Cancel).
-function showConfirm(title, callback) {
+// callback gets true (OK) or false (Cancel). safe = nothing is lost with YES, so it is not red.
+function showConfirm(title, callback, safe = false) {
+    el.confirmOk.classList.toggle('modal-btn-danger', !safe);
+    el.confirmOk.classList.toggle('modal-btn-ok', safe);
     el.confirmTitle.innerText = title;
     el.confirmModal.classList.remove('hidden');
     confirmCallback = callback;
@@ -397,6 +397,7 @@ function refreshSidebarLists() {
 // The name on the player: "Name - Artist" is shown in two lines, like on Discord. A station name stays in one piece.
 const songArtist = document.getElementById('song-artist');
 let shownName = '';
+let radioSong = ''; // song on the station that plays (radio.js), shown as the second line
 function showSongName(track) {
     const title = String(track.title);
     const at = track.type === 'radio' ? -1 : title.indexOf(' - ');
@@ -655,7 +656,7 @@ window.addEventListener('resize', updateBorderWidths);
 let savedTheme = localStorage.getItem('pixel_theme');
 // Some themes were renamed or removed. Move old saved choices to one that is still there.
 const renamedThemes = {
-    default: 'silver', lavender: 'silver', sunset: 'peach', pink: 'peach', strawberry: 'peach',
+    white: 'silver', default: 'silver', lavender: 'silver', sunset: 'peach', pink: 'peach', strawberry: 'peach',
     yellow: 'cassette', banana: 'cassette', blue: 'blueberry', vinyl: 'black', midnight: 'black'
 };
 if (renamedThemes[savedTheme]) {
@@ -682,15 +683,20 @@ document.addEventListener('dblclick', (e) => {
         e.target.classList.add('hidden');
         if (e.target === el.promptModal) promptCallback = null;
         if (e.target === el.confirmModal) confirmCallback = null;
-        if (e.target === el.addModal) pendingTrackToAdd = null;
         if (e.target === el.alertModal) closeAlert();
     }
 });
 
 // ---- YouTube search ----
+// The X empties the search. When there is nothing to empty, it closes the panel.
 el.ytClearBtn.onclick = () => {
+    if (!el.ytInput.value && !el.ytResults.querySelector('.yt-item')) {
+        if (isMp3()) goMp3Back();
+        else el.ytClose.click();
+        return;
+    }
     el.ytInput.value = '';
-    el.ytResults.innerHTML = '<p class="yt-hint">SEARCH TO PLAY</p>';
+    el.ytResults.innerHTML = '<p class="yt-hint">FIND A SONG</p>';
 };
 
 el.ytInput.onkeydown = (e) => {
@@ -1289,12 +1295,13 @@ function sendPlayerState() {
         accent: themeAccent,
         coverColor,
         radio: live, // the widget shows the radio picture instead of the cover
+        song: live ? radioSong : '',
         art: /^https:\/\//.test(cover) ? cover : '', // cover address for Discord (a local cover has none)
         position: live ? 0 : player.currentTime / rate, // seconds, for the Discord time bar
         length: live ? 0 : duration / rate
     };
     // The time changes about 4 times a second, so send only when something is different.
-    const key = state.title + state.time + state.playing + state.accent + state.coverColor + live;
+    const key = state.title + state.time + state.playing + state.accent + state.coverColor + live + state.song;
     if (key === sentState) return;
     sentState = key;
     ipcRenderer.send('player-state', state);
