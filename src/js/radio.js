@@ -131,20 +131,70 @@ function radioStep(direction) {
     if (!radioPanel.classList.contains('hidden')) renderRadioList(); // the open list marks the new station
 }
 
+// .pls and .m3u are not sound: they are small text files with the address of the stream inside.
+// done(address) gets the first address of the file, or null.
+function readStationFile(url, done, redirects = 0) {
+    const lib = require(url.startsWith('https:') ? 'https' : 'http');
+    let finished = false;
+    const finish = (address) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(limit);
+        request.destroy();
+        done(address);
+    };
+    const request = lib.get(url, (res) => {
+        const next = res.headers.location;
+        if (res.statusCode >= 300 && res.statusCode < 400 && next && redirects < 5) {
+            finished = true;
+            clearTimeout(limit);
+            request.destroy();
+            readStationFile(new URL(next, url).href, done, redirects + 1);
+            return;
+        }
+        let body = '';
+        res.on('data', (chunk) => {
+            body += chunk;
+            if (body.length > 20000) finish(null); // too big for such a list
+        });
+        res.on('end', () => {
+            // .pls: "File1=http://...", .m3u: the address alone. A list with #EXT-X is HLS, its lines are only pieces.
+            const address = body.split(/\r?\n/).map(line => line.trim().replace(/^File\d+=/i, ''))
+                .find(line => /^https?:\/\/\S+$/i.test(line));
+            finish(res.statusCode === 200 && !body.includes('#EXT-X-') && address ? address : null);
+        });
+    });
+    const limit = setTimeout(() => finish(null), 8000);
+    request.on('error', () => finish(null));
+}
+
 // ---- Add a station by hand, or save the changes of one ----
-function addStation() {
-    const url = radioUrlInput.value.trim();
+async function addStation() {
+    if (radioAddBtn.disabled) return; // a .pls / .m3u file is being read
+    const typed = radioUrlInput.value.trim();
+    let url = typed;
     let name = radioNameInput.value.trim();
     if (!/^https?:\/\/\S+$/i.test(url)) {
         showCustomAlert('The address must start with\nhttp:// or https://', 'Radio');
         return;
     }
-    if (/\.(m3u|pls)(\?|$)/i.test(url)) {
-        showCustomAlert('This address does not work.\nUse an MP3, AAC or .m3u8 link.', 'Radio');
-        return;
-    }
     if (!name) {
         try { name = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { name = 'Radio'; }
+    }
+    if (/\.(m3u|pls)(\?|$)/i.test(url)) {
+        const label = radioAddBtn.textContent;
+        radioAddBtn.disabled = true;
+        radioAddBtn.textContent = 'READING...';
+        url = await new Promise((resolve) => {
+            try { readStationFile(typed, resolve); } catch (e) { resolve(null); }
+        });
+        radioAddBtn.disabled = false;
+        radioAddBtn.textContent = label;
+        if (radioUrlInput.value.trim() !== typed) return; // the form was closed or changed meanwhile
+        if (!url) {
+            showCustomAlert('This file has no\nstream address.', 'Radio');
+            return;
+        }
     }
     name = name.substring(0, 20);
     const list = loadStations();
@@ -222,6 +272,100 @@ player.on('playing', () => {
     radioRetries = 0;
     if (isRadio()) el.title.innerText = currentTrackData.title.toUpperCase();
 });
+
+// ---- Name of the song on the station ----
+// Many stations put it inside the stream (ICY metadata), but the <audio> element does not give it to us.
+// So a second short request reads the stream up to the first name and closes (about 20 KB every time).
+const SONG_CHECK_MS = 15000;
+let songUrl = '';      // the station that is being asked ('' = none)
+let songTimer = null;
+let songRequest = null;
+
+// done(name): '' = no song name at the moment, null = this station never sends names, undefined = it did not answer.
+function readStreamSong(url, done, redirects = 0) {
+    const lib = require(url.startsWith('https:') ? 'https' : 'http');
+    const finish = (name) => {
+        if (songRequest !== request) return; // already finished or stopped
+        clearTimeout(limit);
+        songRequest = null;
+        request.destroy();
+        done(name);
+    };
+    const request = songRequest = lib.get(url, { headers: { 'Icy-MetaData': '1' } }, (res) => {
+        if (songRequest !== request) return;
+        const next = res.headers.location;
+        if (res.statusCode >= 300 && res.statusCode < 400 && next && redirects < 5) {
+            clearTimeout(limit);
+            request.destroy();
+            readStreamSong(new URL(next, url).href, done, redirects + 1);
+            return;
+        }
+        const gap = Number(res.headers['icy-metaint']); // bytes of sound between two names
+        if (res.statusCode !== 200) return finish(undefined);
+        if (!gap || gap > 262144) return finish(null);
+        let data = Buffer.alloc(0);
+        let empty = 0;
+        res.on('data', (chunk) => {
+            data = Buffer.concat([data, chunk]);
+            while (data.length > gap) {
+                const end = gap + 1 + data[gap] * 16; // one byte says how long the name part is
+                if (data.length < end) return;
+                if (data[gap]) return finish(parseStreamSong(data.slice(gap + 1, end)));
+                if (++empty === 3) return finish('');
+                data = data.slice(end);
+            }
+        });
+        res.on('end', () => finish(undefined));
+    });
+    const limit = setTimeout(() => finish(undefined), 10000);
+    request.on('error', () => finish(undefined));
+}
+
+function parseStreamSong(bytes) {
+    let text;
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch (e) { text = new TextDecoder('windows-1254').decode(bytes); } // older servers, also Turkish letters
+    const match = text.match(/StreamTitle='([\s\S]*?)';/);
+    const name = match ? match[1].trim() : '';
+    return /[\p{L}\p{N}]/u.test(name) ? name.slice(0, 120) : ''; // only "-" or similar = no name
+}
+
+function showRadioSong(name) {
+    radioSong = name;
+    songArtist.textContent = name;
+    el.pipSongArtist.innerText = name || 'Live Radio';
+    sendPlayerState(); // Discord
+}
+
+function checkStreamSong() {
+    const url = songUrl;
+    // HLS (.m3u8) has no such names.
+    if (/\.m3u8/i.test(url)) return;
+    readStreamSong(url, (name) => {
+        if (url !== songUrl || !isRadio() || currentTrackData.url !== url || name === null) return;
+        if (name !== undefined) showRadioSong(name);
+        songTimer = setTimeout(checkStreamSong, SONG_CHECK_MS);
+    });
+}
+
+function stopSongCheck() {
+    songUrl = '';
+    clearTimeout(songTimer);
+    if (songRequest) songRequest.destroy();
+    songRequest = null;
+}
+
+// Only while a station plays: no requests when it is paused.
+player.on('playing', () => {
+    // only web addresses: another one would throw here, and the listeners after this one would not run
+    if (!isRadio() || !/^https?:/i.test(currentTrackData.url)) return stopSongCheck();
+    if (currentTrackData.url === songUrl) return showRadioSong(radioSong); // after buffering: show it again
+    stopSongCheck();
+    songUrl = currentTrackData.url;
+    showRadioSong('');
+    checkStreamSong();
+});
+['pause', 'emptied', 'error'].forEach(name => player.on(name, stopSongCheck));
 
 // The radio animations move only while the sound plays (controls.css).
 ['playing', 'pause', 'emptied', 'error'].forEach(name => player.on(name, () => document.body.classList.toggle('radio-playing', name === 'playing')));
