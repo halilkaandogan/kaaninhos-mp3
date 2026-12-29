@@ -1,11 +1,12 @@
-/* settings.css = the settings panel and the retro button style. */
+/* settings.css = the settings panel. */
 
-/* ---- SETTINGS PANEL (uses .playlist-sidebar for the open/close animation) ---- */
+/* It opens and closes like the playlist panel (.playlist-sidebar). */
 .settings-sidebar {
     width: 210px;
+    font-weight: 700;
 }
 
-/* The inside of both side panels: same padding, a column. */
+/* Same padding for both side panels. */
 .sidebar-inner,
 .settings-inner {
     width: 100%;
@@ -16,17 +17,24 @@
     flex-direction: column;
 }
 
+/* Four tabs do not fit in one line, so they are two lines of two. The close arrow is left of both. */
 .settings-tabs {
-    display: flex;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: auto 1fr 1fr;
+    gap: 4px;
     margin-bottom: 12px;
 }
 
+.settings-tabs .sidebar-back-btn {
+    grid-row: span 2;
+    margin-left: -4px;
+    min-width: 12px;
+}
+
 .settings-tab {
-    flex: 1;
     padding: 6px 0;
     font-family: inherit;
-    font-size: 8px;
+    font-size: 11px;
     cursor: pointer;
     border: 1px solid var(--accent-color);
     background: transparent;
@@ -48,7 +56,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     color: var(--text-color);
-    font-size: 9px;
+    font-size: 11px;
 }
 
 .audio-row {
@@ -66,7 +74,7 @@
     color: var(--accent-color);
 }
 
-/* Action buttons (OPEN WIDGET, UPDATE, RESET, DOWNLOAD): flat in CLASSIC, raised keys in RETRO. */
+/* Action buttons (OPEN WIDGET, UPDATE, RESET, DOWNLOAD). */
 .settings-reset-btn {
     width: calc(100% - 20px);
     margin-left: 10px;
@@ -74,21 +82,12 @@
     margin-bottom: 4px;
     padding: 8px 0;
     font-family: inherit;
-    font-size: 8px;
+    font-size: 10px;
     cursor: pointer;
     border: var(--b2) solid var(--text-color);
     background: var(--light-bg);
     color: var(--text-color); /* readable on every theme (the heart color is yellow or white on some themes) */
     border-radius: 8px;
-}
-
-[data-buttons="retro"] .settings-reset-btn {
-    box-shadow: 0 3px 0 var(--text-color);
-}
-
-[data-buttons="retro"] .settings-reset-btn:active {
-    transform: translateY(3px);
-    box-shadow: none;
 }
 
 .settings-title {
@@ -107,7 +106,7 @@
 .settings-status {
     padding: 0 10px;
     margin-bottom: 10px;
-    font-size: 7px;
+    font-size: 10px;
     line-height: 1.6;
     word-break: break-word;
 }
@@ -137,6 +136,12 @@
 /* END OF SONG / END OF QUEUE: one under the other, so the long words have room. */
 .settings-choice.sleep-end-choice {
     flex-direction: column;
+    border-radius: 12px;
+}
+
+/* VISUAL page: a bit less space between the parts, so UI SIZE is not cut off. */
+#settings-page-visual .settings-choice {
+    margin-bottom: 8px;
 }
 
 /* APP page: a column, so the version and the owner stay at the bottom. */
@@ -166,14 +171,14 @@
 #settings-page-app .settings-status.sleep-status {
     min-height: 13px;
     margin: 0 0 4px;
-    font-size: 8px;
+    font-size: 10px;
     text-align: center;
 }
 
 .app-footer {
     margin-top: auto;
     padding-top: 4px;
-    font-size: 7px;
+    font-size: 10px;
     line-height: 1.8;
     text-align: center;
 }
@@ -189,29 +194,11 @@
     opacity: 0.7;
 }
 
-/* Fixed colors, the same in every theme: UPDATE is purple (like the LIST button), the sleep timer is red. */
+/* UPDATE has the same purple in every theme. */
 .settings-btn-blue {
     background: #6c5ce7;
     border-color: #4b3bb8;
     color: white;
-}
-
-[data-buttons="retro"] .settings-btn-blue {
-    box-shadow: 0 3px 0 #4b3bb8;
-}
-
-/* Choice row with long names (SOUND MODE): 2 buttons per line. */
-.settings-choice-wrap {
-    flex-wrap: wrap;
-}
-
-.settings-choice.settings-choice-wrap,
-.settings-choice.sleep-end-choice {
-    border-radius: 12px;
-}
-
-.settings-choice.settings-choice-wrap button {
-    flex: 1 1 40%;
 }
 
 /* There is a new version of the app: a red dot on the settings button and on the APP tab. */
@@ -230,49 +217,60 @@
     background: #ff4757;
 }
 
-/* GAME SCREEN colors: round dots, the last one is the color input of the browser. */
-.game-color-choice {
-    display: flex;
-    justify-content: space-between;
-    padding: 2px 10px 14px;
-}
-
-.game-color-choice .game-color-dot,
-#game-color-input {
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    border-radius: 50%;
-    border: var(--b2) solid var(--border-color);
-    cursor: pointer;
-}
-
 /* Rainbow = "pick your own". When it is selected, the chosen color is shown instead. */
-#game-color-input {
+.own-color input {
     -webkit-appearance: none;
     appearance: none;
     overflow: hidden;
     background: conic-gradient(#ff4757, #fdcb6e, #28c840, #4b7bec, #a55eea, #ff4757);
+    box-sizing: content-box; /* the same size as the other dots, which are not inputs */
 }
 
-#game-color-input::-webkit-color-swatch-wrapper {
+.own-color input::-webkit-color-swatch-wrapper {
     padding: 0;
 }
 
-#game-color-input::-webkit-color-swatch {
+.own-color input::-webkit-color-swatch {
     border: none;
+    border-radius: 50%;
     opacity: 0;
 }
 
-#game-color-input.selected::-webkit-color-swatch {
+.own-color input.selected::-webkit-color-swatch {
     opacity: 1;
 }
 
-.game-color-choice .game-color-dot.selected,
-#game-color-input.selected {
-    border-color: var(--accent-color);
-    transform: scale(1.15);
+/* The chosen color covers the whole dot, no rainbow at the edges. */
+.own-color input.selected {
+    background: none;
 }
+
+/* ---- THEME DOTS (small color circles) ---- */
+.theme-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: var(--b2) solid var(--border-color);
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.1);
+}
+
+.theme-dot:hover {
+    transform: scale(1.1);
+}
+
+/* Color of each dot = the main color of its theme. */
+.theme-dot[data-theme="black"] { background: #333; }
+.theme-dot[data-theme="blueberry"] { background: #64bff3; }
+.theme-dot[data-theme="cassette"] { background: #e8d9b5; }
+.theme-dot[data-theme="gameboy"] { background: #b3cf4a; }
+.theme-dot[data-theme="neon"] { background: #1a1a2e; }
+.theme-dot[data-theme="peach"] { background: #ffcfb3; }
+.theme-dot[data-theme="mint"] { background: #c8ecd9; }
+.theme-dot[data-theme="silver"] { background: #dcdde1; }
+.theme-dot[data-theme="ocean"] { background: #7fd1d6; }
+.theme-dot[data-theme="cherry"] { background: #e0707a; }
+.theme-dot[data-theme="grape"] { background: #8e6bb3; }
 
 /* Padding: a dot gets bigger on hover/selected, the panel would cut it at the edge without this space. */
 .theme-grid {
@@ -282,229 +280,24 @@
     padding: 6px 10px;
 }
 
-/* The title right after the theme dots needs a bit more space. */
 .theme-grid + .settings-title {
     margin-top: 8px;
 }
 
-.settings-page .theme-dot {
-    width: 28px;
-    height: 28px;
+/* The color dots of the MP3 colors and the radio color (views.js). */
+.color-dot {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: var(--b2) solid var(--border-color);
+    border-radius: 50%;
+    cursor: pointer;
 }
 
+.color-dot.selected,
 .settings-page .theme-dot.selected {
     border-color: var(--accent-color);
     transform: scale(1.15);
-}
-
-/* ---- RETRO BUTTON STYLE ---- */
-/* Turned on in the settings panel: settings.js sets data-buttons="retro" on <html>.
-   Hard square corners, a light edge on top and a dark edge on the bottom (like the keys of an old cassette player).
-   When pressed, the key goes down 3px. It only uses the theme colors, so it works with every theme. */
-[data-buttons="retro"] .fx-btn,
-[data-buttons="retro"] .yt-icon-btn,
-[data-buttons="retro"] .nav-btn,
-[data-buttons="retro"] .heart-btn,
-[data-buttons="retro"] #loop-btn,
-[data-buttons="retro"] #shuffle-btn,
-[data-buttons="retro"] #radio-mute-btn,
-[data-buttons="retro"] #radio-loud-btn,
-[data-buttons="retro"] #play-btn {
-    border-radius: 3px;
-    border: var(--b2) solid var(--border-color);
-    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.22), 0 3px 0 var(--border-color);
-    transition: transform 0.05s, box-shadow 0.05s;
-}
-
-[data-buttons="retro"] .nav-btn,
-[data-buttons="retro"] .heart-btn,
-[data-buttons="retro"] #loop-btn,
-[data-buttons="retro"] #shuffle-btn,
-[data-buttons="retro"] #radio-mute-btn,
-[data-buttons="retro"] #radio-loud-btn,
-[data-buttons="retro"] #play-btn {
-    background: var(--light-bg);
-    padding: 3px 6px;
-}
-
-[data-buttons="retro"] .nav-btn {
-    font-size: 17px;
-}
-
-[data-buttons="retro"] .heart-btn {
-    font-size: 16px;
-    color: var(--border-color);
-}
-
-/* Play: only the big key, no round frame around it. */
-[data-buttons="retro"] .play-shell {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    width: 48px;
-    height: 60px; /* same height as the classic play frame, so the rows below do not move up */
-    border-radius: 0;
-}
-
-[data-buttons="retro"] #play-btn {
-    width: 48px;
-    height: 37px; /* the main key is bigger than previous / next */
-    padding: 0;
-    color: var(--border-color); /* same colors as previous / next */
-}
-
-[data-buttons="retro"] #loop-btn,
-[data-buttons="retro"] #shuffle-btn,
-[data-buttons="retro"] #radio-mute-btn,
-[data-buttons="retro"] #radio-loud-btn {
-    padding: 5px; /* same size as the classic loop/shuffle buttons */
-    color: var(--text-color);
-}
-
-[data-buttons="retro"] .fx-btn:active,
-[data-buttons="retro"] .yt-icon-btn:active,
-[data-buttons="retro"] .nav-btn:active,
-[data-buttons="retro"] .heart-btn:active,
-[data-buttons="retro"] #loop-btn:active,
-[data-buttons="retro"] #shuffle-btn:active,
-[data-buttons="retro"] #radio-mute-btn:active,
-[data-buttons="retro"] #radio-loud-btn:active,
-[data-buttons="retro"] #play-btn:active {
-    transform: translateY(3px);
-    box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
-}
-
-/* A pressed-in key stays down while it is ON (effects, loop, shuffle). The heart only changes color. */
-[data-buttons="retro"] .fx-btn.active,
-[data-buttons="retro"] #loop-btn.active,
-[data-buttons="retro"] #shuffle-btn.active {
-    transform: translateY(3px);
-    box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.3);
-}
-
-[data-buttons="retro"] .heart-btn.active {
-    color: #ff4757;
-    transform: none;
-}
-
-/* YouTube panel: search, clear and close keys. */
-[data-buttons="retro"] #yt-search-btn,
-[data-buttons="retro"] #yt-clear-btn,
-[data-buttons="retro"] #yt-close-btn,
-[data-buttons="retro"] #radio-add-btn,
-[data-buttons="retro"] #radio-new-btn,
-[data-buttons="retro"] #radio-cancel-btn,
-[data-buttons="retro"] #radio-close-btn {
-    border-radius: 3px;
-    border: var(--b2) solid var(--border-color);
-    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.22), 0 3px 0 var(--border-color);
-    transition: transform 0.05s, box-shadow 0.05s;
-}
-
-[data-buttons="retro"] #yt-search-btn:active,
-[data-buttons="retro"] #yt-clear-btn:active,
-[data-buttons="retro"] #yt-close-btn:active,
-[data-buttons="retro"] #radio-add-btn:active,
-[data-buttons="retro"] #radio-new-btn:active,
-[data-buttons="retro"] #radio-cancel-btn:active,
-[data-buttons="retro"] #radio-close-btn:active {
-    transform: translateY(3px);
-    box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
-}
-
-/* ---- SOFT BUTTON STYLE ---- */
-/* settings.js sets data-buttons="soft" on <html>. Only the main player gets it (the panels and popups stay as in the basic style).
-   No borders: every button is a soft raised tile of the same color as the player, with a light shadow on the top-left and a dark
-   one on the bottom-right. Pressed, or ON = the tile goes into the player. Play is the accent color. The progress bar is the
-   wave (controls.css). Only theme colors are used, so every theme works. */
-[data-buttons="soft"] .player-container {
-    --soft-light: color-mix(in srgb, var(--bg-color) 78%, white);
-    --soft-dark: color-mix(in srgb, var(--bg-color) 80%, black);
-    --soft-out: -2px -2px 5px var(--soft-light), 2px 2px 6px var(--soft-dark);
-    --soft-in: inset -2px -2px 4px var(--soft-light), inset 2px 2px 5px var(--soft-dark);
-}
-
-[data-buttons="soft"] .player-container .fx-btn,
-[data-buttons="soft"] .player-container .yt-icon-btn,
-[data-buttons="soft"] .player-container .nav-btn,
-[data-buttons="soft"] .player-container .heart-btn,
-[data-buttons="soft"] .player-container #loop-btn,
-[data-buttons="soft"] .player-container #shuffle-btn,
-[data-buttons="soft"] .player-container #radio-mute-btn,
-[data-buttons="soft"] .player-container #radio-loud-btn {
-    border: none;
-    box-shadow: var(--soft-out);
-    transition: box-shadow 0.12s, color 0.12s;
-}
-
-[data-buttons="soft"] .player-container .fx-btn,
-[data-buttons="soft"] .player-container .nav-btn,
-[data-buttons="soft"] .player-container .heart-btn,
-[data-buttons="soft"] .player-container #loop-btn,
-[data-buttons="soft"] .player-container #shuffle-btn,
-[data-buttons="soft"] .player-container #radio-mute-btn,
-[data-buttons="soft"] .player-container #radio-loud-btn {
-    background: var(--bg-color);
-    color: var(--text-color);
-    border-radius: 12px;
-}
-
-[data-buttons="soft"] .player-container .main-btns > button:not(#play-btn) {
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    align-items: center;
-}
-
-[data-buttons="soft"] .player-container .fx-btn.active,
-[data-buttons="soft"] .player-container #loop-btn.active,
-[data-buttons="soft"] .player-container #shuffle-btn.active {
-    background: var(--bg-color);
-    color: var(--accent-color);
-    transform: none;
-    box-shadow: var(--soft-in);
-}
-
-[data-buttons="soft"] .player-container .fx-btn:active,
-[data-buttons="soft"] .player-container .yt-icon-btn:active,
-[data-buttons="soft"] .player-container .nav-btn:active,
-[data-buttons="soft"] .player-container .heart-btn:active,
-[data-buttons="soft"] .player-container #loop-btn:active,
-[data-buttons="soft"] .player-container #shuffle-btn:active,
-[data-buttons="soft"] .player-container #radio-mute-btn:active,
-[data-buttons="soft"] .player-container #radio-loud-btn:active {
-    transform: none;
-    box-shadow: var(--soft-in);
-}
-
-/* A liked heart only changes color. The basic style makes it 20% bigger, which would make it bigger than the other tiles. */
-[data-buttons="soft"] .player-container .heart-btn.active {
-    color: #ff4757;
-    transform: none;
-}
-
-/* Play: a rounded accent tile, no round frame and no glow. */
-[data-buttons="soft"] .player-container .play-shell {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    width: 60px;
-    height: 60px;
-    border-radius: 0;
-}
-
-[data-buttons="soft"] .player-container #play-btn {
-    width: 54px;
-    height: 54px;
-    border-radius: 18px;
-    background: var(--accent-color);
-    color: white;
-    box-shadow: var(--soft-out);
-}
-
-[data-buttons="soft"] .player-container #play-btn:active {
-    transform: none;
-    box-shadow: var(--soft-in);
 }
 
 /* UI size: [-] 100% [+] */
@@ -539,114 +332,7 @@
     color: var(--accent-color);
 }
 
-/* Game turned off: hide the canvas and show the app icon in the screen box. */
-.game-frozen-icon {
-    display: none;
-    height: 90%;
-    aspect-ratio: 1 / 1;
-    object-fit: contain;
-    image-rendering: pixelated;
-    position: absolute;
-    top: 5%;
-    left: 50%;
-    transform: translateX(-50%);
-    pointer-events: none;
-}
-
-[data-game="off"] #game-canvas {
-    display: none;
-}
-
-[data-game="off"] .game-frozen-icon {
-    display: block;
-}
-
-/* ---- COVER WITH A RECORD (game OFF + a song is loaded) ----
-   The cover is a square, the black record comes out of its right side. The record stands still. */
-.screen-cover {
-    display: none;
-    position: absolute;
-    top: 5%;
-    left: 50%;
-    height: 90%;
-    aspect-ratio: 1.4 / 1;
-    transform: translateX(-50%);
-    pointer-events: none;
-}
-
-[data-game="off"] .screen-cover.has-cover {
-    display: block;
-}
-
-[data-game="off"] .screen-cover.has-cover ~ .game-frozen-icon {
-    display: none;
-}
-
-.screen-cover-img {
-    position: absolute;
-    left: 0;
-    top: 0;
-    height: 100%;
-    aspect-ratio: 1 / 1;
-    object-fit: cover;
-    border-radius: 3px;
-    box-shadow: 2px 2px 8px rgba(0, 0, 0, 0.35);
-    z-index: 2;
-}
-
-.vinyl {
-    position: absolute;
-    right: 0;
-    top: 0;
-    height: 100%;
-    aspect-ratio: 1 / 1;
-    border-radius: 50%;
-    background:
-        radial-gradient(circle, var(--accent-color) 0 17%, #1d1d1d 18% 20%, transparent 21%),
-        repeating-radial-gradient(circle, #101010 0 2px, #1c1c1c 2px 4px);
-    box-shadow: 1px 1px 5px rgba(0, 0, 0, 0.4);
-}
-
-
-[data-game="off"] #water-game-container {
-    cursor: default;
-}
-
-/* ---- PIXEL RADIO (game OFF + a radio station plays) ----
-   It takes the place of the cover with the record (the cover of a station is only the app icon). The screen color is the GAME SCREEN color. */
-.radio-screen {
-    display: none;
-    position: absolute;
-    inset: 0;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
-}
-
-.radio-screen svg { height: 78%; width: auto; }
-/* The screen keeps the color chosen in GAME SCREEN, so the radio uses the theme colors: a light body with a dark edge. */
-.radio-screen rect { fill: var(--border-color); }
-.radio-screen .radio-body { fill: var(--light-bg); stroke: var(--border-color); stroke-width: 1; }
-.radio-screen .radio-dial,
-.radio-screen .radio-wave rect { fill: var(--accent-color); }
-.radio-wave { animation: radio-wave 1.4s ease-in-out infinite; }
-.rw2 { animation-delay: 0.25s; }
-.rw3 { animation-delay: 0.5s; }
-
-@keyframes radio-wave {
-    0%, 100% { opacity: 0.15; }
-    40% { opacity: 1; }
-}
-
-[data-game="off"] .radio-mode .radio-screen { display: flex; }
-
-[data-game="off"] .radio-mode .screen-cover,
-[data-game="off"] .radio-mode .game-frozen-icon {
-    display: none !important;
-}
-
-
-/* A choice in the settings panel (for example RETRO / CLASSIC): one strip, the chosen part is filled. */
+/* A choice in the settings panel (for example ON / OFF): one strip, the chosen part is filled. */
 .settings-choice {
     position: relative;
     touch-action: none;
@@ -664,7 +350,7 @@
     flex: 1;
     padding: 5px 0;
     font-family: inherit;
-    font-size: 8px;
+    font-size: 10px;
     cursor: pointer;
     border: none;
     background: transparent;
@@ -701,17 +387,6 @@
     transition: none;
 }
 
-/* RETRO: a square switch in a groove. */
-[data-buttons="retro"] .settings-choice {
-    border-radius: 4px;
-    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
-}
-
-[data-buttons="retro"] .choice-knob {
-    border-radius: 3px;
-    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.35);
-}
-
 /* A small star = this sound setting is not the normal one (settings.js).
    It takes no room, so the name does not move. */
 .edited {
@@ -723,13 +398,41 @@
     position: absolute;
     left: 100%;
     top: -3px;
-    font-size: 6px;
+    font-size: 10px;
     color: #ff4757;
 }
 
+/* On an effect button (FX box, Mini Player, MP3 effects): right at the top of the name, like a raised letter.
+   It takes no width, so the name stays in the middle. A filled button keeps its text color. */
+.fx-grid .fx-btn.edited:not(:disabled)::after,
+.pip-fx-btn.edited::after,
+.mp3-menu.grid .mp3-item.edited b::after {
+    content: '*';
+    position: relative;
+    display: inline-block;
+    width: 0;
+    left: 1px;
+    top: -0.3em;
+    line-height: 0;
+    font-size: 9px;
+}
+
+.pip-fx-btn.edited::after { font-size: 10px; }
+
+.fx-btn.active.edited::after,
+.pip-fx-btn.active.edited::after {
+    color: inherit;
+}
+
+/* MP3 effects: the star is on the name itself, not on the button. */
+.mp3-menu.grid .mp3-item.edited::after { content: none; }
+.mp3-menu.grid .mp3-item.edited b { overflow: visible; }
+.mp3-menu.grid .mp3-item.edited b::after { color: #ff4757; }
+.mp3-menu.grid .mp3-item.on.edited b::after { color: inherit; }
+
 /* On a tab: right after the word, not in the corner of the button. */
 .settings-tab.edited::after {
-    left: calc(50% + 21px);
+    left: calc(50% + 18px);
     top: 3px;
 }
 
@@ -741,7 +444,7 @@
     margin: 0 10px 12px;
     padding: 0;
     font-family: inherit;
-    font-size: 9px;
+    font-size: 11px;
     color: var(--accent-color);
     background: transparent;
     border: none;
@@ -773,7 +476,7 @@
     padding: 4px 10px 14px;
 }
 
-/* A pencil on the own color of the game screen: click it to pick another color. */
+/* A pencil on your own color: click it to pick another color. */
 .own-color {
     position: relative;
     display: flex;
