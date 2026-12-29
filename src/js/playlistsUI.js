@@ -50,12 +50,15 @@ function playlistCardIcon(p) {
     return '<div class="playlist-card-icon ' + view.cls + '">' + view.inner + '</div>';
 }
 
+// The longest playlist name. A name that does not fit slides (titleScroll.js) or ends with "...".
+const PLAYLIST_NAME_MAX = 30;
+
 // The edit popup of a playlist: name, cover (picture on the left, PICK / AUTO) and DELETE (asks first).
 // afterSave runs when the popup is saved, afterDelete when the playlist is deleted.
 function openPlaylistEditor(p, afterSave, afterDelete) {
     showPrompt("Edit details", p.name, (newName, coverChange) => {
         if (newName && newName.trim()) {
-            p.name = newName.trim().substring(0, 12);
+            p.name = newName.trim().substring(0, PLAYLIST_NAME_MAX);
             playlistMgr.save();
         }
         // A picture chosen in the popup, or AUTO (back to the covers of the songs).
@@ -63,7 +66,7 @@ function openPlaylistEditor(p, afterSave, afterDelete) {
             showCustomAlert("This picture cannot be used.", "Error");
         }
         afterSave();
-    }, 12, {
+    }, PLAYLIST_NAME_MAX, {
         view: playlistCoverView(p),
         autoView: playlistCoverView(p, true),
         onDelete: () => showConfirm(`Delete '${p.name}'?`, (confirmed) => {
@@ -75,7 +78,7 @@ function openPlaylistEditor(p, afterSave, afterDelete) {
 }
 
 // ---- Playlists grid ----
-// NEW LIST and IMPORT first, then one card for every playlist. Names are cut to 12 characters.
+// NEW LIST and IMPORT first, then one card for every playlist.
 // Files or a YouTube song can be dropped on a card. Names go through escapeHtml before innerHTML.
 function renderPlaylistsGrid() {
     cardCoverObserver.disconnect();
@@ -90,10 +93,10 @@ function renderPlaylistsGrid() {
         e.preventDefault();
         addCard.classList.remove('drag-over');
         // Files or a YouTube song dropped here -> make a new playlist for them.
-        // Name = the dropped folder (or file) name, max 12 characters like the other names.
+        // Name = the dropped folder (or file) name, cut like the other names.
         if (dragHasFiles(e) || dragHasYtTrack(e)) {
             const firstFile = dragHasFiles(e) && e.dataTransfer.files[0] ? e.dataTransfer.files[0].path : '';
-            const name = (firstFile ? path.basename(firstFile, path.extname(firstFile)) : 'New List').trim().substring(0, 12) || 'New List';
+            const name = (firstFile ? path.basename(firstFile, path.extname(firstFile)) : 'New List').trim().substring(0, PLAYLIST_NAME_MAX) || 'New List';
             const newId = playlistMgr.createPlaylist(name);
             handlePlaylistDrop(e, newId, true);
             setTimeout(() => renderPlaylistsGrid(), 0);
@@ -110,10 +113,10 @@ function renderPlaylistsGrid() {
         if (isPlaylistDragging) return;
         showPrompt("New Playlist Name:", "", (name) => {
             if (name && name.trim()) {
-                playlistMgr.createPlaylist(name.trim().substring(0, 12));
+                playlistMgr.createPlaylist(name.trim().substring(0, PLAYLIST_NAME_MAX));
                 renderPlaylistsGrid();
             }
-        }, 12);
+        }, PLAYLIST_NAME_MAX);
     };
     el.playlistsGrid.appendChild(addCard);
 
@@ -365,23 +368,24 @@ el.favBtn.onclick = () => {
     openAddTrackModal(currentTrackData);
 };
 
+// Adding asks first: a click on the wrong list must not put the song there.
+const askToAdd = (question, add) => showConfirm(question, yes => { if (yes) add(); }, true);
+
 // Popup: choose a playlist for the song (trackData). Does nothing if the song is already in that playlist.
 // After adding, refresh the playlist views if the side panel is open.
 function openAddTrackModal(trackData) {
     // The MP3 view shows the playlists inside its display (views.js).
     if (isMp3() && !document.body.classList.contains('pip-mode')) return openMp3Add(trackData);
-    pendingTrackToAdd = trackData;
     el.modalGrid.innerHTML = '';
 
     playlistMgr.getAllPlaylists().forEach(p => {
         const card = document.createElement('div');
         card.className = 'playlist-card';
         card.innerHTML = `<div class="playlist-card-icon">🎵</div><div class="playlist-card-title">${escapeHtml(p.name)}</div>`;
-        card.onclick = () => {
+        const add = () => {
             // A copy: a rename in one list does not rename it in the others.
-            if (playlistMgr.addTo(p.id, { ...pendingTrackToAdd })) checkFavStatus();
+            if (playlistMgr.addTo(p.id, { ...trackData })) checkFavStatus();
             el.addModal.classList.add('hidden');
-            pendingTrackToAdd = null;
 
             if (isPlaylistOpen) {
                 renderPlaylistsGrid();
@@ -390,15 +394,16 @@ function openAddTrackModal(trackData) {
                 }
             }
         };
+        card.onclick = () => {
+            if (p.tracks.some(t => t.url === trackData.url)) add(); // it is there: only close
+            else askToAdd("Add to '" + p.name + "'?", add);
+        };
         el.modalGrid.appendChild(card);
     });
 
     el.addModal.classList.remove('hidden');
 }
 
-el.closeAddModalBtn.onclick = () => {
-    el.addModal.classList.add('hidden');
-    pendingTrackToAdd = null;
-};
+el.closeAddModalBtn.onclick = () => el.addModal.classList.add('hidden');
 
 renderPlaylistsGrid();
