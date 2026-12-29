@@ -1,15 +1,10 @@
 <!DOCTYPE html>
 <!--
-  index.html = the page of the app. main.js loads it with win.loadFile('index.html').
-  This file is ONLY the structure (HTML). Looks = src/css/, logic = src/js/renderer.js (+ game.js).
-  renderer.js finds the elements by their id (document.getElementById), so if you rename an id here, change it in renderer.js too.
-  Big parts of the page (top to bottom):
-    1) main player (.player-container)      2) Mini Player (#pip-player-container, hidden at start)
-    3) side panels: playlists + queue, and settings (logic of the settings panel is in src/js/settings.js)
-    4) popups (modals): prompt, confirm, add to playlist, alert, import, check playlist (logic in src/js/playlistTools.js)
-    5) scripts at the end
-  All looks are in src/css/. The only inline styles left are style="display: none;" on elements that JS opens and closes
-  with element.style.display (the JS reads that value to know if the element is open), and the width of progress bars.
+index.html = the page of the app. Only the structure: looks are in src/css/, logic is in src/js/.
+The JS files find the elements by id, so a changed id must be changed there too.
+From top to bottom: main player, Mini Player, side panels (playlists / queue, settings), popups, scripts.
+The only inline styles are style="display: none;" on things the JS opens and closes (it reads that value),
+and the width of progress bars.
 -->
 <html>
 
@@ -28,6 +23,7 @@
     <link rel="stylesheet" href="src/css/controls.css">
     <link rel="stylesheet" href="src/css/miniPlayer.css">
     <link rel="stylesheet" href="src/css/import.css">
+    <link rel="stylesheet" href="src/css/mp3.css">
 </head>
 
 <body>
@@ -35,22 +31,25 @@
     <div class="app-wrapper">
         <!-- ===== 1) MAIN PLAYER ===== (the draggable window area, see -webkit-app-region in the CSS) -->
         <div class="player-container">
-            <!-- Top right buttons: Mini Player (pip-toggle-btn), minimize (min-btn), close (close-btn). -->
+            <!-- Only in the MP3 view: the volume keys on the left side of the device (src/js/views.js). -->
+            <div class="mp3-side-keys mp3-only">
+                <button class="vol-step" data-step="5" title="Louder">+</button>
+                <button class="vol-step" data-step="-5" title="Quieter">−</button>
+            </div>
             <div class="window-nav">
-                <!-- Settings button: open/close the settings panel (same slot as the playlist panel, only one is open at a time). -->
-                <!-- The 4 icons are SVG drawings with the same 16x16 size, so they have the same size and spacing.
-                     They use the text color of the button (fill="currentColor"). -->
+                <!-- Settings button (same place as the playlist panel, only one is open at a time). -->
+                <!-- The 4 icons are 16x16 SVG with round ends, in the text color of the button. -->
                 <button class="nav-icon" id="settings-toggle-btn" title="Settings">
-                    <svg viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><rect x="1" y="4" width="14" height="2"/><rect x="1" y="10" width="14" height="2"/><rect x="9" y="2" width="3" height="6"/><rect x="4" y="8" width="3" height="6"/></svg>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h12M2 11h12"/><circle cx="10" cy="5" r="2" fill="currentColor"/><circle cx="6" cy="11" r="2" fill="currentColor"/></svg>
                 </button>
                 <button class="nav-icon" id="pip-toggle-btn" title="Mini Player">
-                    <svg viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><path fill-rule="evenodd" d="M1 2h14v12H1zM3 4v8h10V4z"/><rect x="8" y="7" width="4" height="3"/></svg>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2.2"/><rect x="8" y="7.8" width="4" height="3" rx="0.8" fill="currentColor" stroke="none"/></svg>
                 </button>
                 <button class="nav-icon" id="min-btn" title="Minimize">
-                    <svg viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><rect x="2" y="7" width="12" height="2"/></svg>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10"/></svg>
                 </button>
                 <button class="nav-icon" id="close-btn" title="Close">
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 3l10 10M13 3L3 13"/></svg>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>
                 </button>
             </div>
 
@@ -61,45 +60,78 @@
                 <button id="radio-toggle-btn" class="yt-icon-btn">RADIO</button>
             </div>
 
-            <!-- Song title box. renderer.js changes the text of #song-title (LOADING..., ERROR, or the song name). -->
-            <div class="header">
-                <div class="pill-title">
-                    <h2 id="song-title">kaaninho's mp3</h2>
-                    <button id="title-clear-btn" title="Clear the song">&times;</button>
-                </div>
-            </div>
+            <!-- The screen: record (cover), song name, time bar. In the BASIC view it has no box of its own,
+                 in the MP3 view it is the dark display of the player (CSS: src/css/mp3.css). -->
+            <div class="screen">
+                <!-- Only in the MP3 view: the top line of the display (src/js/views.js). -->
+                <div class="mp3-status"><button id="mp3-back" title="Back">‹</button>
+<span id="mp3-clock"></span><span id="mp3-status-title"></span></div>
 
-            <!-- Screen area: the basketball mini game (game.js draws on #game-canvas). The theme dots are in the settings panel now. -->
-            <div class="visual-area">
-                <div class="screen-frame">
-                    <div class="display-box" id="water-game-container">
-                        <canvas id="game-canvas"></canvas>
-                        <!-- Song cover with a record coming out of it. Shown only when the game is OFF and a song is loaded (settings.js, miniPlayer.js). -->
-                        <div id="screen-cover" class="screen-cover">
-                            <div class="vinyl"></div>
-                            <img id="screen-cover-img" class="screen-cover-img" alt="">
+                <!-- The record. Its middle is the cover of the song (miniPlayer.js sets it, class 'has-cover'). Hold and turn = scratch.
+                     It turns while the music plays. In the MP3 view it is only the square cover. -->
+                <div class="visual-area">
+                    <div id="record" class="record" title="Hold and turn: scratch">
+                        <!-- The part that turns: the cover and two soft lines of light on the record. -->
+                        <div id="platter" class="platter">
+                            <div id="screen-cover" class="record-label">
+                                <img id="screen-cover-img" alt="">
+                                <span class="record-letter" aria-hidden="true"></span>
+                            </div>
                         </div>
-                        <!-- A small pixel radio. Shown only when the game is OFF and a radio station plays (CSS: .radio-screen). -->
+                        <!-- A small radio picture, in place of the cover while a station plays. -->
                         <div class="radio-screen" aria-hidden="true">
-                            <svg viewBox="0 0 32 24" shape-rendering="crispEdges">
-                                <g><rect x="10" y="6" width="1" height="1"/><rect x="11" y="5" width="1" height="1"/><rect x="12" y="4" width="1" height="1"/><rect x="13" y="3" width="1" height="1"/><rect x="14" y="2" width="1" height="1"/></g>
-                                <g class="radio-wave"><rect x="17" y="2" width="1" height="3"/></g>
-                                <g class="radio-wave rw2"><rect x="19" y="1" width="1" height="5"/></g>
-                                <g class="radio-wave rw3"><rect x="21" y="0" width="1" height="7"/></g>
-                                <rect class="radio-body" x="2.5" y="7.5" width="27" height="14"/>
-                                <g><rect x="5" y="11" width="1" height="1"/><rect x="7" y="11" width="1" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="11" y="11" width="1" height="1"/><rect x="5" y="13" width="1" height="1"/><rect x="7" y="13" width="1" height="1"/><rect x="9" y="13" width="1" height="1"/><rect x="11" y="13" width="1" height="1"/><rect x="5" y="15" width="1" height="1"/><rect x="7" y="15" width="1" height="1"/><rect x="9" y="15" width="1" height="1"/><rect x="11" y="15" width="1" height="1"/><rect x="5" y="17" width="1" height="1"/><rect x="7" y="17" width="1" height="1"/><rect x="9" y="17" width="1" height="1"/><rect x="11" y="17" width="1" height="1"/></g>
-                                <rect class="radio-dial" x="15" y="10" width="12" height="3"/>
-                                <rect x="16" y="16" width="4" height="4"/>
-                                <rect x="22" y="16" width="4" height="4"/>
+                            <svg viewBox="0 0 32 24">
+                                <path class="radio-line" d="M9.5 7L15 2"/>
+                                <path class="radio-line radio-wave" d="M17.5 1.6q1.1 1.3 0 2.8"/>
+                                <path class="radio-line radio-wave rw2" d="M19.3 .9q2 2.2 0 4.6"/>
+                                <path class="radio-line radio-wave rw3" d="M21.1 .4q3 3 0 6"/>
+                                <rect class="radio-body" x="2.5" y="7.5" width="27" height="14" rx="3.5"/>
+                                <circle class="radio-line" cx="9" cy="14.5" r="4"/><circle cx="9" cy="14.5" r="1.6"/>
+                                <rect x="15.5" y="10" width="11.5" height="3" rx="1.5"/>
+                                <circle cx="18" cy="17.5" r="2"/><circle cx="24" cy="17.5" r="2"/>
                             </svg>
                         </div>
-                        <!-- Shown instead of the game when the game is turned off in the settings (saves CPU). -->
-                        <img id="game-frozen-icon" class="game-frozen-icon" src="assets/icon.png" alt="">
                     </div>
+                    <div class="tonearm" aria-hidden="true"><i title="Pause / play"></i></div>
+                    <!-- Open a local file: a faint icon on the round top of the arm (a sibling, so it does not turn with it). -->
+                    <button id="local-file-btn" title="Open a local file"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg></button>
+                </div>
+
+                <!-- Song title. renderer.js changes the text of #song-title (LOADING..., ERROR, or the song name). -->
+                <div class="header">
+                    <div class="pill-title">
+                        <h2 id="song-title">kaaninho's mp3</h2>
+                        <button id="fav-btn" class="heart-btn" title="Add to playlist"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path class="heart-empty" d="M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"/><path class="heart-full" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></button>
+                        <button id="title-clear-btn" title="Clear the song">&times;</button>
+                    </div>
+                    <!-- The part after " - " of the name (renderer.js, showSongName). -->
+                    <p id="song-artist"></p>
+                </div>
+
+                <!-- Wave picture behind the bar: only drawn when settings > PROGRESS WAVE is ON (data-wave on <html>). -->
+                <div class="progress-wrap" id="progress-wrap">
+                    <div class="progress-wave"></div>
+                    <input type="range" id="progress-bar" value="0" min="0" max="100" step="0.1">
+                </div>
+                <div class="time-row">
+                    <span id="current-time">0:00</span>
+                    <span id="duration">0:00</span>
+                </div>
+
+                <!-- MP3 view: the menu and the volume bar cover the display (src/js/views.js). -->
+                <div id="mp3-menu" class="mp3-menu hidden"></div>
+                <div id="mp3-volume" class="mp3-volume hidden">
+                    <span>VOLUME</span>
+                    <div class="mp3-volume-row">
+                        <button data-step="-5" title="Quieter">−</button>
+                        <input type="range" id="mp3-volume-bar" min="0" max="100" step="1" aria-label="Volume">
+                        <button data-step="5" title="Louder">+</button>
+                    </div>
+                    <span id="mp3-volume-value"></span>
                 </div>
             </div>
 
-            <!-- YouTube search panel. Class 'hidden' = closed (toggled by renderer.js). Results are added into #yt-results. -->
+            <!-- YouTube search panel (renderer.js). Results are added into #yt-results. -->
             <div id="yt-panel" class="yt-panel hidden">
                 <div class="yt-search-box">
                     <input type="text" id="yt-search-input" placeholder="SEARCH YOUTUBE" spellcheck="false">
@@ -112,7 +144,7 @@
                 <button id="yt-close-btn">CLOSE PANEL</button>
             </div>
 
-            <!-- Radio panel (src/js/radio.js). Same look as the YouTube panel. The list = stations from src/radio-stations.json + the ones the user added. -->
+            <!-- Radio panel (radio.js), same look as the YouTube panel. -->
             <div id="radio-panel" class="yt-panel hidden">
                 <div class="radio-head"><span class="radio-title">RADIO</span><span id="radio-count" class="radio-count"></span></div>
                 <div id="radio-list" class="yt-results-list"></div>
@@ -129,92 +161,87 @@
                 <button id="radio-close-btn">CLOSE PANEL</button>
             </div>
 
-            <!-- Controls: time texts, progress bar, buttons, volume, effects. -->
+            <!-- Controls: buttons, volume, effects. In the MP3 view the main buttons are the round wheel. -->
             <div class="controls-area">
-                <!-- A-B = A/B loop button (src/js/playbackTools.js). The loop part is colored on the progress bar. -->
-                <div class="time-row">
-                    <span id="current-time">0:00</span>
-                    <button id="ab-btn" title="A-B loop: click to set A">A-B</button>
-                    <span id="duration">0:00</span>
-                </div>
-                <!-- Wave picture behind the bar: only drawn when settings > PROGRESS WAVE is ON (data-wave on <html>). -->
-                <div class="progress-wrap" id="progress-wrap">
-                    <div class="progress-wave"></div>
-                    <input type="range" id="progress-bar" value="0" min="0" max="100" step="0.1">
-                </div>
-
                 <!-- Main buttons. Careful with the names:
-       fav-btn = heart (opens the 'add to playlist' popup)
+       loop-btn = LOOP (off, one more time, again and again)
+       fav-btn = heart, next to the song name (opens the 'add to playlist' popup)
        restart-btn = PREVIOUS (restarts the song if it plays more than 3 seconds, else goes to the previous song)
        play-btn = play/pause
        add-btn = NEXT (the id is confusing, it is not an 'add' button)
        local-file-btn = open a local mp3 (clicks the hidden #file-input) -->
                 <div class="main-btns">
-                    <button id="fav-btn" class="heart-btn" title="Add to playlist"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path class="heart-empty" d="M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"/><path class="heart-full" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></button>
+                    <button class="nav-btn" id="loop-btn" title="Loop"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
                     <button class="nav-btn" id="restart-btn" title="Previous"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
                     <div class="play-shell">
-                        <button id="play-btn">▶</button>
+                        <button id="play-btn" title="Play / pause"><svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.5 5v14l11-7z"/></svg><svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
                     </div>
                     <button class="nav-btn" id="add-btn" title="Next"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
-                    <button class="nav-btn" id="local-file-btn" title="Open a local file"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg></button>
+                    <button class="nav-btn" id="shuffle-btn" title="Shuffle"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>
+                    <!-- Only in the MP3 view: the M (menu) and FX places of the wheel (src/js/views.js). -->
+                    <button id="wheel-menu-btn" class="wheel-btn" title="Menu">M</button>
+                    <button id="wheel-fx-btn" class="wheel-btn" title="Sound effects">FX</button>
                 </div>
 
-                <!-- Loop button, volume slider (0-100, starts at 50) and shuffle button. -->
+                <!-- Volume slider (0-100, starts at 50) and the FX button. The speaker on the left is added by radio.js. -->
                 <div class="utility-row">
-                    <button id="loop-btn" title="Loop"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
                     <div class="vol-wrapper">
-                        <input type="range" id="volume-slider" min="0" max="100" step="2" value="50">
+                        <input type="range" id="volume-slider" min="0" max="100" step="1" value="50">
                     </div>
-                    <button id="shuffle-btn" title="Shuffle"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>
+                    <button class="fx-btn" id="fx-btn" title="Sound effects">FX</button>
                 </div>
 
-                <!-- Effect buttons. Class 'active' = effect is ON (renderer.js toggles it). Each one has a copy in the Mini Player (pip-fx-...). -->
+                <!-- Sound effects: the FX button (above) opens the box with them (views.js). Class 'active' = effect is ON (renderer.js).
+                     Most have a copy in the Mini Player (pip-fx-...). VINYL, RADIO and CLUB set the sound mode, only one at a time (settings.js, syncSoundFx). -->
                 <div class="fx-grid">
-                    <button class="fx-btn" id="slow-btn">SLOW</button>
-                    <button class="fx-btn" id="speed-btn">SPEED</button>
-                    <!-- Only in radio mode, in the places of SLOW and SPEED. They set the SOUND MODE (settings.js, syncSoundFx). -->
-                    <button class="fx-btn" id="radio-fx-btn">RADIO</button>
-                    <button class="fx-btn" id="vinyl-fx-btn">VINYL</button>
+                    <button class="fx-btn" id="slow-btn">SLOWED</button>
+                    <button class="fx-btn" id="speed-btn">SPEED UP</button>
                     <button class="fx-btn" id="reverb-btn">REVERB</button>
                     <button class="fx-btn" id="bass-btn">BASS</button>
                     <button class="fx-btn" id="8d-btn">8D</button>
-                    <button class="fx-btn" id="muffle-btn">MUFFLE</button>
+                    <button class="fx-btn" id="muffle-btn">MUFFLED</button>
+                    <button class="fx-btn" id="vinyl-fx-btn">VINYL</button>
+                    <button class="fx-btn" id="radio-fx-btn">RADIO</button>
+                    <button class="fx-btn" id="club-fx-btn">CLUB</button>
                 </div>
             </div>
-            <!-- Hidden file input for local audio files. Opened from the 📂 button. -->
+            <!-- Hidden file input for local audio files, opened by the open-file button. -->
             <input type="file" id="file-input" accept="audio/*,.mp4">
         </div>
 
-        <!-- ===== 2) MINI PLAYER (PiP) ===== Hidden at start. renderer.js shows it in enterPipMode() and adds 'pip-mode' on <body>. -->
+        <!-- ===== 2) MINI PLAYER (PiP) ===== Hidden at start. miniPlayer.js shows it in enterPipMode() and adds 'pip-mode' on <body>. -->
         <div id="pip-player-container" class="pip-player-container" style="display: none;">
             <img id="pip-ambient-glow" class="pip-ambient-glow" src="assets/icon.png" alt="" aria-hidden="true">
-            <!-- Top bar: drag zone + logo + title, and the buttons: expand (back to normal player) and close. -->
+            <!-- Top bar (drag it to move the window): logo, name, expand and close. -->
             <div class="pip-header">
                 <div class="pip-drag-zone">
                     <span class="pip-logo-dot"></span>
                     <span class="pip-title-text">kaaninho's mp3</span>
                 </div>
                 <div class="pip-nav-btns">
-                    <button class="pip-nav-btn" id="pip-expand-btn" title="Expand to Normal Player">⤢</button>
-                    <button class="pip-nav-btn" id="pip-close-btn" title="Close">×</button>
+                    <button class="pip-nav-btn" id="pip-expand-btn" title="Expand to Normal Player">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h4v4M13 3L9 7M7 13H3V9M3 13l4-4"/></svg>
+                    </button>
+                    <button class="pip-nav-btn" id="pip-close-btn" title="Close">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l10 10M13 3L3 13"/></svg>
+                    </button>
                 </div>
             </div>
 
             <!-- Cover image. The controls and the progress bar are only visible when the mouse is over this area (CSS :hover). -->
             <div class="pip-cover-wrapper" id="pip-cover-wrapper">
                 <img id="pip-cover-img" class="pip-cover-img" src="assets/icon.png" alt="Cover Art" referrerpolicy="no-referrer">
-                <!-- The same pixel radio as on the game screen. Shown only while a radio station plays (CSS: body.radio-mode .pip-radio). -->
+                <!-- The same radio picture as on the record. Shown only while a radio station plays (CSS: body.radio-mode .pip-radio). -->
                 <div class="pip-radio" aria-hidden="true">
-                    <svg viewBox="0 0 32 24" shape-rendering="crispEdges">
-                        <g><rect x="10" y="6" width="1" height="1"/><rect x="11" y="5" width="1" height="1"/><rect x="12" y="4" width="1" height="1"/><rect x="13" y="3" width="1" height="1"/><rect x="14" y="2" width="1" height="1"/></g>
-                        <g class="radio-wave"><rect x="17" y="2" width="1" height="3"/></g>
-                        <g class="radio-wave rw2"><rect x="19" y="1" width="1" height="5"/></g>
-                        <g class="radio-wave rw3"><rect x="21" y="0" width="1" height="7"/></g>
-                        <rect class="radio-body" x="2.5" y="7.5" width="27" height="14"/>
-                        <g><rect x="5" y="11" width="1" height="1"/><rect x="7" y="11" width="1" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="11" y="11" width="1" height="1"/><rect x="5" y="13" width="1" height="1"/><rect x="7" y="13" width="1" height="1"/><rect x="9" y="13" width="1" height="1"/><rect x="11" y="13" width="1" height="1"/><rect x="5" y="15" width="1" height="1"/><rect x="7" y="15" width="1" height="1"/><rect x="9" y="15" width="1" height="1"/><rect x="11" y="15" width="1" height="1"/><rect x="5" y="17" width="1" height="1"/><rect x="7" y="17" width="1" height="1"/><rect x="9" y="17" width="1" height="1"/><rect x="11" y="17" width="1" height="1"/></g>
-                        <rect class="radio-dial" x="15" y="10" width="12" height="3"/>
-                        <rect x="16" y="16" width="4" height="4"/>
-                        <rect x="22" y="16" width="4" height="4"/>
+                    <svg viewBox="0 0 32 24">
+                        <path class="radio-line" d="M9.5 7L15 2"/>
+                        <path class="radio-line radio-wave" d="M17.5 1.6q1.1 1.3 0 2.8"/>
+                        <path class="radio-line radio-wave rw2" d="M19.3 .9q2 2.2 0 4.6"/>
+                        <path class="radio-line radio-wave rw3" d="M21.1 .4q3 3 0 6"/>
+                        <rect class="radio-body" x="2.5" y="7.5" width="27" height="14" rx="3.5"/>
+                        <circle class="radio-line" cx="9" cy="14.5" r="4"/><circle cx="9" cy="14.5" r="1.6"/>
+                        <rect x="15.5" y="10" width="11.5" height="3" rx="1.5"/>
+                        <circle cx="18" cy="17.5" r="2"/><circle cx="24" cy="17.5" r="2"/>
                     </svg>
                 </div>
 
@@ -253,18 +280,18 @@
 
                     <!-- FX popup (opens from the FX button). Buttons here click the main effect buttons. -->
                     <div class="pip-fx-popover hidden" id="pip-fx-popover">
-                        <button class="pip-fx-btn" id="pip-fx-slow">SLOW</button>
-                        <button class="pip-fx-btn" id="pip-fx-speed">SPEED</button>
+                        <button class="pip-fx-btn" id="pip-fx-slow">SLOWED</button>
+                        <button class="pip-fx-btn" id="pip-fx-speed">SPEED UP</button>
                         <button class="pip-fx-btn" id="pip-fx-radio">RADIO</button>
                         <button class="pip-fx-btn" id="pip-fx-vinyl">VINYL</button>
                         <button class="pip-fx-btn" id="pip-fx-reverb">REVERB</button>
                         <button class="pip-fx-btn" id="pip-fx-bass">BASS</button>
                         <button class="pip-fx-btn" id="pip-fx-8d">8D</button>
-                        <button class="pip-fx-btn" id="pip-fx-muffle">MUFFLE</button>
+                        <button class="pip-fx-btn" id="pip-fx-muffle">MUFFLED</button>
                     </div>
                 </div>
 
-                <!-- Time texts and progress bar of the Mini Player (shown on hover). -->
+                <!-- Time and progress bar (shown on hover). -->
                 <div class="pip-cover-progress-wrap">
                     <div class="pip-time-row">
                         <span id="pip-current-time">0:00</span>
@@ -274,7 +301,7 @@
                 </div>
             </div>
 
-            <!-- Bottom bar: song title, source text (YouTube/Local) and the resize grip. -->
+            <!-- Bottom bar: song name, where it comes from, and the resize corner. -->
             <div class="pip-bottom-bar">
                 <div class="pip-info-row">
                     <div class="pip-song-meta">
@@ -282,7 +309,7 @@
                         <div id="pip-song-artist" class="pip-song-artist">YouTube Audio</div>
                     </div>
                 </div>
-                <!-- Resize grip (corner). Drag = resize, click = change size. Logic is in renderer.js. -->
+                <!-- Resize grip (corner). Drag = resize, click = change size. Logic is in miniPlayer.js. -->
                 <div id="pip-resize-grip" class="pip-resize-grip">
                     <svg width="10" height="10" viewBox="0 0 11 11" fill="none">
                         <path d="M9 2L2 9M10 5L5 10M10 8L8 10" stroke="#7e7e86" stroke-width="1.4" stroke-linecap="round"/>
@@ -291,7 +318,7 @@
             </div>
         </div>
 
-        <!-- ===== 3) SIDE PANEL ===== Opens when you click LIST (class 'active' is added). Has 2 tabs: playlists and queue. -->
+        <!-- ===== 3) SIDE PANEL ===== The LIST button opens it. Tabs: PLAYLISTS and QUEUE. -->
         <div id="playlist-sidebar" class="playlist-sidebar">
             <div class="sidebar-inner">
                 <!-- Tabs. The class 'active' marks the open tab (renderer.js, showSidebarTab). Colors come from the theme. -->
@@ -300,15 +327,14 @@
                     <button id="tab-queue-btn" class="tab-btn">QUEUE</button>
                 </div>
 
-                <!-- Playlists tab. Two views: the grid of all playlists, and the detail view (songs of one playlist). Only one is visible. -->
+                <!-- PLAYLISTS tab: the grid of cards, or the songs of one playlist. Only one is visible. -->
                 <div id="playlists-container" class="sidebar-section">
                     <div id="playlists-grid-view">
-                        <!-- The arrow closes the panel (renderer.js). -->
                         <div class="sidebar-header">
                             <button id="playlists-close-btn" class="sidebar-back-btn" title="Close">&lt;</button>
                             <h3 class="sidebar-heading">MY LISTS</h3>
                         </div>
-                        <!-- Grid of playlist cards. Filled by renderPlaylistsGrid() in renderer.js. -->
+                        <!-- Grid of playlist cards. Filled by renderPlaylistsGrid() in playlistsUI.js. -->
                         <div id="playlists-grid" class="playlists-grid">
                         </div>
                     </div>
@@ -321,15 +347,13 @@
                             <!-- Rename, choose the cover or delete this playlist (playlistsUI.js). -->
                             <button id="playlist-edit-btn" class="sidebar-back-btn" title="Name, cover, delete">✏️</button>
                         </div>
-                        <!-- Search inside the open playlist (renderer.js). × clears it. -->
+                        <!-- Search inside the open playlist (playlistsUI.js). × clears it. -->
                         <div class="playlist-search">
                             <input type="text" id="playlist-search-input" placeholder="SEARCH IN PLAYLIST" spellcheck="false">
                             <button id="playlist-search-clear" title="Clear search">&times;</button>
                         </div>
                         <div id="fav-list" class="song-list">
                         </div>
-                        <!-- Under the song list: finds broken YouTube links and missing local files (src/js/playlistTools.js). -->
-                        <button id="check-playlist-btn" title="Find broken links and missing files">CHECK BROKEN SONGS</button>
                     </div>
                 </div>
 
@@ -348,11 +372,10 @@
         </div>
 
         <!-- ===== 3b) SETTINGS PANEL ===== Opens when you click the gear button. Uses the same box style as the side panel above.
-             Logic is in src/js/settings.js. Tabs: VISUAL (themes), AUDIO, APP. Each tab is a div with class 'settings-page'. -->
+             Logic is in src/js/settings.js. Tabs: VISUAL (look), AUDIO, WIDGET, APP. Each tab is a div with class 'settings-page'. -->
         <div id="settings-sidebar" class="playlist-sidebar settings-sidebar">
             <div class="settings-inner">
                 <div class="settings-tabs">
-                    <!-- The arrow closes the panel (settings.js). -->
                     <button id="settings-close-btn" class="sidebar-back-btn" title="Close">&lt;</button>
                     <button class="settings-tab active" data-page="visual">VISUAL</button>
                     <button class="settings-tab" data-page="audio">AUDIO</button>
@@ -360,63 +383,84 @@
                     <button class="settings-tab" data-page="app">APP</button>
                 </div>
                 <div id="settings-page-visual" class="settings-page">
+                <!-- The look of the main player (src/js/views.js, data-view on <html>). -->
+                <div class="settings-title">PLAYER STYLE</div>
+                <div class="settings-choice" id="view-choice">
+                    <button data-view="record">BASIC</button>
+                    <button data-view="mp3">MP3</button>
+                </div>
                 <!-- Theme dots. data-theme must be the same name as a [data-theme="..."] block in themes.css
-                     ('default' = no data-theme attribute). The default dot is first, the others go from the lightest to the darkest color.
+                     (SILVER = the :root colors). Silver (the first start) first, then in color order, the dark ones, your own color last.
                      To add a theme: new dot here + new block in the CSS
-                     (the color of the dot itself is in the THEME DOTS part of lists.css).
+                     (the color of the dot itself is in the THEME DOTS part of settings.css).
                      renderer.js finds the dots with the class 'theme-dot' and saves the choice. -->
-                <!-- COLOR THEME is open at first, a click hides the colors (settings.js). -->
+                <!-- Not in the MP3 view: it has its own colors (below). -->
+                <div class="record-only">
+                <!-- COLOR THEME is open at first, a click closes it (settings.js). -->
                 <button class="fold-title open">COLOR THEME<span class="fold-arrow">▼</span></button>
                 <div class="fold open">
                     <div class="theme-grid">
-                    <div class="theme-dot" data-theme="default" title="Default"></div>
-                    <div class="theme-dot" data-theme="mint" title="Mint"></div>
                     <div class="theme-dot" data-theme="silver" title="Silver"></div>
                     <div class="theme-dot" data-theme="cassette" title="Cassette"></div>
-                    <div class="theme-dot" data-theme="peach" title="Peach"></div>
-                    <div class="theme-dot" data-theme="strawberry" title="Strawberry"></div>
-                    <div class="theme-dot" data-theme="banana" title="Banana"></div>
-                    <div class="theme-dot" data-theme="ocean" title="Ocean"></div>
-                    <div class="theme-dot" data-theme="gameboy" title="Gameboy"></div>
-                    <div class="theme-dot" data-theme="blueberry" title="Blueberry"></div>
                     <div class="theme-dot" data-theme="cherry" title="Cherry"></div>
+                    <div class="theme-dot" data-theme="peach" title="Peach"></div>
+                    <div class="theme-dot" data-theme="gameboy" title="Gameboy"></div>
+                    <div class="theme-dot" data-theme="mint" title="Mint"></div>
+                    <div class="theme-dot" data-theme="ocean" title="Ocean"></div>
                     <div class="theme-dot" data-theme="grape" title="Grape"></div>
-                    <div class="theme-dot" data-theme="vinyl" title="Vinyl"></div>
+                    <div class="theme-dot" data-theme="blueberry" title="Blueberry"></div>
                     <div class="theme-dot" data-theme="black" title="Black"></div>
-                    <div class="theme-dot" data-theme="midnight" title="Midnight"></div>
                     <div class="theme-dot" data-theme="neon" title="Neon"></div>
+                    <span class="own-color"><input type="color" class="theme-dot" data-theme="custom" id="theme-color-input" value="#5aa9e6" title="Your own color">
+                        <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
                     </div>
                 </div>
-                <!-- Button style: settings.js saves the choice and sets data-buttons on <html> (see the RETRO BUTTON STYLE part in settings.css). -->
-                <div class="settings-title">BUTTON STYLE</div>
-                <div class="settings-choice" id="button-style-choice">
-                    <button data-style="classic">BASIC</button>
-                    <button data-style="retro">RETRO</button>
-                    <button data-style="soft">SOFT</button>
                 </div>
-                <!-- Basketball game: OFF stops the game loop (less CPU) and shows the app icon instead. -->
-                <div class="settings-title">BASKET GAME</div>
-                <div class="settings-choice" id="game-toggle-choice">
-                    <button data-game="on">ON</button>
-                    <button data-game="off">OFF</button>
+                <!-- Color rows (the dots are made by views.js), a click on a title opens or closes a row.
+                     SCREEN, BODY and WHEEL are only in the MP3 view, RADIO COLOR is in both. -->
+                <div class="mp3-only">
+                    <button class="fold-title open" data-key="pixel_fold_screen">SCREEN COLOR<span class="fold-arrow">▼</span></button>
+                    <div class="fold open">
+                        <div class="theme-grid" id="mp3-screen-dots">
+                            <span class="own-color"><input type="color" class="color-dot" id="mp3-screen-input" value="#1d3a5f" title="Your own color">
+                            <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
+                        </div>
+                    </div>
+                    <button class="fold-title" data-key="pixel_fold_body">BODY COLOR<span class="fold-arrow">▼</span></button>
+                    <div class="fold">
+                        <div class="theme-grid" id="mp3-body-dots">
+                            <span class="own-color"><input type="color" class="color-dot" id="mp3-color-input" value="#5aa9e6" title="Your own color">
+                            <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
+                        </div>
+                    </div>
+                    <button class="fold-title" data-key="pixel_fold_wheel">WHEEL COLOR<span class="fold-arrow">▼</span></button>
+                    <div class="fold">
+                        <div class="theme-grid" id="mp3-wheel-dots">
+                            <span class="own-color"><input type="color" class="color-dot" id="mp3-wheel-input" value="#5aa9e6" title="Your own color">
+                            <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
+                        </div>
+                    </div>
                 </div>
-                <!-- Background of the game screen (settings.js). 'default' = the grey one. The last one opens a color window. -->
-                <div class="settings-title">GAME SCREEN</div>
-                <div class="game-color-choice" id="game-color-choice">
-                    <button class="game-color-dot" data-color="default" title="Grey"></button>
-                    <button class="game-color-dot" data-color="#f4ecd8" title="Cream"></button>
-                    <button class="game-color-dot" data-color="#9ed8f0" title="Sky"></button>
-                    <button class="game-color-dot" data-color="#7fbf7a" title="Grass"></button>
-                    <button class="game-color-dot" data-color="#2b2d42" title="Night"></button>
-                    <span class="own-color"><input type="color" id="game-color-input" value="#c86bd1" title="Your own color">
-                        <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
+                    <button class="fold-title" data-key="pixel_fold_radio">RADIO COLOR<span class="fold-arrow">▼</span></button>
+                    <div class="fold">
+                        <div class="theme-grid" id="radio-dots">
+                            <span class="own-color"><input type="color" class="color-dot" id="radio-color-input" value="#2f86d6" title="Your own color">
+                            <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
+                        </div>
+                    </div>
+                <!-- BASIC view: ON = a turning record. OFF = a square album cover with the record behind it, nothing turns. -->
+                <div class="record-only">
+                    <div class="settings-title">RECORD SPIN</div>
+                    <div class="settings-choice" id="spin-choice">
+                        <button data-spin="on">ON</button>
+                        <button data-spin="off">OFF</button>
+                    </div>
                 </div>
-                <!-- A song name that does not fit moves left and right (titleScroll.js). OFF = it is cut with "...". -->
+                <!-- A song name that does not fit slides to the left (titleScroll.js). NO = it is cut with "...". -->
                 <div class="settings-title">SONG NAME SCROLL</div>
                 <div class="settings-choice" id="title-scroll-choice">
-                    <button data-scroll="off">OFF</button>
-                    <button data-scroll="slow">SLOW</button>
-                    <button data-scroll="fast">FAST</button>
+                    <button data-scroll="on">YES</button>
+                    <button data-scroll="off">NO</button>
                 </div>
                 <!-- The progress bar becomes a row of bars, a different picture for every song (settings.js, renderer.js, controls.css). -->
                 <div class="settings-title">PROGRESS WAVE</div>
@@ -432,7 +476,7 @@
                     <button id="ui-scale-plus">+</button>
                 </div>
                 </div>
-                <!-- AUDIO page: effect strength, equalizer, sound mode, crossfade, end silence, A-B loop. Built by settings.js. -->
+                <!-- AUDIO page: effect strength, equalizer, crossfade, end silence. Built by settings.js. -->
                 <div id="settings-page-audio" class="settings-page" style="display: none;"></div>
                 <!-- APP page: yt-dlp version and update button, sleep timer, app version. Built by settings.js. -->
                 <div id="settings-page-app" class="settings-page" style="display: none;"></div>
@@ -515,17 +559,17 @@
             <!-- Step 1: platform badges, link input, error text and the IMPORT button. -->
             <div id="import-step-1" class="import-step">
                 <div class="import-platform-icons">
-                    <div class="import-platform-badge spotify-badge">
+                    <div class="import-platform-badge">
                         <span class="import-platform-icon">🟢</span>
                         <span>SPOTIFY</span>
                     </div>
-                    <div class="import-platform-badge yt-badge">
+                    <div class="import-platform-badge">
                         <span class="import-platform-icon">🔴</span>
                         <span>YT MUSIC</span>
                     </div>
                 </div>
                 <input type="text" id="import-url-input" class="import-url-input" placeholder="PASTE PLAYLIST LINK" spellcheck="false" />
-                <div class="import-note">SPOTIFY LINK: FIRST 100 SONGS.<br>FOR ALL: IN SPOTIFY CTRL+A, CTRL+C AND PASTE HERE.</div>
+                <div class="import-note">SPOTIFY LINK: FIRST 100 SONGS.</div>
                 <div id="import-error-msg" class="import-error-msg" style="display: none;"></div>
                 <button id="import-start-btn" class="import-action-btn">IMPORT</button>
             </div>
@@ -546,35 +590,10 @@
         </div>
     </div>
 
-    <!-- Playlist checker popup (logic in src/js/playlistTools.js). Uses the same look as the import popup.
-         The list shows only the broken songs. Each row: FIX (find a new link / pick the file again) and DEL. -->
-    <div id="check-playlist-modal" class="custom-modal hidden">
-        <div class="custom-modal-content import-modal-content">
-            <div class="import-modal-header">
-                <span class="import-modal-title">CHECK PLAYLIST</span>
-                <button id="check-close-btn" class="import-close-x">&times;</button>
-            </div>
-            <div class="import-step">
-                <div class="import-status-area">
-                    <div class="import-progress-label" id="check-progress-label">Checking...</div>
-                    <div class="import-progress-bar-wrap">
-                        <div class="import-progress-bar-fill" id="check-progress-fill" style="width: 0%"></div>
-                    </div>
-                    <div class="import-stats" id="check-stats"></div>
-                    <div class="import-log" id="check-list"></div>
-                </div>
-                <button id="check-cancel-btn" class="import-action-btn import-cancel-btn">CANCEL</button>
-                <button id="check-delete-all-btn" class="import-action-btn import-cancel-btn" style="display: none;">DELETE ALL BROKEN</button>
-                <button id="check-done-btn" class="import-action-btn" style="display: none;">DONE</button>
-            </div>
-        </div>
-    </div>
 
     <!-- ===== 5) SCRIPTS ===== Order matters.
-     These are normal scripts (not modules), so game.js and renderer.js share the same global names.
-     Do not use the same top-level names in both (game.js already uses: canvas, ctx, scale, width, height, score, bestScore, ball, hoop, update, draw, loop).
+     These are normal scripts (not modules), so they share the same global names: do not use one top-level name in two files.
      renderer.js can use require() because nodeIntegration is true in main.js. -->
-    <script src="src/js/game.js"></script>
     <script src="src/js/renderer.js"></script>
     <script src="src/js/playlistsUI.js"></script>
     <script src="src/js/queue.js"></script>
@@ -585,6 +604,7 @@
     <script src="src/js/miniPlayer.js"></script>
     <script src="src/js/playlistTools.js"></script>
     <script src="src/js/radio.js"></script>
+    <script src="src/js/views.js"></script>
 </body>
 
 </html>
