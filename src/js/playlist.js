@@ -6,7 +6,7 @@
 //   activeId  = id of the playlist that is selected now
 // Saving: BOTH localStorage and a file (playlists.json in the Electron userData folder).
 // Covers are NOT saved inside playlists.json (see 'Cover files' below).
-// Used by: renderer.js
+// Used by: renderer.js and the files that draw or change the lists
 
 const fs = require('fs');
 const path = require('path');
@@ -108,8 +108,7 @@ function removeUnusedCovers(playlists, coversDir) {
 
 class PlaylistManager {
     constructor() {
-        // Ask main.js for the userData folder path (sync = wait for the answer).
-        // IPC channel name: 'get-user-data-path' (it is handled in main.js)
+        // The userData folder, asked from main.js (sync).
         this.userDataPath = ipcRenderer.sendSync('get-user-data-path');
         this.jsonPath = path.join(this.userDataPath, 'playlists.json');
         this.coversDir = path.join(this.userDataPath, 'covers');
@@ -181,17 +180,15 @@ class PlaylistManager {
         removeUnusedCovers(this.playlists, this.coversDir);
     }
 
-    // The track array of the active playlist (getter, use it like a property: this.activeList)
     get activeList() {
         return this.getPlaylist(this.activeId).tracks;
     }
 
-    // Find one playlist by id. Returns undefined if not found.
     getPlaylist(id) {
         return this.playlists.find(p => p.id === id);
     }
 
-    // Make a new empty playlist. Id is 'pl_' + time, so it is always different. Returns the new id.
+    // Returns the new id ('pl_' + time, so it is always different).
     createPlaylist(name) {
         const id = 'pl_' + Date.now();
         this.playlists.push({ id, name, tracks: [] });
@@ -275,16 +272,7 @@ class PlaylistManager {
         return true;
     }
 
-    // Remove these track objects from a playlist (used by the playlist checker). Saves one time.
-    removeTracks(playlistId, tracks) {
-        const p = this.getPlaylist(playlistId);
-        if (!p) return;
-        const toRemove = new Set(tracks);
-        p.tracks = p.tracks.filter(t => !toRemove.has(t));
-        this.save();
-    }
-
-    // Remove a track from the ACTIVE playlist by its url (url is the unique id of a track)
+    // The url is the id of a track.
     remove(trackUrl) {
         const p = this.getPlaylist(this.activeId);
         p.tracks = p.tracks.filter(t => t.url !== trackUrl);
@@ -322,12 +310,10 @@ class PlaylistManager {
         }
     }
 
-    // All playlists (for the playlist menu)
     getAllPlaylists() {
         return this.playlists;
     }
 
-    // Move a track inside the active playlist (drag and drop). Wrong index = do nothing.
     move(fromIndex, toIndex) {
         const list = this.activeList;
         if (fromIndex < 0 || fromIndex >= list.length || toIndex < 0 || toIndex >= list.length) return;
@@ -336,7 +322,6 @@ class PlaylistManager {
         this.save();
     }
 
-    // Change the order of playlists (drag and drop in the playlist list)
     movePlaylist(fromIndex, toIndex) {
         if (fromIndex < 0 || fromIndex >= this.playlists.length || toIndex < 0 || toIndex >= this.playlists.length) return;
         const item = this.playlists.splice(fromIndex, 1)[0];
