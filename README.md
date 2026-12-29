@@ -50,7 +50,7 @@ A small music player with a screen and a round wheel.
 
 - **M** opens the menu and **FX** opens the effects.
 - The mouse wheel moves in the menu or changes the volume. The keys on the left side change the volume too.
-- The song, the menu, your playlists, YouTube, the radio and questions all open inside the screen.
+- The song, the menu, your playlists, YouTube, the radio, import and questions all open inside the screen.
 - You choose the color of the screen, the body and the wheel.
 
 <div align="center">
@@ -81,7 +81,7 @@ A small music player with a screen and a round wheel.
 <summary><b>📻 Live radio</b></summary>
 <br>
 
-The RADIO panel has 15 live stations: Turkish pop, British hits, Latin, German pop and rap, jazz, lofi and more. You can add your own station with its stream address (MP3, AAC or .m3u8), edit it, delete it and sort the list by dragging.
+The RADIO panel has 15 live stations: Turkish pop, British hits, Latin, German pop and rap, jazz, lofi and more. Many stations also show the name of the song that is playing. You can add your own station with its stream address (MP3, AAC or .m3u8) or with a .pls or .m3u file link, edit it, delete it and sort the list by dragging.
 
 While a station plays you see a small radio picture, also in the Mini Player and the widget, and moving bars that follow the live sound. You can choose the color of the radio.
 
