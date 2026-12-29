@@ -1,5 +1,5 @@
 // playlistsUI.js = the playlists panel: grid of cards, songs of one playlist, search, heart button, add-to-playlist popup.
-// Moved out of renderer.js. This is a normal script (not a module), loaded after renderer.js, so it uses its names.
+// This is a normal script (not a module), loaded after renderer.js, so it uses its names.
 
 // ---- Covers on the playlist cards ----
 // A card shows the covers of its first songs: 4 or more different covers = a 2x2 collage, fewer = the first cover alone,
@@ -45,7 +45,6 @@ function playlistCoverView(p, auto = false) {
     return { cls: 'cover' + (shown.length === 4 ? ' collage' : ''), inner: images };
 }
 
-// The picture part of a card.
 function playlistCardIcon(p) {
     const view = playlistCoverView(p);
     return '<div class="playlist-card-icon ' + view.cls + '">' + view.inner + '</div>';
@@ -75,11 +74,9 @@ function openPlaylistEditor(p, afterSave, afterDelete) {
     });
 }
 
-// ---- Playlists UI ----
-// Draw the grid of playlist cards. First two cards are special: '+' (new) and IMPORT.
-// Playlist names are cut to 12 characters (UI is small).
-// Drag and drop: drag a playlist card to change the order, or drop files / a YouTube song on a card to add them.
-// Names are cleaned with escapeHtml before they go into innerHTML.
+// ---- Playlists grid ----
+// NEW LIST and IMPORT first, then one card for every playlist. Names are cut to 12 characters.
+// Files or a YouTube song can be dropped on a card. Names go through escapeHtml before innerHTML.
 function renderPlaylistsGrid() {
     cardCoverObserver.disconnect();
     el.playlistsGrid.innerHTML = '';
@@ -120,7 +117,6 @@ function renderPlaylistsGrid() {
     };
     el.playlistsGrid.appendChild(addCard);
 
-    // IMPORT card -> opens the import popup
     const importCard = document.createElement('div');
     importCard.className = 'playlist-card action';
     importCard.innerHTML = '<div class="playlist-card-title">IMPORT <svg class="import-icon" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M6 1v6.5M3 5l3 3 3-3M1.5 10.5h9"/></svg></div>';
@@ -130,12 +126,12 @@ function renderPlaylistsGrid() {
     };
     el.playlistsGrid.appendChild(importCard);
 
-    // One card for every playlist (can be edited with the pencil, deleted with the X, dragged)
+    // One card for every playlist: click = open, drag = change the order.
     playlistMgr.getAllPlaylists().forEach((p, index) => {
         const card = document.createElement('div');
         card.className = 'playlist-card tile';
         card.draggable = true;
-        
+
         card.innerHTML = `
             ${playlistCardIcon(p)}
             <div class="playlist-card-title">${escapeHtml(p.name)}</div>
@@ -172,7 +168,7 @@ function renderPlaylistsGrid() {
             }
         };
 
-        // Click on the card: open the playlist. (Name, cover and delete are in the pencil inside the playlist.)
+        // Name, cover and delete are behind the pencil inside the playlist.
         card.onclick = () => {
             if (isPlaylistDragging) return;
             playlistMgr.setActive(p.id);
@@ -187,8 +183,7 @@ function renderPlaylistsGrid() {
     });
 }
 
-// Switch between the grid view and the detail view of the playlists panel.
-// A new playlist always opens with an empty search box.
+// Grid view <-> songs of one playlist. A playlist always opens with an empty search box.
 function openPlaylistDetail() {
     el.playlistsGridView.style.display = 'none';
     el.playlistDetailView.style.display = 'flex';
@@ -211,7 +206,7 @@ el.playlistEditBtn.onclick = () => {
     openPlaylistEditor(p, () => { el.currentPlaylistTitle.innerText = p.name; }, openPlaylistsGrid);
 };
 
-// Draw the songs of the ACTIVE playlist. Current song has the 'current' class (color + a ▶️ from CSS).
+// Draw the songs of the ACTIVE playlist. Current song has the 'current' class (color + a play sign from CSS).
 // Each row: click = play, ➕ = add to queue, ✏️ = rename, ❌ = remove. Rows can be dragged to reorder.
 // Search box: only the songs whose name has the typed text are shown (the numbers stay the real place in the list).
 // While a search is active, the rows cannot be dragged, because the order you see is not the full list.
@@ -242,7 +237,6 @@ function renderPlaylistDetail() {
         div.draggable = !filter;
         div.trackUrl = track.url; // used by markCurrentRow
 
-        // is this row the song that plays now?
         const isCurrent = (currentTrackData && currentTrackData.url === track.url);
 
         div.innerHTML = `
@@ -255,7 +249,6 @@ function renderPlaylistDetail() {
             </div>
         `;
 
-        // drag and drop inside the playlist = change the order
         div.ondragstart = (e) => {
             e.dataTransfer.setData('text/plain', 'track_' + index);
             div.style.opacity = '0.5';
@@ -279,7 +272,7 @@ function renderPlaylistDetail() {
             playTrack(track, playlistMgr.activeId, false);
         };
 
-        // rename: also updates the title on the main player and the Mini Player if it is the current song
+        // Rename, also on the players if this song plays now.
         const editBtn = div.querySelector('.edit-track-btn');
         editBtn.onclick = () => {
             showPrompt("Rename Track:", track.title, (newName) => {
@@ -287,10 +280,10 @@ function renderPlaylistDetail() {
                     track.title = newName.trim();
                     playlistMgr.save();
                     renderPlaylistDetail();
-                    
+
                     if (currentTrackData && currentTrackData.url === track.url) {
                         currentTrackData.title = track.title;
-                        el.title.innerText = track.title.toUpperCase();
+                        showSongName(track);
                         syncPipTrackInfo(currentTrackData);
                         sendPlayerState();
                     }
@@ -364,7 +357,6 @@ function checkFavStatus() {
     if (el.favBtn) el.favBtn.classList.toggle('active', isFav);
 }
 
-// Heart button -> open the 'add to playlist' popup for the current song.
 el.favBtn.onclick = () => {
     if (!currentTrackData) {
         showCustomAlert("Play a track first!", "Oops!");
@@ -376,23 +368,21 @@ el.favBtn.onclick = () => {
 // Popup: choose a playlist for the song (trackData). Does nothing if the song is already in that playlist.
 // After adding, refresh the playlist views if the side panel is open.
 function openAddTrackModal(trackData) {
+    // The MP3 view shows the playlists inside its display (views.js).
+    if (isMp3() && !document.body.classList.contains('pip-mode')) return openMp3Add(trackData);
     pendingTrackToAdd = trackData;
     el.modalGrid.innerHTML = '';
-    
+
     playlistMgr.getAllPlaylists().forEach(p => {
         const card = document.createElement('div');
         card.className = 'playlist-card';
         card.innerHTML = `<div class="playlist-card-icon">🎵</div><div class="playlist-card-title">${escapeHtml(p.name)}</div>`;
         card.onclick = () => {
-            const exists = p.tracks.some(t => t.url === pendingTrackToAdd.url);
-            if (!exists) {
-                p.tracks.push(pendingTrackToAdd);
-                playlistMgr.save();
-                checkFavStatus(); 
-            }
+            // A copy: a rename in one list does not rename it in the others.
+            if (playlistMgr.addTo(p.id, { ...pendingTrackToAdd })) checkFavStatus();
             el.addModal.classList.add('hidden');
             pendingTrackToAdd = null;
-            
+
             if (isPlaylistOpen) {
                 renderPlaylistsGrid();
                 if (el.playlistDetailView.style.display !== 'none' && playlistMgr.activeId === p.id) {
@@ -402,15 +392,13 @@ function openAddTrackModal(trackData) {
         };
         el.modalGrid.appendChild(card);
     });
-    
+
     el.addModal.classList.remove('hidden');
 }
 
-// X button of the add-to-playlist popup
 el.closeAddModalBtn.onclick = () => {
     el.addModal.classList.add('hidden');
     pendingTrackToAdd = null;
 };
 
-// Draw the playlist grid at start.
 renderPlaylistsGrid();
