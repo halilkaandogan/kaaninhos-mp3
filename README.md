@@ -23,25 +23,38 @@ kaaninho's mp3 is a small music player for YouTube, live radio and your own MP3 
 
 ## Features
 
-<details open>
-<summary><b>💿 Two looks: BASIC and MP3</b></summary>
+The player has two designs. Choose one in settings > VISUAL > PLAYER STYLE.
+
+<details>
+<summary><b>💿 BASIC design</b></summary>
 <br>
 
-Choose one in settings > VISUAL > PLAYER STYLE.
+A record with your album cover in the middle.
 
-- **BASIC:** a record with your album cover in the middle. It turns while the music plays, and you can hold it and scratch. Click the arm to pause and to play again. Turn RECORD SPIN off to see a still, square cover.
-- **MP3:** a small music player with a screen and a round wheel. **M** opens the menu, **FX** opens the effects, and the mouse wheel moves in the menu or changes the volume. The keys on the left side change the volume too. Playlists, YouTube, radio and questions all open inside the screen.
-
-The BASIC view has 11 color themes and one with your own color. In the MP3 view you choose the color of the screen, the body and the wheel.
+- It turns while the music plays, and you can hold it and scratch.
+- Click the arm to pause and to play again.
+- Turn RECORD SPIN off in the settings to see a still, square cover instead.
+- 11 color themes and one with your own color.
 
 <div align="center">
-  <img src="assets/features/themes.png" alt="four BASIC themes and four MP3 colors, each with its settings" width="800">
+  <img src="assets/features/basic.png" alt="the BASIC design in four colors: with a turning record above, with a square cover below" width="800">
 </div>
 
-In the MP3 view the song, the menu, your playlists and the radio are all on the small screen:
+</details>
+
+<details>
+<summary><b>📱 MP3 design</b></summary>
+<br>
+
+A small music player with a screen and a round wheel.
+
+- **M** opens the menu and **FX** opens the effects.
+- The mouse wheel moves in the menu or changes the volume. The keys on the left side change the volume too.
+- The song, the menu, your playlists, YouTube, the radio and questions all open inside the screen.
+- You choose the color of the screen, the body and the wheel.
 
 <div align="center">
-  <img src="assets/features/mp3.png" alt="the MP3 view: the playing song, menu, playlists, songs, radio stations and a playing station" width="700">
+  <img src="assets/features/mp3.png" alt="the MP3 design: the playing song, menu, playlists, songs, radio stations, a playing station and three more colors" width="700">
 </div>
 
 </details>
@@ -167,7 +180,7 @@ There is nothing to install. Download the `.exe` file from the **[Releases](http
 <summary><b>Run it from the source</b></summary>
 <br>
 
-You need [Node.js](https://nodejs.org/) and a copy of `yt-dlp.exe` in the project folder (the app updates it once a day).
+You need [Node.js](https://nodejs.org/) and `yt-dlp_win.zip` from [yt-dlp nightly builds](https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest) in the project folder (the app unpacks it and updates it once a day).
 
 ```bash
 npm install     # install the packages (only once)
@@ -175,7 +188,7 @@ npm start       # run the app
 npm run dist    # build the portable .exe (the result is in dist_build)
 ```
 
-The app is built with Electron, so you can try it on Linux or macOS too. However, I only test and build it on Windows, so a few things (global shortcuts, the icon, `yt-dlp.exe`) may need small changes on other systems. If you see the error `Electron failed to install correctly`, run `npm rebuild electron`.
+The app is built with Electron, so you can try it on Linux or macOS too. However, I only test and build it on Windows, so a few things (global shortcuts, the icon, `yt-dlp`) may need small changes on other systems. If you see the error `Electron failed to install correctly`, run `npm rebuild electron`.
 
 </details>
 
@@ -232,7 +245,7 @@ The app gets the audio of YouTube songs with yt-dlp. The Terms of Service of You
 
 ## Third-party software
 
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp): the ready-made app includes `yt-dlp.exe`. The code of yt-dlp is under the Unlicense, but the `.exe` file is under GPLv3+ because of the parts packed into it. See its [third-party licenses](https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt).
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp): the ready-made app includes `yt-dlp_win.zip`. The code of yt-dlp is under the Unlicense, but this Windows build is under GPLv3+ because of the parts packed into it. See its [third-party licenses](https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt).
 - [Electron](https://github.com/electron/electron): MIT
 - [hls.js](https://github.com/video-dev/hls.js): Apache 2.0
 
