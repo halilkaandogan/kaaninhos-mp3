@@ -1,4 +1,4 @@
-/* lists.css = playlist cards, theme dots, YouTube search, song rows. */
+/* lists.css = playlist cards, YouTube search, song rows, radio panel. */
 
 /* ---- PLAYLIST CARDS (grid, 2 columns) ---- */
 .playlists-grid {
@@ -10,13 +10,14 @@
     width: 100%;
 }
 
-/* One playlist card (square). .drag-over = highlight when you drag something onto it.
-   The background is white in every theme on purpose (easier to see). */
+/* One playlist card. .drag-over = something is dragged onto it.
+   Cards and song rows use the same two colors as the song name on the player, so names show in every theme. */
 .playlist-card {
-    background: white;
+    background: var(--bg-color);
+    color: var(--text-color);
     border: var(--b2) solid var(--border-color);
     border-radius: 8px;
-    aspect-ratio: 1; 
+    aspect-ratio: 1;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -32,33 +33,37 @@
 }
 .playlist-card:hover {
     transform: scale(1.05);
-    background: color-mix(in srgb, var(--accent-color) 20%, white);
+    background: color-mix(in srgb, var(--accent-color) 20%, var(--bg-color));
 }
 .playlist-card.drag-over {
     border-color: var(--accent-color);
-    background: color-mix(in srgb, var(--accent-color) 40%, white);
+    background: color-mix(in srgb, var(--accent-color) 40%, var(--bg-color));
+}
+
+/* A popup has the same color as the cards, so its cards use the light one. */
+.custom-modal-content .playlist-card:not(:hover) {
+    background: var(--light-bg);
 }
 
 .playlist-card-title {
-    font-size: 8px;
+    font-size: 14.5px;
+    font-weight: 700;
     line-height: 1.4;
     padding: 2px 0;
     margin-top: 5px;
+    /* A fixed width and one line, so a long name can move inside it (titleScroll.js). */
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 100%;
+    width: 100%;
 }
 
-/* Icon (emoji) and title inside a card. */
 .playlist-card-icon {
     font-size: 24px;
     margin-bottom: 5px;
 }
 
-/* ---- NEW LIST and IMPORT: two small text buttons in the first row (they still accept dropped files) ----
-   CLASSIC (normal) = like the tabs above: thin accent frame, soft corners, flat.
-   RETRO = a hard key: square corners, light edge on top, dark edge at the bottom, goes down 3px when pressed (settings: BUTTON STYLE). */
+/* ---- NEW LIST and IMPORT: two small text buttons in the first row (dropped files work too) ---- */
 .playlist-card.action {
     aspect-ratio: auto;
     flex-direction: row;
@@ -88,32 +93,16 @@
 }
 
 .playlist-card.action .playlist-card-title {
+    font-size: 11.5px;
+    font-weight: 700;
     margin: 0;
     padding: 0;
     letter-spacing: 1px;
 }
 
-[data-buttons="retro"] .playlist-card.action {
-    border: var(--b2) solid var(--border-color);
-    border-radius: 3px;
-    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.22), 0 3px 0 var(--border-color);
-    transition: transform 0.05s, box-shadow 0.05s;
-}
-
-[data-buttons="retro"] .playlist-card.action,
-[data-buttons="retro"] .playlist-card.action:hover {
-    background: var(--light-bg);
-    color: var(--text-color);
-}
-
-[data-buttons="retro"] .playlist-card.action:active {
-    transform: translateY(3px);
-    box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.2);
-}
-
 /* ---- PLAYLIST TILES ----
-   A playlist is only its cover (one picture, or 4 in a 2x2 collage) with the name and the song count under it:
-   no white box. NEW PLAYLIST and IMPORT keep the white card. The pictures are loaded by playlistsUI.js. */
+   A playlist is only its cover (one picture, or 4 in a 2x2 collage) with the name and the song count under
+   it. The pictures are loaded by playlistsUI.js. */
 .playlist-card.tile,
 .playlist-card.tile:hover,
 .playlist-card.tile.drag-over {
@@ -154,15 +143,11 @@
     display: block;
 }
 
+/* The song count sits right under the name. */
 .tile .playlist-card-title {
     margin-top: 0;
-}
-
-/* RETRO: the cover is a hard square frame with a dark bottom edge, like the keys. CLASSIC keeps the soft rounded cover. */
-[data-buttons="retro"] .tile .playlist-card-icon {
-    border: var(--b2) solid var(--border-color);
-    border-radius: 3px;
-    box-shadow: 0 3px 0 var(--border-color);
+    padding: 0;
+    line-height: 1.25;
 }
 
 .tile.drag-over .playlist-card-icon {
@@ -170,10 +155,11 @@
     outline-offset: -3px;
 }
 
+/* Same font and color as the name above it, only not bold. */
 .playlist-card-count {
-    font-size: 8px;
-    color: #888;
-    margin-top: 2px;
+    font-size: 12.5px;
+    font-weight: 400;
+    line-height: 1.2;
 }
 
 /* Clicks and drops go to the card, not to the text inside it. */
@@ -183,41 +169,7 @@
     pointer-events: none;
 }
 
-/* ---- THEME DOTS (small color circles) ---- */
-.theme-dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    cursor: pointer;
-    border: var(--b2) solid var(--border-color);
-    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.1);
-}
-
-.theme-dot:hover {
-    transform: scale(1.1);
-}
-
-/* Color of each dot = the main color of its theme. */
-.theme-dot[data-theme="default"] { background: #e2d5e7; }
-.theme-dot[data-theme="black"] { background: #333; }
-.theme-dot[data-theme="banana"] { background: #fdcb6e; }
-.theme-dot[data-theme="strawberry"] { background: #ffcccc; }
-.theme-dot[data-theme="blueberry"] { background: #64bff3; }
-.theme-dot[data-theme="cassette"] { background: #e8d9b5; }
-.theme-dot[data-theme="gameboy"] { background: #b3cf4a; }
-.theme-dot[data-theme="neon"] { background: #1a1a2e; }
-.theme-dot[data-theme="peach"] { background: #ffcfb3; }
-.theme-dot[data-theme="mint"] { background: #c8ecd9; }
-.theme-dot[data-theme="silver"] { background: #dcdde1; }
-.theme-dot[data-theme="midnight"] { background: #1b2a41; }
-.theme-dot[data-theme="ocean"] { background: #7fd1d6; }
-.theme-dot[data-theme="cherry"] { background: #e0707a; }
-.theme-dot[data-theme="vinyl"] { background: #3a3a3a; }
-.theme-dot[data-theme="grape"] { background: #8e6bb3; }
-
-
-/* ---- YOUTUBE SEARCH PANEL ---- */
-/* Panel with the search box and the results list. Class .hidden = closed. (hidden in Mini Player mode, see body.pip-mode). */
+/* ---- YOUTUBE SEARCH PANEL (the radio panel uses it too) ---- */
 .yt-panel {
     position: absolute;
     bottom: 0;
@@ -252,13 +204,19 @@
 
 #yt-search-input {
     width: 100%;
-    padding: 10px;
+    line-height: 16px;
+    padding: 7px 10px;
     font-family: inherit;
-    font-size: 8px;
+    font-size: 11px;
     border: var(--b2) solid var(--border-color);
     border-radius: 8px;
     outline: none;
-    background: #fff;
+    background: var(--light-bg);
+    color: var(--text-color);
+}
+
+#yt-search-input:focus {
+    border-color: var(--accent-color);
 }
 
 /* Search and clear buttons: same height as the input (the row stretches them), same size, icon in the middle. */
@@ -305,13 +263,12 @@
 }
 
 .yt-hint {
-    font-size: 8px;
-    color: #7a6a81;
+    font-size: 11px;
+    color: var(--text-color);
     text-align: center;
     margin-top: 20px;
 }
 
-/* One search result: small cover, title + length. */
 .yt-thumb {
     width: 40px;
     height: 30px;
@@ -327,28 +284,33 @@
     padding-right: 4px;
 }
 
+/* One line with a fixed width, so a long name can move inside it (titleScroll.js). */
 .yt-meta-title {
-    margin-bottom: 2px;
+    width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
 .yt-meta-time {
-    color: #888;
+    opacity: 0.7;
 }
 
+/* ---- SONG ROWS ---- */
+/* .yt-item = one search result or one song of the queue, .fav-item = one song of a playlist. */
 .yt-item,
-/* ---- PLAYLIST SONG ROWS ---- */
-/* .fav-item = one song row in a playlist. */
 .fav-item {
     position: relative;
-    padding: 8px 10px;
-    border-bottom: 1px solid #ddd;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border-color);
     cursor: pointer;
-    font-size: 8px;
-    color: #555;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-color);
     display: flex;
     align-items: center;
     gap: 10px;
-    background: #fff;
+    background: var(--bg-color);
     border-radius: 6px;
     margin-bottom: 4px;
     width: 100%;
@@ -357,15 +319,12 @@
 
 .yt-item:hover,
 .fav-item:hover {
-    background: #e8e0ed;
+    background: color-mix(in srgb, var(--accent-color) 20%, var(--bg-color));
 }
 
-/* The number of a song sits OUTSIDE the row, in the left margin of the list, so the whole row is for the name.
-   --num-width (set in playlistsUI.js / queue.js) = width of the biggest number; the list makes room for it. */
-/* The number of a song is the first thing inside the white row, at its far left (the width is set in playlistsUI.js / queue.js from the
-   biggest number, so 1, 2 and 3 digits all fit). The row has less room on the left, so the name keeps as much room as possible.
-   The list reaches the right edge of the panel (+8px), so the thin scrollbar (3px) is at the far right and the rows end exactly where
-   the search box ends. */
+/* The number of a song is at the far left inside the white row (playlistsUI.js / queue.js set its width
+   from the biggest number). The list goes 8px into the panel edge, so the rows end where the search box
+   ends. */
 #fav-list,
 #queue-list {
     width: calc(100% + 8px);
@@ -386,19 +345,14 @@
 .fav-item,
 #queue-list .yt-item {
     gap: 6px;
-}
-
-.fav-item,
-#queue-list .yt-item {
     padding-left: 5px;
-    position: relative;
 }
 
 .row-num {
     flex: none;
     width: var(--num-width, 8px);
     text-align: right;
-    color: #aaa;
+    opacity: 0.6;
 }
 
 /* Parts of a song row: the name (cut with ...), the song that plays now, and the small emoji buttons. */
@@ -409,15 +363,20 @@
     text-overflow: ellipsis;
 }
 
-/* The rows are white in every theme, so this color is fixed (a theme color can be too light on white).
-   The play sign comes from CSS, so a song change only moves the class (the rows are not built again). */
+/* The play sign comes from CSS, so a song change only moves the class (the rows are not built again). */
 .row-title.current {
-    color: #6c5ce7;
-    font-weight: bold;
+    color: var(--accent-color);
 }
 
+/* A flat triangle in the color of the name (the emoji is a blue box that fits no theme). */
 .row-title.current::before {
-    content: "\25B6\FE0F  ";
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 10px;
+    margin-right: 7px;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
 .row-buttons {
@@ -453,19 +412,17 @@
     padding: 2px;
 }
 
-
 #yt-close-btn,
 #radio-close-btn {
     background: var(--border-color);
     border: none;
     padding: 10px;
-    
     position: relative;
     z-index: 101;
     -webkit-app-region: no-drag;
     color: white;
     font-family: inherit;
-    font-size: 8px;
+    font-size: 11px;
     cursor: pointer;
     border-radius: 8px;
     margin-top: auto;
@@ -482,11 +439,11 @@
     justify-content: space-between;
     align-items: baseline;
     padding: 0 4px;
-    font-size: 8px;
+    font-size: 11px;
 }
 
-.radio-title { color: #2ecc71; font-size: 10px; }
-.radio-count { color: #7a6a81; }
+.radio-title { color: var(--radio-color, #2f86d6); font-size: 13px; }
+.radio-count { color: var(--text-color); }
 
 .radio-add-box {
     display: flex;
@@ -499,9 +456,9 @@
 .radio-add-box input {
     width: 100%;
     box-sizing: border-box;
-    padding: 9px 10px;
+    padding: 8px 10px;
     font-family: inherit;
-    font-size: 8px;
+    font-size: 11px;
     border: var(--b2) solid var(--border-color);
     border-radius: 8px;
     outline: none;
@@ -514,13 +471,13 @@
 #radio-new-btn,
 #radio-cancel-btn {
     border: var(--b2) solid var(--border-color);
-    padding: 9px;
+    padding: 8px;
     font-family: inherit;
-    font-size: 8px;
+    font-size: 11px;
     cursor: pointer;
     border-radius: 8px;
     color: white;
-    background: #2ecc71;
+    background: var(--radio-color, #2f86d6);
 }
 
 #radio-add-btn { flex: 1; }
@@ -534,10 +491,10 @@
 }
 
 .radio-item .row-title.current::before { content: none; }
-.radio-item.drag-over { box-shadow: 0 -2px 0 #2ecc71; }
-.radio-item .row-title.current { color: #1faa59; }
+.radio-item.drag-over { box-shadow: 0 -2px 0 var(--radio-color, #2f86d6); }
+.radio-item .row-title.current { color: var(--accent-color); }
 
-/* Left of the name: a small dot, and 3 bars that move while this station plays. */
+/* Left of the name: a small dot, red on the station that plays (a still dot: moving bars here cost CPU). */
 .radio-dot {
     flex: none;
     width: 6px;
@@ -546,32 +503,13 @@
     background: #cfc6d6;
 }
 
-.radio-bars {
-    flex: none;
-    display: flex;
-    align-items: flex-end;
-    gap: 1px;
-    width: 8px;
-    height: 8px;
-}
-
-.radio-bars i {
-    flex: 1;
-    background: #2ecc71;
-    animation: radio-bar 0.9s ease-in-out infinite;
-}
-
-.radio-bars i:nth-child(2) { animation-delay: -0.3s; }
-.radio-bars i:nth-child(3) { animation-delay: -0.6s; }
-
-@keyframes radio-bar {
-    0%, 100% { height: 25%; }
-    50% { height: 100%; }
+body.radio-playing .radio-dot.on {
+    background: #ff4757;
 }
 
 .radio-empty {
     text-align: center;
-    color: #7a6a81;
-    font-size: 8px;
+    color: var(--text-color);
+    font-size: 11px;
     margin-top: 20px;
 }
