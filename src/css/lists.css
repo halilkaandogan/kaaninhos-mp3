@@ -46,7 +46,7 @@
 }
 
 .playlist-card-title {
-    font-size: 14.5px;
+    font-size: 12px;
     font-weight: 700;
     line-height: 1.4;
     padding: 2px 0;
@@ -157,7 +157,7 @@
 
 /* Same font and color as the name above it, only not bold. */
 .playlist-card-count {
-    font-size: 12.5px;
+    font-size: 11px;
     font-weight: 400;
     line-height: 1.2;
 }
@@ -202,10 +202,18 @@
     gap: 5px;
 }
 
+/* The X lies inside the box, at its right end. */
+.yt-input-wrap {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    position: relative;
+}
+
 #yt-search-input {
     width: 100%;
     line-height: 16px;
-    padding: 7px 10px;
+    padding: 7px 30px 7px 10px;
     font-family: inherit;
     font-size: 11px;
     border: var(--b2) solid var(--border-color);
@@ -219,7 +227,7 @@
     border-color: var(--accent-color);
 }
 
-/* Search and clear buttons: same height as the input (the row stretches them), same size, icon in the middle. */
+/* The search button is as high as the input (the row stretches it). Both buttons have the icon in the middle. */
 #yt-search-btn,
 #yt-clear-btn {
     display: flex;
@@ -245,9 +253,14 @@
     color: white;
 }
 
-#yt-clear-btn {
-    background: var(--light-bg);
-    border: var(--b2) solid var(--border-color);
+.yt-input-wrap #yt-clear-btn {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 30px;
+    background: none;
+    border: none;
     color: #ff4757;
 }
 
