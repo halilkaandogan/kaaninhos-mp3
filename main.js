@@ -1,51 +1,38 @@
 // main.js
-// MAIN PROCESS of the Electron app (runs in Node.js, not in the browser).
-// Jobs of this file:
-//   1) make the app window (frameless + transparent, the size follows the UI size choice in the settings panel)
-//   2) global keyboard shortcuts (work even when another app/game is open)
-//   3) talk with the renderer (renderer.js) using IPC (ipcMain.on / ipcMain.handle)
-//   4) search YouTube and get the audio stream link with yt-dlp (src/js/ytdlp.js)
-//   5) read cover images from local mp3 files
-//   6) import playlists (uses src/js/playlistImporter.js)
-//   7) keep yt-dlp updated (one check per day, src/js/ytdlp.js)
-//   8) taskbar preview buttons, widget mode (src/js/taskbar.js, widget.html)
-//   9) show the song on the Discord profile (only if the user turns it on)
-// The renderer side is: index.html + renderer.js + audioManager.js + playlist.js + game.js
+// MAIN PROCESS of the app (Node.js, not the browser).
+// It makes the window, the global shortcuts and the media keys, answers the renderer (IPC),
+// reads covers of local mp3 files and shows the song on Discord (only if the user turns it on).
+// YouTube and yt-dlp: src/js/ytdlp.js. Playlist import: src/js/playlistImporter.js.
+// Taskbar buttons and the widget: src/js/taskbar.js (+ widget.html).
 //
-// Empty fake File class. Some libraries look for a global File, and it can be missing
-// in the Node version of Electron. This stops errors at start.
+// Empty fake File class: some libraries look for a global File, and the Node of Electron may not have it.
 global.File = class File { };
 
 // No Windows media panel: without this, Chromium shows every playing song there (as "unknown app").
 // The media keys of the keyboard are registered below instead.
 require('electron').app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService');
 
-// ---- Imports ----
 const { app, BrowserWindow, ipcMain, screen, globalShortcut, shell } = require('electron');
 const path = require('path');
 const https = require('https');
 const fs = require('fs');
 const net = require('net');
-// Playlist import logic (YouTube/Spotify). It is in src/js/. Created later as 'importer'.
 const PlaylistImporter = require('./src/js/playlistImporter');
 
-// yt-dlp and YouTube (search, stream link, update) are in src/js/ytdlp.js.
-const { prepareYtDlp, getExecutablePath, searchYouTubeVideos, checkVideoWithYtDlp, youtubeAgent,
-  isSafeHttpUrl, isYouTubeUrl } = require('./src/js/ytdlp');
-// Taskbar preview buttons and the widget mode are in src/js/taskbar.js.
+const { prepareYtDlp, getExecutablePath, searchYouTubeVideos, youtubeAgent,
+  isSafeHttpUrl } = require('./src/js/ytdlp');
 const { attachTaskbar, setCover, setPlayerState, showWindow, resetWidget } = require('./src/js/taskbar');
 
-// userData = Electron folder for app data (playlists.json and settings.json are saved here).
+// userData = the folder for app data (playlists.json and settings.json).
 const USER_DATA_PATH = app.getPath('userData');
 
 // Only read cover art from audio files, never from any random file.
 const COVER_EXTENSIONS = ['.mp3', '.m4a', '.mp4', '.aac'];
 
-// ---- User scale choice (settings panel > UI SIZE) ----
-// uiScalePref = a number like 1.05 (1 = 100%). The user changes it with the + and - buttons in the settings panel.
-// It is saved in settings.json in the userData folder, and main.js reads it BEFORE the window is made,
-// so the app opens in the right size. Base window size: 545 = normal height, 667 = widest layout (with the side panel open).
-// If you change the base window size in the app, update these two numbers too.
+// ---- UI size (settings panel > UI SIZE) ----
+// uiScalePref: 1 = 100%. It is kept in settings.json and read before the window is made, so the app
+// opens in the right size. 545 and 635 in resolveScale are the biggest height and width of the window
+// (with a side panel open), change them if the window size changes.
 const SETTINGS_FILE = path.join(USER_DATA_PATH, 'settings.json');
 const UI_SCALE_MIN = 0.85;
 const UI_SCALE_MAX = 1.15;
@@ -55,7 +42,7 @@ function loadUiScalePref() {
   try {
     const saved = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
     const v = saved && saved.uiScale;
-    // A saved number outside the allowed range (for example from an older version) is moved to the nearest allowed one.
+    // A saved number outside the allowed range is moved to the nearest allowed one.
     if (typeof v === 'number' && Number.isFinite(v)) uiScalePref = Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, v));
   } catch (e) {
     uiScalePref = 1; // no file or broken file = 100%
@@ -75,13 +62,12 @@ function saveUiScalePref() {
 // (95% of the work area, also with the side panel open), so a big choice on a small screen does not push the window out.
 function resolveScale(display) {
   const workArea = display && display.workAreaSize ? display.workAreaSize : { width: 1920, height: 1080 };
-  const fit = Math.min((workArea.height * 0.95) / 545, (workArea.width * 0.95) / 667);
+  const fit = Math.min((workArea.height * 0.95) / 545, (workArea.width * 0.95) / 635);
   const fitRounded = Math.floor(fit * 20) / 20;
   return Math.max(0.65, Math.min(uiScalePref, fitRounded));
 }
 
-// uiScale = current scale. currentBaseW/H = window size WITHOUT scale (base size, 340x545 at start).
-// resize-window handler below keeps them updated.
+// uiScale = current scale. currentBaseW/H = window size without scale (340x545 at start).
 let uiScale = 1;
 // Mini Player: where the main window was before it opened, and where the Mini Player was put (see 'resize-window').
 let mainBoundsBeforePip = null;
@@ -92,16 +78,13 @@ let currentBaseH = 545;
 // The main window (the widget is a second window, so "the first window" is not always this one).
 let mainWindow = null;
 
-// Make the main window. Called when the app is ready (and on macOS 'activate').
 function createWindow() {
   loadUiScalePref();
   uiScale = resolveScale(screen.getPrimaryDisplay());
   currentBaseW = 340;
   currentBaseH = 545;
 
-  // frame:false + transparent:true = no Windows title bar, the app draws its own (round/pixel style).
-  // resizable:false = user cannot drag the edges. The app resizes itself with 'resize-window'.
-  // min size is also multiplied by uiScale.
+  // No Windows title bar (the app draws its own) and no resizing by hand: the app does it ('resize-window').
   const win = new BrowserWindow({
     width: Math.round(currentBaseW * uiScale),
     height: Math.round(currentBaseH * uiScale),
@@ -110,16 +93,14 @@ function createWindow() {
     frame: false,
     transparent: true,
     resizable: false,
-    // show:false = the window opens only when the page is ready (see 'ready-to-show' below).
-    // Without this, Windows can show the default Electron icon for a moment before our icon is used.
+    // The window opens only when the page is ready ('page-ready' below). Without this, Windows can show
+    // the Electron icon for a moment.
     show: false,
-    // .ico on Windows (made from the same art, no empty border), .png on other systems.
     icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
-    // nodeIntegration:true + contextIsolation:false = renderer files can use require() directly
-    // (this is why playlist.js can use fs and ipcRenderer).
-    // webSecurity:false = allows loading audio streams from other domains (YouTube links).
-    // WARNING: these 3 settings are not safe if the app ever loads remote web pages. Now it loads only local files.
-    // zoomFactor = whole UI is zoomed by uiScale, so CSS pixels stay the same on small screens.
+    // nodeIntegration and no contextIsolation: the page files can use require() (playlist.js uses fs).
+    // webSecurity off: audio streams from other domains can be read.
+    // WARNING: not safe if the app ever loads a remote page. It loads only local files.
+    // zoomFactor zooms the whole UI, so CSS pixels stay the same on small screens.
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false,
@@ -136,9 +117,21 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 
-  // Load the UI file (index.html in the project root).
-  win.once('ready-to-show', () => win.show());
-  // Safety: if the page never says "ready" (for example a load error), show the window anyway after 4 seconds.
+  // The page process can die (a crash inside Chromium). The window would stay empty, so the page is loaded again.
+  // The reason is written to crash.log in the data folder.
+  let lastCrash = 0;
+  win.webContents.on('render-process-gone', (event, details) => {
+    if (details.reason === 'clean-exit' || win.isDestroyed()) return;
+    const line = new Date().toISOString() + ' ' + details.reason + ' ' + details.exitCode + '\n';
+    try { fs.appendFileSync(path.join(USER_DATA_PATH, 'crash.log'), line); } catch (e) { }
+    if (Date.now() - lastCrash > 10000) win.reload(); // not again and again
+    lastCrash = Date.now();
+  });
+
+  // 'page-ready' = the saved view and colors are used (views.js sends it). 'ready-to-show' is too early:
+  // the window opened in the BASIC look and changed to MP3 a moment later.
+  ipcMain.once('page-ready', () => win.show());
+  // If 'page-ready' never comes (a load error), the window is shown after 4 seconds.
   setTimeout(() => { if (!win.isDestroyed() && !win.isVisible()) win.show(); }, 4000);
   win.loadFile('index.html');
 
@@ -151,10 +144,8 @@ function createWindow() {
     win.webContents.setZoomFactor(uiScale);
   });
 
-  // When the screen changes (resolution, moved to other monitor, DPI change):
-  // calculate the scale again for the monitor near the window, then resize and keep the same position.
-  // Use the new scale on the window: zoom, minimum size and size. The window keeps its top-left position
-  // (but is moved back if it would go out of the screen).
+  // Use a new UI size (settings panel, or another screen): zoom, minimum size and size. The window keeps
+  // its top-left place, but is moved back if it would go out of the screen.
   function applyScaleToWindow(nextScale) {
     if (win.isDestroyed()) return;
     const [cx, cy] = win.getPosition();
@@ -182,7 +173,6 @@ function createWindow() {
     applyScaleToWindow(resolveScale(screen.getDisplayNearestPoint({ x: cx, y: cy })));
   });
 
-  // 'get-ui-scale-pref' = the saved choice (a number). 'set-ui-scale-pref' = the user picked a new one.
   ipcMain.on('get-ui-scale-pref', (event) => {
     event.returnValue = uiScalePref;
   });
@@ -209,30 +199,22 @@ function createWindow() {
   });
 
   // ---- IPC from the renderer ----
-  // 'get-ui-scale' = sync call, renderer waits for the answer (event.returnValue).
   ipcMain.on('get-ui-scale', (event) => {
     event.returnValue = uiScale;
   });
 
-  // 'minimize-app' = minimize button in the custom title bar.
   ipcMain.on('minimize-app', () => {
     win.minimize();
   });
 
-  // 'resize-window' = renderer asks to change the window size (for example Mini Player or opening panels).
-  //   width, height = base size (without scale)
-  //   centerOnCurrent = true -> grow/shrink from the center, not from the top-left corner
-  //   isPhysicalSize = true -> width/height are real pixels, so do NOT multiply by uiScale
-  // The new size has a minimum. After that the window is moved if it goes outside the screen.
-  // The code makes the window resizable only for a moment, because setBounds does not work well when resizable is false.
-  //   anchor = 'pip-enter' -> the Mini Player opens with its TOP-LEFT corner on the top-left corner of the main
-  //            player box, moved down so the buttons line up (see buttonShift). The old window position is remembered.
-  //            'pip-exit' -> go back to the remembered position if the Mini Player was not moved,
-  //            otherwise the main player box takes the top-left corner of the Mini Player.
-  //   The main player box is 10px (times uiScale) inside its window (padding of .app-wrapper in the CSS), but the
-  //   Mini Player fills its whole window. So we move by this padding, to match the boxes you can see.
-  ipcMain.on('resize-window', (event, width, height, centerOnCurrent = false, isPhysicalSize = false, anchor = null) => {
-    // Ignore bad numbers and very big sizes.
+  // 'resize-window' (Mini Player, side panels, views).
+  //   width, height = base size (without scale). isPhysicalSize = they are real pixels.
+  //   centerOnCurrent = grow / shrink around the center, not from the top-left corner.
+  //   anchor 'pip-enter' = the Mini Player opens with its expand button on the place of the Mini Player
+  //   button (shift = how far the window moves, from miniPlayer.js). 'pip-exit' = back to the old place,
+  //   or the same shift back if the Mini Player was moved.
+  // The window is resizable only for a moment: setBounds does not work well on a window that is not.
+  ipcMain.on('resize-window', (event, width, height, centerOnCurrent = false, isPhysicalSize = false, anchor = null, shift = null) => {
     if (!Number.isFinite(width) || !Number.isFinite(height)) return;
     if (width <= 0 || height <= 0 || width > 5000 || height > 5000) return;
     win.setResizable(true);
@@ -247,21 +229,19 @@ function createWindow() {
     let newX = currentX;
     let newY = currentY;
 
-    const boxPad = Math.round(10 * uiScale);
-    // The Mini Player also moves down, so its expand / close buttons are at the same height as the Mini Player
-    // button of the main player (measured: 17.5px at 100%).
-    const buttonShift = Math.round(17.5 * uiScale);
+    const shiftX = Math.round((shift?.x || 0) * uiScale);
+    const shiftY = Math.round((shift?.y || 0) * uiScale);
     if (anchor === 'pip-enter') {
       mainBoundsBeforePip = win.getBounds();
-      newX = currentX + boxPad;
-      newY = currentY + boxPad + buttonShift;
+      newX = currentX + shiftX;
+      newY = currentY + shiftY;
     } else if (anchor === 'pip-exit') {
       if (mainBoundsBeforePip && pipEnterPos && currentX === pipEnterPos.x && currentY === pipEnterPos.y) {
         newX = mainBoundsBeforePip.x;
         newY = mainBoundsBeforePip.y;
       } else {
-        newX = currentX - boxPad;
-        newY = currentY - boxPad - buttonShift;
+        newX = currentX - shiftX;
+        newY = currentY - shiftY;
       }
       mainBoundsBeforePip = null;
       pipEnterPos = null;
@@ -292,15 +272,12 @@ function createWindow() {
 
     win.setBounds({ x: newX, y: newY, width: targetW, height: targetH });
     win.setResizable(false);
-    // Tell the renderer that the new size is ready (the Mini Player switch waits for this, see renderer.js).
+    // The new size is ready (miniPlayer.js waits for this).
     if (!event.sender.isDestroyed()) event.sender.send('window-resized');
   });
 
-  // Fast resize while the user drags the Mini Player corner (renderer.js, the resize grip).
-  // The normal 'resize-window' does a lot of work (many checks, resizable on/off) and the reply message.
-  // For dragging we make the window resizable one time at the start, then only call setBounds for each step.
-  //   'pip-resize-start' -> resizable on.  'pip-resize-drag' (w, h in real pixels) -> new size, top-left stays.
-  //   'pip-resize-end'   -> resizable off, and remember the new base size.
+  // Fast resize while the Mini Player corner is dragged (miniPlayer.js). 'resize-window' does too much for
+  // every step, so the window is made resizable once and then only setBounds is called (real pixels).
   ipcMain.on('pip-resize-start', () => {
     win.setResizable(true);
   });
@@ -319,20 +296,17 @@ function createWindow() {
     win.setResizable(false);
   });
 
-  // 'set-always-on-top' = Mini Player stays above other windows. 'screen-saver' level = also above most games.
+  // 'screen-saver' level = the Mini Player also stays above most games.
   ipcMain.on('set-always-on-top', (event, flag) => {
     win.setAlwaysOnTop(flag === true, 'screen-saver');
   });
 
-  // 'get-user-data-path' = sync call. Used by playlist.js to know where to save playlists.json.
   ipcMain.on('get-user-data-path', (event) => {
     event.returnValue = USER_DATA_PATH;
   });
 
-  // ---- Global shortcuts (work when the app is not focused) ----
-  // Main process cannot control the music, so it sends a message to the renderer.
-  // Renderer listens these events: global-shortcut-next / -prev / -play-pause / -vol-up / -vol-down
-  // Keys: Alt+Right = next, Alt+Left = previous, Alt+P = play/pause
+  // ---- Global shortcuts (also work when the app is not focused) ----
+  // Alt+Right = next, Alt+Left = previous, Alt+P = play / pause. renderer.js does the work.
   globalShortcut.register('Alt+Right', () => {
     if (!win.isDestroyed()) win.webContents.send('global-shortcut-next');
   });
@@ -345,8 +319,7 @@ function createWindow() {
     if (!win.isDestroyed()) win.webContents.send('global-shortcut-play-pause');
   });
 
-  // Volume up: different keyboards write '+' in different ways, so we register more than one key.
-  // try/catch because register can throw for some key names.
+  // Keyboards write '+' in different ways, so more than one key is registered (register can throw).
   const volUpKeys = ['Alt+=', 'Alt+Plus', 'Alt+numadd'];
   volUpKeys.forEach(key => {
     try {
@@ -356,7 +329,6 @@ function createWindow() {
     } catch (e) { }
   });
 
-  // Volume down: Alt + minus (normal key or numpad).
   const volDownKeys = ['Alt+-', 'Alt+numsub'];
   volDownKeys.forEach(key => {
     try {
@@ -367,18 +339,12 @@ function createWindow() {
   });
 }
 
-// Read the album cover from a LOCAL audio file, without any library.
-// Reads only the first 4 MB of the file and searches the cover by hand:
-//   MP3 (ID3 tag): frame 'APIC'    |    M4A/MP4: atom 'covr'
-// Returns a data URL string ("data:image/jpeg;base64,...") or null if no cover.
-// It is a simple way, so it may fail for some files (then the UI shows no cover).
-// The file is read with async calls, so the main process (window, shortcuts) does not stop while it reads.
-// Files that have no cover are remembered in noCoverPaths, so the same file is not read again
-// every time the song plays (renderer.js and miniPlayer.js both ask for the cover).
+// Cover of a local audio file, without a library: the first 4 MB are read and searched
+// (MP3: the 'APIC' frame, M4A / MP4: the 'covr' atom). Returns a data URL or null, so some files
+// show no cover. Files without a cover are remembered and not read again at every play.
 const noCoverPaths = new Set();
 
 async function extractLocalCover(filePath) {
-  // Only accept a string path with an audio file extension.
   if (typeof filePath !== 'string' || !COVER_EXTENSIONS.includes(path.extname(filePath).toLowerCase())) return null;
   if (noCoverPaths.has(filePath)) return null;
   let handle = null;
@@ -392,7 +358,7 @@ async function extractLocalCover(filePath) {
     await handle.close();
     handle = null;
 
-    // MP3 way: find the APIC frame, read its size, then find the start of the image (JPEG or PNG signature).
+    // MP3: after 'APIC' comes the frame size, then the picture (found by its JPEG / PNG first bytes).
     const apicIdx = buf.indexOf('APIC');
     if (apicIdx !== -1 && apicIdx + 10 < buf.length) {
       let frameSize = buf.readUInt32BE(apicIdx + 4);
@@ -416,7 +382,7 @@ async function extractLocalCover(filePath) {
       }
     }
 
-    // M4A way: find 'covr' atom, then the 'data' atom inside it. The image starts 12 bytes after 'data'.
+    // M4A: 'covr', then 'data' inside it. The picture starts 12 bytes after 'data'.
     const covrIdx = buf.indexOf('covr');
     if (covrIdx !== -1 && covrIdx + 24 < buf.length) {
       const dataIdx = buf.indexOf('data', covrIdx);
@@ -433,26 +399,18 @@ async function extractLocalCover(filePath) {
     // The file was read without problems but has no cover.
     noCoverPaths.add(filePath);
   } catch (e) {
-    // Close the file if an error happened before close (stops a file handle leak).
+    // Close the file after an error too.
     if (handle !== null) { try { await handle.close(); } catch (err) { } }
   }
   return null;
 }
 
-// IPC: renderer sends a file path, gets the cover (data URL) or null.
 ipcMain.handle('get-local-cover', async (event, filePath) => {
   return await extractLocalCover(filePath);
 });
 
-// ---- Playlist check (broken links and missing files) ----
-// 'check-track' gets one track and answers { status }:
-//   'ok'      = the song can be played
-//   'broken'  = local file is missing, or the YouTube video is deleted / private
-//   'unknown' = could not check (no internet, YouTube did not answer). The playlist checker does NOT delete these.
-// YouTube: first a fast oEmbed request (200 = ok, 400/404 = video does not exist).
-// 401/403 can mean "private" OR only "embedding is off" (such videos still play), so yt-dlp checks those again.
-
-// Small GET request that only returns the HTTP status code (or 0 on a network error).
+// ---- Internet and local files ----
+// Only the HTTP status code of a small request (0 = network error).
 function getStatusCode(url) {
   return new Promise((resolve) => {
     const req = https.get(url, { agent: youtubeAgent, timeout: 10000 }, (res) => {
@@ -467,36 +425,26 @@ function getStatusCode(url) {
 // Asked only when a YouTube song cannot start. 0 = no answer at all = no internet.
 ipcMain.handle('is-online', async () => (await getStatusCode('https://www.youtube.com/generate_204')) !== 0);
 
-ipcMain.handle('check-track', async (event, track) => {
-  if (!track || typeof track.url !== 'string') return { status: 'unknown' };
-  if (track.type === 'local') {
-    try {
-      // The songs that come with the app have a path inside the app folder.
-      const stat = await fs.promises.stat(path.resolve(__dirname, track.url));
-      return { status: stat.isFile() ? 'ok' : 'broken' };
-    } catch (e) {
-      return { status: 'broken' };
-    }
+// Is a song of the computer still there? (renderer.js, when there is no internet)
+ipcMain.handle('file-exists', async (event, filePath) => {
+  if (typeof filePath !== 'string') return false;
+  try {
+    // The songs that come with the app have a path inside the app folder.
+    return (await fs.promises.stat(path.resolve(__dirname, filePath))).isFile();
+  } catch (e) {
+    return false;
   }
-  if (!isYouTubeUrl(track.url)) return { status: 'unknown' };
-  const code = await getStatusCode('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(track.url));
-  if (code === 200) return { status: 'ok' };
-  if (code === 400 || code === 404) return { status: 'broken' };
-  if (code === 401 || code === 403) return { status: await checkVideoWithYtDlp(track.url) };
-  return { status: 'unknown' };
 });
 
-// ---- Playlist import (IPC) ----
-// 'importer' does the work. getExecutablePath is given so it can find yt-dlp.
+// ---- Playlist import ----
 const importer = new PlaylistImporter(getExecutablePath);
 
-// Check the link type: returns 'spotify' | 'youtube' | null.
 ipcMain.handle('import-detect-platform', async (event, url) => {
   if (typeof url !== 'string') return null;
   return importer.detectPlatform(url);
 });
 
-// Read Spotify playlist songs (names only, no audio). Returns { success, tracks, title }.
+// Song names of a Spotify playlist (Spotify gives no audio).
 ipcMain.handle('import-spotify-tracks', async (event, url) => {
   if (!isSafeHttpUrl(url)) return { success: false, error: 'Invalid URL' };
   try {
@@ -510,7 +458,7 @@ ipcMain.handle('import-spotify-tracks', async (event, url) => {
   }
 });
 
-// Read a YouTube playlist, not streaming: waits until all songs are ready. Returns { success, tracks }.
+// Waits until yt-dlp has read the whole playlist.
 ipcMain.handle('import-youtube-tracks', async (event, url) => {
   if (!isSafeHttpUrl(url)) return { success: false, error: 'Invalid URL' };
   try {
@@ -521,32 +469,26 @@ ipcMain.handle('import-youtube-tracks', async (event, url) => {
   }
 });
 
-// The user cancelled the import: stop yt-dlp, so it does not keep working in the background.
+// The import was cancelled: stop yt-dlp too.
 ipcMain.on('import-cancel', () => {
   importer.cancelYouTubeImport();
 });
 
-// Match ONE Spotify song to a YouTube video (renderer calls this for every song in a loop).
-// Uses searchYouTubeVideos (max 10 results) for the search. Returns { success, track } (track = null if not found).
+// The YouTube video of one Spotify song (track = null: not found).
 ipcMain.handle('import-match-spotify', async (event, spotifyTrack) => {
   if (!spotifyTrack || typeof spotifyTrack !== 'object') return { success: false, error: 'Invalid track' };
   try {
-    // A pasted song link has only the id: its name and artist are read first.
-    if (!spotifyTrack.title) spotifyTrack = await importer.readSpotifyTrack(spotifyTrack.spotifyId);
-    if (!spotifyTrack) return { success: false, error: 'Song not found' };
-    const name = spotifyTrack.title + (spotifyTrack.artist ? ' - ' + spotifyTrack.artist : '');
     const matched = await importer.matchSpotifyTrackToYouTube(spotifyTrack, async (q) => {
       return await searchYouTubeVideos(q, 10);
     });
-    return { success: !!matched, track: matched, name };
+    return { success: !!matched, track: matched };
   } catch (e) {
     return { success: false, error: e.message };
   }
 });
 
 // ---- Is there a new version of the app? ----
-// 'app-version-check' -> { current, latest, isNewer }. latest = null when GitHub cannot be reached.
-// 'open-release-page' -> opens the download page in the browser (a fixed address, nothing is installed by itself).
+// DOWNLOAD in the settings only opens the release page, nothing is installed by itself.
 const REPO = 'halilkaandogan/kaaninhos-mp3';
 
 function getLatestRelease() {
@@ -686,9 +628,9 @@ function sendDiscordSong() {
     state: song.state ? song.state.slice(0, 128).padEnd(2, '\u200b') : undefined,
     // start + end = a time bar. Radio has only a start: how long the app is open.
     timestamps: { start: song.radio ? APP_STARTED_AT : song.start, end: song.end || undefined },
-    // The cover of the song, else the picture uploaded to the Discord app. (A large_text would be shown as a third line.)
-    // The cover of the song with our logo in its corner, else only the logo. A click on the cover opens the page.
-    assets: { large_image: song.image || 'icon', large_url: page, small_image: song.image ? 'icon' : undefined },
+    // The cover of the song. Without one (a radio station): our logo, uploaded to the Discord app with the name "icon".
+    // A click on the picture opens the page. (A large_text would be shown as a third line.)
+    assets: { large_image: song.image || 'icon', large_url: page },
     buttons: [{ label: "kaaninho's mp3 on GitHub", url: page }]
   } : undefined; // no activity = remove the status
   writeDiscord(1, { cmd: 'SET_ACTIVITY', args: { pid: process.pid, activity }, nonce: String(Date.now()) });
@@ -715,7 +657,7 @@ function setDiscordSong(state) {
     const length = Math.round((Number(state.length) || 0) * 1000);
     song = {
       details: cut > 0 ? state.title.slice(0, cut) : state.title,
-      state: radio ? 'Live radio' : cut > 0 ? state.title.slice(cut + 3) : '',
+      state: radio ? '📻 Live radio' : cut > 0 ? state.title.slice(cut + 3) : '',
       radio,
       image: discordImage(state.art),
       start,
@@ -746,9 +688,8 @@ ipcMain.on('player-state', (event, state) => {
 });
 
 // ---- Only one copy of the app ----
-// Two copies would both write playlists.json (one can delete the songs of the other)
-// and the second copy cannot get the global shortcuts. So if the app is opened again,
-// the new copy closes and the window of the first copy comes to the front.
+// Two copies would both write playlists.json, and the second one gets no global shortcuts.
+// So a second start only brings the first window to the front.
 const gotSingleLock = app.requestSingleInstanceLock();
 if (!gotSingleLock) {
   app.quit();
@@ -759,7 +700,6 @@ if (!gotSingleLock) {
 }
 
 // ---- App start ----
-// When Electron is ready: make the window, then prepare yt-dlp.
 app.whenReady().then(() => {
   if (!gotSingleLock) return;
   // Same id as "appId" in package.json. Windows uses it for the taskbar button, so it shows our icon (not the Electron one).
@@ -768,8 +708,6 @@ app.whenReady().then(() => {
 
   prepareYtDlp();
 
-
-  // macOS: click on the dock icon and there is no window -> make a new one.
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
@@ -777,7 +715,6 @@ app.whenReady().then(() => {
   });
 });
 
-// Close the app when all windows are closed (but not on macOS, apps stay open there).
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
