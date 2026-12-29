@@ -134,12 +134,14 @@ and the width of progress bars.
             <!-- YouTube search panel (renderer.js). Results are added into #yt-results. -->
             <div id="yt-panel" class="yt-panel hidden">
                 <div class="yt-search-box">
-                    <input type="text" id="yt-search-input" placeholder="SEARCH YOUTUBE" spellcheck="false">
-                    <button id="yt-clear-btn" title="Clear Search"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+                    <div class="yt-input-wrap">
+                        <input type="text" id="yt-search-input" placeholder="SEARCH YOUTUBE" spellcheck="false">
+                        <button id="yt-clear-btn" title="Clear / Close"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+                    </div>
                     <button id="yt-search-btn" title="Search"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
                 </div>
                 <div id="yt-results" class="yt-results-list">
-                    <p class="yt-hint">SEARCH TO PLAY</p>
+                    <p class="yt-hint">FIND A SONG</p>
                 </div>
                 <button id="yt-close-btn">CLOSE PANEL</button>
             </div>
@@ -151,7 +153,7 @@ and the width of progress bars.
                 <!-- The form is hidden until + ADD STATION (or the pencil of a station) opens it. -->
                 <div id="radio-form" class="radio-add-box hidden">
                     <input type="text" id="radio-name-input" placeholder="STATION NAME" maxlength="20" spellcheck="false">
-                    <input type="text" id="radio-url-input" placeholder="STREAM URL (MP3 / AAC / M3U8)" spellcheck="false">
+                    <input type="text" id="radio-url-input" placeholder="STATION LINK" spellcheck="false">
                     <div class="radio-form-btns">
                         <button id="radio-add-btn">ADD STATION</button>
                         <button id="radio-cancel-btn">CANCEL</button>
@@ -383,42 +385,50 @@ and the width of progress bars.
                     <button class="settings-tab" data-page="app">APP</button>
                 </div>
                 <div id="settings-page-visual" class="settings-page">
-                <!-- The look of the main player (src/js/views.js, data-view on <html>). -->
-                <div class="settings-title">PLAYER STYLE</div>
-                <div class="settings-choice" id="view-choice">
-                    <button data-view="record">BASIC</button>
-                    <button data-view="mp3">MP3</button>
-                </div>
-                <!-- Theme dots. data-theme must be the same name as a [data-theme="..."] block in themes.css
-                     (SILVER = the :root colors). Silver (the first start) first, then in color order, the dark ones, your own color last.
-                     To add a theme: new dot here + new block in the CSS
-                     (the color of the dot itself is in the THEME DOTS part of settings.css).
-                     renderer.js finds the dots with the class 'theme-dot' and saves the choice. -->
-                <!-- Not in the MP3 view: it has its own colors (below). -->
-                <div class="record-only">
-                <!-- COLOR THEME is open at first, a click closes it (settings.js). -->
-                <button class="fold-title open">COLOR THEME<span class="fold-arrow">▼</span></button>
-                <div class="fold open">
-                    <div class="theme-grid">
-                    <div class="theme-dot" data-theme="silver" title="Silver"></div>
-                    <div class="theme-dot" data-theme="cassette" title="Cassette"></div>
-                    <div class="theme-dot" data-theme="cherry" title="Cherry"></div>
-                    <div class="theme-dot" data-theme="peach" title="Peach"></div>
-                    <div class="theme-dot" data-theme="gameboy" title="Gameboy"></div>
-                    <div class="theme-dot" data-theme="mint" title="Mint"></div>
-                    <div class="theme-dot" data-theme="ocean" title="Ocean"></div>
-                    <div class="theme-dot" data-theme="grape" title="Grape"></div>
-                    <div class="theme-dot" data-theme="blueberry" title="Blueberry"></div>
-                    <div class="theme-dot" data-theme="black" title="Black"></div>
-                    <div class="theme-dot" data-theme="neon" title="Neon"></div>
-                    <span class="own-color"><input type="color" class="theme-dot" data-theme="custom" id="theme-color-input" value="#5aa9e6" title="Your own color">
-                        <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
+                <!-- Every group is a card, a line is between its settings. record-only / mp3-only = only in that view. -->
+                <div class="set-group">PLAYER STYLE</div>
+                <div class="set-card">
+                    <!-- The look of the main player (src/js/views.js, data-view on <html>). -->
+                    <div class="set-line">
+                        <div class="settings-choice" id="view-choice">
+                            <button data-view="record">BASIC</button>
+                            <button data-view="mp3">MP3</button>
+                        </div>
                     </div>
                 </div>
-                </div>
-                <!-- Color rows (the dots are made by views.js), a click on a title opens or closes a row.
-                     SCREEN, BODY and WHEEL are only in the MP3 view, RADIO COLOR is in both. -->
-                <div class="mp3-only">
+
+                <div class="set-group">COLORS</div>
+                <div class="set-card">
+                    <!-- Theme dots. data-theme must be the same name as a [data-theme="..."] block in themes.css
+                         (SILVER = the :root colors). Silver (the first start) and Black first, then in color order, your own color last.
+                         To add a theme: new dot here + new block in the CSS
+                         (the color of the dot itself is in the THEME DOTS part of settings.css).
+                         renderer.js finds the dots with the class 'theme-dot' and saves the choice. -->
+                    <!-- Not in the MP3 view: it has its own colors (below). -->
+                    <div class="set-line record-only">
+                    <!-- COLOR THEME is open at first, a click closes it (settings.js). -->
+                    <button class="fold-title open">COLOR THEME<span class="fold-arrow">▼</span></button>
+                    <div class="fold open">
+                        <div class="theme-grid">
+                        <div class="theme-dot" data-theme="silver" title="Silver"></div>
+                        <div class="theme-dot" data-theme="black" title="Black"></div>
+                        <div class="theme-dot" data-theme="cassette" title="Cassette"></div>
+                        <div class="theme-dot" data-theme="cherry" title="Cherry"></div>
+                        <div class="theme-dot" data-theme="peach" title="Peach"></div>
+                        <div class="theme-dot" data-theme="gameboy" title="Gameboy"></div>
+                        <div class="theme-dot" data-theme="mint" title="Mint"></div>
+                        <div class="theme-dot" data-theme="ocean" title="Ocean"></div>
+                        <div class="theme-dot" data-theme="grape" title="Grape"></div>
+                        <div class="theme-dot" data-theme="blueberry" title="Blueberry"></div>
+                        <div class="theme-dot" data-theme="neon" title="Neon"></div>
+                        <span class="own-color"><input type="color" class="theme-dot" data-theme="custom" id="theme-color-input" value="#5aa9e6" title="Your own color">
+                            <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
+                        </div>
+                    </div>
+                    </div>
+                    <!-- Color rows (the dots are made by views.js), a click on a title opens or closes a row.
+                         SCREEN, BODY and WHEEL are only in the MP3 view, RADIO COLOR is in both. -->
+                    <div class="set-line mp3-only">
                     <button class="fold-title open" data-key="pixel_fold_screen">SCREEN COLOR<span class="fold-arrow">▼</span></button>
                     <div class="fold open">
                         <div class="theme-grid" id="mp3-screen-dots">
@@ -426,6 +436,8 @@ and the width of progress bars.
                             <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
                         </div>
                     </div>
+                    </div>
+                    <div class="set-line mp3-only">
                     <button class="fold-title" data-key="pixel_fold_body">BODY COLOR<span class="fold-arrow">▼</span></button>
                     <div class="fold">
                         <div class="theme-grid" id="mp3-body-dots">
@@ -433,6 +445,8 @@ and the width of progress bars.
                             <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
                         </div>
                     </div>
+                    </div>
+                    <div class="set-line mp3-only">
                     <button class="fold-title" data-key="pixel_fold_wheel">WHEEL COLOR<span class="fold-arrow">▼</span></button>
                     <div class="fold">
                         <div class="theme-grid" id="mp3-wheel-dots">
@@ -440,7 +454,8 @@ and the width of progress bars.
                             <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
                         </div>
                     </div>
-                </div>
+                    </div>
+                    <div class="set-line">
                     <button class="fold-title" data-key="pixel_fold_radio">RADIO COLOR<span class="fold-arrow">▼</span></button>
                     <div class="fold">
                         <div class="theme-grid" id="radio-dots">
@@ -448,32 +463,45 @@ and the width of progress bars.
                             <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>
                         </div>
                     </div>
-                <!-- BASIC view: ON = a turning record. OFF = a square album cover with the record behind it, nothing turns. -->
-                <div class="record-only">
-                    <div class="settings-title">RECORD SPIN</div>
-                    <div class="settings-choice" id="spin-choice">
-                        <button data-spin="on">ON</button>
-                        <button data-spin="off">OFF</button>
                     </div>
                 </div>
-                <!-- A song name that does not fit slides to the left (titleScroll.js). NO = it is cut with "...". -->
-                <div class="settings-title">SONG NAME SCROLL</div>
-                <div class="settings-choice" id="title-scroll-choice">
-                    <button data-scroll="on">YES</button>
-                    <button data-scroll="off">NO</button>
-                </div>
-                <!-- The progress bar becomes a row of bars, a different picture for every song (settings.js, renderer.js, controls.css). -->
-                <div class="settings-title">PROGRESS WAVE</div>
-                <div class="settings-choice" id="wave-choice">
-                    <button data-wave="on">ON</button>
-                    <button data-wave="off">OFF</button>
-                </div>
-                <!-- UI size: - and + change the size in steps of 5%. main.js saves it (settings.json), so it is used at the next start too. -->
-                <div class="settings-title">UI SIZE</div>
-                <div class="settings-stepper">
-                    <button id="ui-scale-minus">-</button>
-                    <span id="ui-scale-value">100%</span>
-                    <button id="ui-scale-plus">+</button>
+
+                <!-- The ON / OFF rows are two buttons drawn as one switch (settings.css), a click takes the other one. -->
+                <div class="set-group">PLAYER</div>
+                <div class="set-card">
+                    <!-- BASIC view: ON = a turning record. OFF = a square album cover with the record behind it, nothing turns. -->
+                    <div class="set-line inline record-only">
+                        <div class="settings-title">RECORD SPIN</div>
+                        <div class="settings-switch" id="spin-choice">
+                            <button data-spin="on"></button>
+                            <button data-spin="off"></button>
+                        </div>
+                    </div>
+                    <!-- A song name that does not fit slides to the left (titleScroll.js). OFF = it is cut with "...". -->
+                    <div class="set-line inline">
+                        <div class="settings-title">SONG NAME SCROLL</div>
+                        <div class="settings-switch" id="title-scroll-choice">
+                            <button data-scroll="on"></button>
+                            <button data-scroll="off"></button>
+                        </div>
+                    </div>
+                    <!-- The progress bar becomes a row of bars, a different picture for every song (settings.js, renderer.js, controls.css). -->
+                    <div class="set-line inline">
+                        <div class="settings-title">PROGRESS WAVE</div>
+                        <div class="settings-switch" id="wave-choice">
+                            <button data-wave="on"></button>
+                            <button data-wave="off"></button>
+                        </div>
+                    </div>
+                    <!-- UI size: - and + change the size in steps of 5%. main.js saves it (settings.json), so it is used at the next start too. -->
+                    <div class="set-line inline">
+                        <div class="settings-title">UI SIZE</div>
+                        <div class="settings-stepper">
+                            <button id="ui-scale-minus">-</button>
+                            <span id="ui-scale-value">100%</span>
+                            <button id="ui-scale-plus">+</button>
+                        </div>
+                    </div>
                 </div>
                 </div>
                 <!-- AUDIO page: effect strength, equalizer, crossfade, end silence. Built by settings.js. -->
@@ -500,7 +528,7 @@ and the width of progress bars.
                     <button id="prompt-cover-pick" class="modal-chip" title="Choose a picture"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="2" width="10" height="8" rx="1.5"/><path d="M2 9l2.8-3 2 2 1.4-1.3L10 9"/><circle cx="8.2" cy="4.6" r=".5"/></svg><span>PICTURE</span></button>
                     <button id="prompt-cover-auto" class="modal-chip" title="Use the covers of the songs"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6a4 4 0 1 1-1.2-2.8M9.2 1v2.4H6.8"/></svg><span>AUTO</span></button>
                 </div>
-                <input type="text" id="prompt-input" class="modal-input" />
+                <input type="text" id="prompt-input" class="modal-input" spellcheck="false" />
             </div>
             <input type="file" id="prompt-cover-file" accept="image/*" hidden>
             <div class="modal-actions">
