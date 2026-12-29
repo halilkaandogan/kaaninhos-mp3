@@ -225,6 +225,9 @@
     z-index: 2500 !important;
 }
 
+/* A question can come over another popup ('add to playlist'). */
+#custom-confirm-modal { z-index: 2000; }
+
 /* 'Add to playlist' popup: bigger card with a scrolling grid of playlists. */
 #add-to-playlist-modal .custom-modal-content {
     width: 75%;
