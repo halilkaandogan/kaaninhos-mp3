@@ -1,6 +1,6 @@
-/* player.css = top buttons, song title, game screen, popups. */
+/* player.css = top buttons, song title, the record, popups. */
 
-/* ---- TOP BUTTONS (minimize/close, list, YouTube) ---- */
+/* ---- TOP BUTTONS ---- */
 .window-nav {
     position: absolute;
     right: 20px;
@@ -12,7 +12,7 @@
 }
 
 .nav-icon {
-    /* Same box for all 4 buttons (settings, Mini Player, minimize, close): same size, same spacing. */
+    /* The 4 buttons at the top right have the same box, so the same spacing. */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -51,19 +51,19 @@
     position: relative;
     background: #ff4757;
     color: white;
-    border: var(--b2) solid var(--border-color);
-    border-radius: 6px;
-    font-size: 8px;
+    border: none;
+    border-radius: 11px;
     cursor: pointer;
     -webkit-app-region: no-drag;
     /* Height 22px = same as the icons at the top right (.nav-icon), so both groups sit on the same line. */
     box-sizing: border-box;
     height: 22px;
-    padding: 0 8px;
+    padding: 0 11px;
     display: flex;
     align-items: center;
-    font-family: inherit;
-    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+    font-family: var(--ui-font);
+    font-size: 10px;
+    font-weight: 700;
 }
 
 #list-toggle-btn {
@@ -71,45 +71,64 @@
 }
 
 #radio-toggle-btn {
-    background: #2ecc71;
+    background: var(--radio-color, #2f86d6);
 }
 
 .yt-icon-btn:active {
-    transform: translateY(2px);
-    box-shadow: none;
+    transform: scale(0.94);
 }
 
-/* ---- SONG TITLE BOX ---- */
+/* ---- SONG TITLE ---- */
 .header {
-    margin-top: 32px;
-    margin-bottom: 12px;
+    margin: 4px -10px 4px; /* a bit into the padding of the player, so more of a long name fits */
 }
 
 .pill-title {
-    background: var(--light-bg);
-    border: var(--b3) solid var(--border-color);
-    border-radius: 20px;
-    padding: 12px;
+    position: relative;
+    padding: 0 36px;
     text-align: center;
     -webkit-app-region: no-drag;
     display: flex;
     justify-content: center;
     align-items: center;
     gap: 8px;
-    transition: background-color 0.3s;
 }
 
-/* × = clear the song (renderer.js, clearTrack). Only when there is a song, and only under the mouse.
-   The same room on both sides, so the name stays in the middle. */
-.pill-title.has-song { position: relative; padding-left: 26px; padding-right: 26px; }
-#title-clear-btn { display: none; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); padding: 0 2px;
-    background: none; border: none; color: var(--text-color); font-family: inherit; font-size: 10px; cursor: pointer; opacity: 0.6; }
-#title-clear-btn:hover { opacity: 1; }
+/* The heart is right of the name. × (clear the song) is left of the heart, only under the mouse and only
+   with a song. Both sides of the name keep the same room, so it stays in the middle. */
+/* A sliding name fades out at both ends. */
+#song-title[data-loop] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
+#fav-btn { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); }
+#fav-btn.active { transform: translateY(-50%) scale(1.2); }
+#title-clear-btn { display: none; position: absolute; right: 36px; top: 50%; transform: translateY(-50%); width: 26px; height: 24px; padding: 0;
+    background: var(--bg-color); border: none; color: var(--text-color); font-family: inherit; font-size: 20px; line-height: 22px; cursor: pointer; }
+#title-clear-btn:hover { color: var(--heart-color); }
+.radio-mode #title-clear-btn { right: 10px; } /* a station has no heart */
+[data-view="mp3"] #title-clear-btn { right: 0; background: var(--lcd); }
 .pill-title.has-song:hover #title-clear-btn { display: block; }
+
+/* Second line: the artist. Its room is always there, so nothing moves between songs. */
+#song-artist {
+    height: 15px;
+    margin: 0;
+    padding: 0 36px;
+    font-family: var(--ui-font);
+    font-size: 11px;
+    line-height: 15px;
+    text-align: center;
+    color: var(--text-color);
+    opacity: 0.75;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 
 /* Song title text. Long titles are cut with '...'. */
 #song-title {
-    font-size: 8px;
+    font-family: var(--ui-font);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 20px;
     color: var(--text-color);
     margin: 0;
     white-space: nowrap;
@@ -156,12 +175,10 @@
     display: block;
 }
 
-/* The two small buttons in a YouTube result row (add to queue, add to playlist): same fixed size in both button styles. */
-.yt-item .heart-btn,
-[data-buttons="retro"] .yt-item .heart-btn {
+/* The two small buttons in a YouTube result row (add to queue, add to playlist). */
+.yt-item .heart-btn {
     width: 22px;
     height: 22px;
-    padding: 0;
     font-size: 11px;
     line-height: 1;
     display: flex;
@@ -169,40 +186,266 @@
     justify-content: center;
 }
 
-/* ---- SCREEN AREA: the mini game (game.js draws on #game-canvas) ---- */
+/* ---- THE RECORD ----
+   The middle of the record is the cover of the song. The .platter turns while the music plays (class is-playing on
+   <body>, views.js): the cover and the light on the record. The MP3 view shows the cover as a square (mp3.css). */
+/* The free room goes above the screen and under the controls, so the buttons stay close to the time texts. */
+.screen {
+    margin: auto 0 6px;
+    padding-top: 20px;
+}
+
+.controls-area {
+    margin-bottom: auto;
+    padding-bottom: 20px;
+}
+
 .visual-area {
-    margin-bottom: 8px;
+    position: relative;
+    height: 218px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.record {
+    position: relative;
+    width: 210px;
+    height: 210px;
+    border-radius: 50%;
+    background:
+        repeating-radial-gradient(circle, transparent 0 7px, rgba(255, 255, 255, 0.07) 7px 8px),
+        color-mix(in srgb, var(--accent-color) 18%, #15121f);
+    box-shadow: 0 9px 20px rgba(0, 0, 0, 0.28);
+    cursor: grab;
+    touch-action: none;
     -webkit-app-region: no-drag;
-    position: relative;
 }
 
-.screen-frame {
-    background: var(--border-color);
-    padding: 8px;
-    border-radius: 15px;
-    transition: background-color 0.3s;
-}
-
-/* The game screen. Its size is read once when the page loads (game.js), so change it here only. */
-#water-game-container {
-    position: relative;
-    width: 100%;
-    height: 130px;
-    background: linear-gradient(to bottom, #dcdcdc, #b0b0b0);
-    border-radius: 8px;
+.record-label {
+    position: absolute;
+    inset: 49px;
+    border-radius: 50%;
     overflow: hidden;
-    border: var(--b2) solid #888;
-    cursor: crosshair;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f4efe2; /* the cream of the logo */
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
-#game-canvas {
-    display: block;
+/* The grooves are full circles, so a turn cannot be seen on them: two soft lines of light show it. */
+.platter {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(transparent 20deg, rgba(255, 255, 255, 0.13) 45deg, transparent 70deg 200deg,
+        rgba(255, 255, 255, 0.13) 225deg, transparent 250deg);
+    animation: record-spin 6s steps(180) infinite; /* 30 pictures a second: smooth, and lighter on the CPU than a free animation */
+    animation-play-state: paused;
+}
+
+/* The hole in the middle of a cover picture (not over the letter K). */
+.record-label.has-cover::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    margin: -5px;
+    border-radius: 50%;
+    background: var(--bg-color);
+}
+
+.record-label img {
+    display: none;
     width: 100%;
     height: 100%;
+    object-fit: cover;
+    pointer-events: none;
 }
 
-/* Every box that can scroll (lists, settings pages, YouTube results, popups) has a thin scrollbar on the right.
-   It only shows when the content does not fit. */
+/* No cover: our logo. On the round record the cream ring hides the edges of its square, so only the K is seen. */
+.record-letter {
+    width: 100%;
+    height: 100%;
+    background:
+        radial-gradient(circle closest-side, transparent 77%, #f4efe2 78%),
+        url('../../assets/icon.png') center / 92% no-repeat;
+}
+
+.record-label.has-cover img { display: block; }
+.record-label.has-cover .record-letter { display: none; }
+
+body.is-playing .platter { animation-play-state: running; }
+/* Nothing turns: a square cover, or the radio picture. */
+[data-spin="off"] .platter,
+body.radio-mode .platter { animation: none; background: none; transform: none !important; }
+
+@keyframes record-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* The arm of the record player: it goes onto the record while the music plays. */
+.tonearm {
+    position: absolute;
+    right: 8px;
+    top: 4px;
+    width: 28px;
+    height: 130px;
+    transform-origin: 14px 14px;
+    transition: transform 0.5s ease-in-out;
+    pointer-events: none;
+    color: var(--text-color);
+}
+
+body.is-playing .tonearm,
+body.scratching .tonearm { transform: rotate(23deg); }
+body.scratching .record { cursor: grabbing; }
+
+.tonearm::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.tonearm i {
+    position: absolute;
+    left: 11px;
+    top: 14px;
+    width: 6px;
+    height: 100px;
+    border-radius: 3px;
+    background: currentColor;
+}
+
+.tonearm i::after {
+    content: '';
+    position: absolute;
+    left: -5px;
+    bottom: -12px;
+    width: 16px;
+    height: 24px;
+    border-radius: 5px;
+    background: currentColor;
+}
+
+/* A click on the arm = pause / play (views.js). The rod is thin, so the place that takes the mouse is wider.
+   no-drag is on the whole box of the arm: without it, a click on the head of the resting arm moves the window. */
+.tonearm { -webkit-app-region: no-drag; }
+.tonearm i { pointer-events: auto; cursor: pointer; }
+.tonearm i::before { content: ''; position: absolute; left: -9px; right: -9px; top: 16px; bottom: -14px; }
+
+/* The open-file button on the round top of the arm (same place and size). */
+#local-file-btn { position: absolute; right: 8px; top: 4px; z-index: 2; width: 28px; height: 28px; padding: 0;
+    display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; cursor: pointer;
+    background: none; color: var(--light-bg); opacity: 0.3; -webkit-app-region: no-drag; }
+#local-file-btn:hover { opacity: 1; }
+#local-file-btn svg { display: block; width: 13px; height: 13px; }
+
+/* ---- ALBUM COVER (RECORD SPIN = OFF) ----
+   A square cover, the record comes out of its right side. Nothing turns, so there is no arm and no scratch.
+   No open-file button either. */
+:root[data-spin="off"]:not([data-view="mp3"]) {
+    .record { width: 260px; height: 188px; margin-top: 14px; border-radius: 0; background: none; box-shadow: none; cursor: default; }
+    .record::before {
+        content: '';
+        position: absolute;
+        right: 0;
+        top: 5px;
+        width: 178px;
+        height: 178px;
+        border-radius: 50%;
+        background:
+            radial-gradient(circle, var(--accent-color) 0 17%, transparent 17.5%),
+            repeating-radial-gradient(circle, transparent 0 5px, rgba(255, 255, 255, 0.07) 5px 6px),
+            #15121f;
+        box-shadow: 0 5px 12px rgba(0, 0, 0, 0.28);
+    }
+    .record-label { inset: 0 auto auto 0; width: 188px; height: 188px; border-radius: 6px;
+        box-shadow: 3px 3px 12px rgba(0, 0, 0, 0.35); }
+    .record-label.has-cover::after { display: none; }
+    /* 108.5% cuts the empty edge of the logo, and the corners are as round as its own. */
+    .record-label:not(.has-cover) { border-radius: 11%; }
+    .record-letter { background: url('../../assets/icon.png') center / 108.5% no-repeat; }
+    .radio-screen { inset: 14px 86px 14px 14px; }
+    .tonearm { display: none; }
+    #local-file-btn { display: none; }
+}
+
+/* ---- RADIO PICTURE (a station plays) ----
+   It takes the place of the cover (the cover of a station is only the app icon). */
+.radio-mode .record-label { background: var(--bg-color); }
+.radio-mode .record-label img,
+.radio-mode .record-letter { display: none; }
+
+.radio-screen {
+    display: none;
+    position: absolute;
+    inset: 61px;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.radio-mode .radio-screen { display: flex; }
+.radio-screen svg { width: 100%; height: auto; }
+.radio-screen rect,
+.radio-screen circle { fill: var(--radio-color, #2f86d6); }
+.radio-screen .radio-body { fill: var(--bg-color); stroke: var(--radio-color, #2f86d6); stroke-width: 1; }
+.radio-screen .radio-line { fill: none; stroke: var(--radio-color, #2f86d6); stroke-width: 1.1; stroke-linecap: round; }
+/* The waves change in steps, 10 pictures a second (the delays fit that too): a smooth animation costs much more CPU. */
+.radio-wave { animation: radio-wave 2.4s infinite; }
+.rw2 { animation-delay: 0.4s; }
+.rw3 { animation-delay: 0.8s; }
+
+/* BASIC view: no record, arm or cover while a station plays, only the radio in a frame as big as the whole area. */
+:root:not([data-view="mp3"]) body.radio-mode {
+    .record { box-sizing: border-box; width: 100%; height: 208px; margin-top: 0; cursor: default; box-shadow: none;
+        background: var(--light-bg); border: var(--b3) solid var(--radio-color, #2f86d6); border-radius: 18px; }
+    .record::before { display: none; }
+    .record-label,
+    .tonearm { display: none; }
+    .radio-screen { inset: 0; }
+    .radio-screen svg { width: 184px; }
+}
+
+/* BASIC view at home (body.at-home, views.js): no cover of a song yet, only our K.
+   RECORD SPIN = ON: the record and its arm, standing straight. */
+:root:not([data-view="mp3"]):not([data-spin="off"]) body.at-home:not(.radio-mode) {
+    .record { cursor: default; }
+    .platter { animation: none; transform: none !important; }
+    .record-label::after,
+    .record-label img { display: none; }
+    .record-label .record-letter { display: block; }
+}
+
+/* RECORD SPIN = OFF: only the logo in a square. It comes after the radio rules, so a station that is still loading
+   shows the logo too. */
+:root[data-spin="off"]:not([data-view="mp3"]) body.at-home {
+    .record { width: 272px; height: 196px; margin-top: 0; border: none; border-radius: 0; background: none; box-shadow: none; cursor: default; }
+    .record::before,
+    .radio-screen,
+    .record-label::after,
+    .record-label img { display: none; }
+    .record-label { display: flex; inset: 0; width: auto; height: auto; border-radius: 0; background: none;
+        box-shadow: none; }
+    .record-label .record-letter { display: block; width: 100%; height: 100%; background: url('../../assets/icon.png') center / contain no-repeat; }
+}
+
+@keyframes radio-wave {
+    0% { opacity: 0.15; animation-timing-function: steps(8); }
+    33.333% { opacity: 1; animation-timing-function: steps(16); }
+    100% { opacity: 0.15; }
+}
+
+/* A thin scrollbar for everything that scrolls, only when the content does not fit. */
 ::-webkit-scrollbar {
     width: 4px;
     height: 0;
@@ -231,13 +474,12 @@
     margin: 8px 0;
 }
 
-/* ---- POPUPS (modals) ---- */
-/* Full-window layer for prompt/confirm/alert/add-to-playlist/import popups. Class .hidden hides it (JS toggles).
-   The background is transparent here; the dim/blur look (if any) is not set here. */
+/* ---- POPUPS ---- */
+/* A layer over the whole window for every popup, .hidden closes it. */
 .custom-modal {
     position: fixed;
     top: 0; left: 0; width: 100%; height: 100%;
-    background: transparent; 
+    background: transparent;
     z-index: 1000;
     display: flex; justify-content: center; align-items: center;
     -webkit-app-region: no-drag !important;
@@ -258,39 +500,37 @@
     position: relative;
     z-index: 10;
 }
-/* .hidden = popup is closed. Content box = the visible popup card. */
 .custom-modal.hidden { display: none; }
 .custom-modal-content {
     background: var(--bg-color);
     border: var(--b2) solid var(--border-color);
     padding: 20px;
     border-radius: 12px;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.8); 
+    box-shadow: 0 4px 20px rgba(0,0,0,0.8);
     color: var(--text-color);
     font-family: inherit;
 }
 
-/* Pixel look for the popup parts (title, text, input and the SAVE / CANCEL / YES / NO / OK buttons).
-   The buttons look like the YT / LIST buttons of the main player. */
 .modal-title {
     margin: 0 0 12px 0;
-    font-size: 10px;
+    font-size: 14px;
     line-height: 1.5;
     letter-spacing: 1px;
 }
 .modal-title-alert { color: var(--heart-color); }
 .modal-text {
-    font-size: 8px;
+    font-size: 12px;
     line-height: 1.8;
     margin: 0;
 }
 .modal-input {
     width: 100%;
-    padding: 8px 10px;
+    line-height: 18px;
+    padding: 4px 10px;
     margin: 0;
     box-sizing: border-box;
     font-family: inherit;
-    font-size: 8px;
+    font-size: 12px;
     border: var(--b2) solid var(--border-color);
     border-radius: 6px;
     outline: none;
@@ -331,7 +571,6 @@
     cursor: pointer;
 }
 .prompt-cover-preview:hover { filter: brightness(0.92); }
-[data-buttons="retro"] .prompt-cover-preview { border: var(--b2) solid var(--border-color); border-radius: 3px; box-shadow: 0 3px 0 var(--border-color); }
 .prompt-cover-preview.collage { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; }
 .prompt-cover-preview.blank { place-items: center; font-size: 34px; }
 .prompt-cover-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -339,7 +578,7 @@
 #playlist-edit-btn { font-size: 12px; min-width: 0; }
 .modal-btn {
     font-family: inherit;
-    font-size: 8px;
+    font-size: 11px;
     letter-spacing: 1px;
     padding: 6px 12px;
     cursor: pointer;
@@ -355,6 +594,4 @@
     box-shadow: none;
 }
 .modal-btn-ok { background: var(--accent-color); color: white; }
-.modal-btn-danger { background: #ff4757; border-color: #ff4757; color: white; } /* one red in every theme, also the edge */
-[data-buttons="retro"] .modal-btn,
-[data-buttons="retro"] .modal-input { border-radius: 2px; }
+.modal-btn-danger { background: #ff4757; border-color: #ff4757; color: white; } /* one red in every theme */
