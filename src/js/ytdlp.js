@@ -9,7 +9,7 @@ const { execFile, spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 
-// The project folder (yt-dlp.exe is there in dev mode).
+// The project folder (yt-dlp_win.zip is there in dev mode).
 const APP_ROOT = path.join(__dirname, '..', '..');
 
 // ---- yt-dlp ----
