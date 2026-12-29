@@ -1,9 +1,14 @@
 /* controls.css = progress bar, buttons, volume, effects. */
 
-/* ---- CONTROLS: progress bar, play/next/prev, volume, effects ---- */
 .controls-area {
     -webkit-app-region: no-drag;
     padding-top: 2px;
+    position: relative;
+}
+
+#progress-wrap,
+.time-row {
+    -webkit-app-region: no-drag;
 }
 
 /* Custom style for all sliders (progress bar and volume): track + round thumb. */
@@ -14,35 +19,41 @@ input[type=range] {
     background: transparent;
 }
 
+/* The bar looks thin, but the place that takes the mouse is 22px high, so it is easy to hit. */
+#progress-bar,
+#volume-slider,
+#mp3-volume-bar {
+    height: 22px;
+    cursor: pointer;
+}
+
 /* Thin bar. The played part (progress bar) or the loud part (volume) has the accent color: --fill is set by paintFill() in renderer.js. */
 input[type=range]::-webkit-slider-runnable-track {
-    height: 4px;
+    height: 3px;
     background: linear-gradient(to right, var(--accent-color) var(--fill, 0%), var(--border-color) var(--fill, 0%));
     border-radius: 2px;
 }
 
-[data-buttons="retro"] input[type=range]::-webkit-slider-runnable-track {
-    border-radius: 1px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.22);
-}
-
 input[type=range]::-webkit-slider-thumb {
     -webkit-appearance: none;
-    height: 14px;
-    width: 14px;
+    height: 13px;
+    width: 13px;
     border-radius: 50%;
-    background: var(--light-bg);
-    border: var(--b3) solid var(--border-color);
+    background: var(--accent-color);
+    border: none;
     margin-top: -5px;
     cursor: pointer;
 }
 
-/* ---- PROGRESS WAVE (settings > VISUAL > PROGRESS WAVE, data-wave on <html>) ----
-   The bar becomes a row of thin bars of different heights, one picture for every song (made from the name of the song, it is not the real
-   sound: see buildWaveMask in renderer.js). The played part has the accent color, the rest is faded. The picture is made one time per
-   song and used as a mask, so while the song plays only the color border moves. A click or drag on the wave jumps there (renderer.js). */
+/* ---- PROGRESS WAVE (settings > VISUAL, data-wave on <html>) ----
+   The bar becomes a row of thin bars, one picture for every song, made from its name (not from the sound,
+   see buildWaveMask in renderer.js). The picture is a mask, so while a song plays only the color border
+   moves. */
 .progress-wrap {
     position: relative;
+    display: flex;
+    align-items: center;
+    height: 14px;
 }
 
 .progress-wave {
@@ -59,21 +70,19 @@ input[type=range]::-webkit-slider-thumb {
     mask: var(--wave-mask) 0 center / 100% 100% no-repeat;
 }
 
-[data-wave="on"] .progress-wave,
-[data-buttons="soft"] .progress-wave {
+[data-wave="on"] .progress-wave {
     display: block;
 }
 
-[data-wave="on"] .progress-wrap,
-[data-buttons="soft"] .progress-wrap {
+[data-wave="on"] .progress-wrap {
+    display: block;
     height: 20px;
     margin: -3px 0;
     cursor: pointer;
 }
 
 /* The real slider is only a hidden helper in this mode: the wave handles the mouse. */
-[data-wave="on"] #progress-bar,
-[data-buttons="soft"] #progress-bar {
+[data-wave="on"] #progress-bar {
     position: absolute;
     left: 0;
     top: 0;
@@ -82,206 +91,200 @@ input[type=range]::-webkit-slider-thumb {
     pointer-events: none;
 }
 
-/* Time texts under the progress bar (current time left, duration right) and the A-B loop button in the middle. */
 .time-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 7px;
+    font-family: var(--ui-font);
+    font-size: 10px;
     color: var(--text-color);
-    padding: 5px 0;
+    padding: 3px 0;
 }
 
-/* A-B loop button. The negative margin keeps the row as high as before. .half = only A is set, .active = loop is on. */
-#ab-btn {
-    position: relative;
-    top: -6px;
-    margin: -3px 0;
-    padding: 2px 5px;
-    font-family: inherit;
-    font-size: 7px;
-    line-height: 1;
-    color: var(--text-color);
-    background: transparent;
-    border: 1px solid var(--border-color);
-    border-radius: 3px;
-    cursor: pointer;
-    opacity: 0.7;
-}
-
-#ab-btn.half {
-    opacity: 1;
-    border-color: var(--accent-color);
-    color: var(--accent-color);
-}
-
-#ab-btn.active {
-    opacity: 1;
-    background: var(--accent-color);
-    border-color: var(--accent-color);
-    color: var(--light-bg);
-}
-
-/* The A/B loop part is colored on the progress bar. --ab-a and --ab-b are set by playbackTools.js. */
-#progress-bar.ab-on::-webkit-slider-runnable-track {
-    background: linear-gradient(to right,
-        var(--border-color) var(--ab-a), var(--accent-color) var(--ab-a),
-        var(--accent-color) var(--ab-b), var(--border-color) var(--ab-b));
-}
-
-
-/* Main button row: previous / play / next / local file. */
 .main-btns {
     display: flex;
     justify-content: space-between;
-    
     align-items: center;
     width: 100%;
-    margin: 8px 0;
+    margin: 0 0 22px;
     position: relative;
-    padding: 0 10px;
-    
+    padding: 0 8px;
 }
 
-/* Play button: .play-shell is the round frame, #play-btn is the button inside. Pressing it moves it down (3D look). */
+/* .play-shell is only the box around the play button (a click on it counts too). */
 .play-shell {
-    background: var(--light-bg);
-    border: var(--b3) solid var(--border-color);
-    width: 60px;
-    
-    height: 60px;
+    width: 52px;
+    height: 52px;
     border-radius: 50%;
-    
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.1);
-    transition: transform 0.1s, box-shadow 0.1s;
+    transition: transform 0.1s;
     cursor: pointer;
 }
 
 .main-btns>button {
-    width: 40px;
-    
+    width: 36px;
+    height: 36px;
     display: flex;
+    align-items: center;
     justify-content: center;
 }
 
-
 .play-shell:active {
-    transform: translateY(2px);
-    box-shadow: none;
+    transform: scale(0.95);
 }
 
 #play-btn {
-    background: var(--border-color);
+    background: var(--accent-color);
     border: none;
-    width: 42px;
-    height: 42px;
+    width: 52px;
+    height: 52px;
     border-radius: 50%;
-    color: white;
+    color: var(--light-bg);
     cursor: pointer;
-    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
 }
 
-/* Previous/next buttons. */
+/* Play and pause are drawings (not text characters), so both sit in the same middle. */
+#play-btn svg {
+    width: 22px;
+    height: 22px;
+}
+
+#play-btn .icon-pause,
+#play-btn.playing .icon-play {
+    display: none;
+}
+
+#play-btn.playing .icon-pause {
+    display: block;
+}
+
 .nav-btn {
     background: transparent;
     border: none;
-    color: var(--border-color);
-    font-size: 20px;
+    border-radius: 50%;
+    padding: 0;
+    color: var(--text-color);
     cursor: pointer;
 }
 
 .nav-btn svg {
     display: block;
-    width: 20px;
-    height: 20px;
+    width: 22px;
+    height: 22px;
 }
 
 .nav-btn:hover {
-    color: var(--text-color);
+    color: var(--accent-color);
 }
 
-/* Row with volume slider and loop/shuffle buttons. #loop-btn / #shuffle-btn: class .active = ON. */
+#shuffle-btn.active,
+#loop-btn.active {
+    color: var(--accent-color);
+    background: var(--light-bg);
+}
+
+/* "1" on LOOP = the song is played one more time. */
+#loop-btn,
+#pip-loop-btn { position: relative; }
+
+#loop-btn[data-repeat="once"]::after,
+#pip-loop-btn[data-repeat="once"]::after {
+    content: '1';
+    position: absolute;
+    right: 2px;
+    top: 2px;
+    font: 800 9px var(--ui-font);
+}
+
+/* Row with the speaker, the volume slider and FX. */
 .utility-row {
     display: flex;
     align-items: center;
-    margin-bottom: 8px;
+    margin-bottom: 4px;
     gap: 10px;
+    position: relative;
+    top: 4px;
 }
 
 .vol-wrapper {
     flex-grow: 1;
-}
-
-#loop-btn svg, #shuffle-btn svg {
-    display: block;
-    width: 14px;
-    height: 14px;
-}
-
-#loop-btn, #shuffle-btn {
-    /* Fixed size, so this row has the same height as before (and the same in classic and retro style). */
-    width: 32px;
-    height: 31px;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--light-bg);
-    border: var(--b2) solid var(--border-color);
-    border-radius: 6px;
-    padding: 5px;
-    color: var(--text-color);
-    cursor: pointer;
 }
 
-#loop-btn.active, #shuffle-btn.active {
-    background: var(--border-color);
-    color: white;
+/* The keys of the MP3 wheel (M and FX) exist only in that view (mp3.css). */
+.main-btns > .wheel-btn {
+    display: none;
 }
 
-/* ---- EFFECT BUTTONS (slow, speed, reverb, 8D, bass, muffle) ---- */
-/* Class .active (toggled in renderer.js) = effect is ON (different color). */
+/* ---- EFFECT BUTTONS. .active = ON (renderer.js) ---- */
+#fx-btn {
+    flex: none;
+    width: 32px;
+    height: 28px;
+    border-radius: 14px;
+    -webkit-app-region: no-drag;
+}
+
+/* The box with the effects, above the FX button. Class .open (views.js). */
 .fx-grid {
-    display: grid;
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 52px; /* above the speaker / volume / FX row */
+    z-index: 6;
     grid-template-columns: 1fr 1fr 1fr;
     gap: 6px;
-    margin-top: 22px;
-    margin-bottom: 0;
+    padding: 10px;
+    background: var(--light-bg);
+    border: var(--b2) solid var(--border-color);
+    border-radius: 18px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
+
+.fx-grid.open { display: grid; }
+.fx-grid .fx-btn { height: 32px; background: var(--bg-color); }
+.fx-grid .fx-btn.active { background: var(--accent-color); }
 
 .fx-btn {
     background: var(--light-bg);
-    border: var(--b2) solid var(--border-color);
-    border-radius: 8px;
-    padding: 8px 0;
-    font-size: 7px;
+    border: none;
+    border-radius: 13px;
+    padding: 0;
+    font-family: var(--ui-font);
+    font-size: 10px;
+    font-weight: 700;
     color: var(--text-color);
     cursor: pointer;
-    font-family: inherit;
     transition: background 0.1s, color 0.1s, transform 0.1s;
 }
 
 .fx-btn.active {
-    background: var(--border-color);
-    color: white;
+    background: var(--accent-color);
+    color: var(--light-bg);
+}
+
+.fx-btn:active {
     transform: scale(0.95);
 }
 
 /* ---- RADIO MODE (body.radio-mode, set by setRadioMode in renderer.js) ----
    A live stream has no end and no speed, so these controls are removed and the rest is smaller and in the middle.
    PREVIOUS and NEXT stay: they change the station (radioStep in radio.js).
-   SLOW and SPEED are removed too (RADIO and VINYL come in their places). In the Mini Player LOOP and SHUFFLE are removed too,
-   so the buttons stay close to PLAY: volume + previous on the left, next + FX on the right. */
+   SLOWED and SPEED UP stay in the FX box, but locked (see below). In the Mini Player they are removed (RADIO and VINYL come
+   in their places), and LOOP and SHUFFLE too, so the buttons stay close to PLAY: volume + previous on the left, next + FX on
+   the right. */
 .radio-mode #loop-btn,
 .radio-mode #shuffle-btn,
 .radio-mode #fav-btn,
-.radio-mode #ab-btn,
 .radio-mode #duration,
 .radio-mode #local-file-btn,
-.radio-mode #slow-btn,
-.radio-mode #speed-btn,
 .radio-mode #pip-fx-slow,
 .radio-mode #pip-fx-speed,
 .radio-mode #pip-loop-btn,
@@ -289,91 +292,75 @@ input[type=range]::-webkit-slider-thumb {
     display: none;
 }
 
-/* RADIO and VINYL (sound mode) take the places of SLOW and SPEED, so the effects stay 6 in radio mode. */
-#radio-fx-btn,
-#vinyl-fx-btn,
+/* Locked: a station has no speed (renderer.js, setRadioMode, sets disabled). A small lock after the name. */
+.fx-grid .fx-btn:disabled { opacity: 0.45; cursor: default; transform: none; }
+.fx-grid .fx-btn:disabled::after {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 9px;
+    margin-left: 4px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 9'%3E%3Cpath d='M1 4V3a3 3 0 016 0v1h1v5H0V4zm1.4 0h3.2V3a1.6 1.6 0 00-3.2 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* RADIO and VINYL (sound mode) take the places of SLOW and SPEED in the Mini Player. */
 #pip-fx-radio,
 #pip-fx-vinyl {
     display: none;
 }
 
-.radio-mode #radio-fx-btn,
-.radio-mode #vinyl-fx-btn,
 .radio-mode #pip-fx-radio,
 .radio-mode #pip-fx-vinyl {
     display: block;
 }
 
 .radio-mode .time-row { justify-content: center; }
-.radio-mode .main-btns { justify-content: center; gap: 18px; margin: 4px 0; }
-.radio-mode .play-shell { width: 48px; height: 48px; }
-.radio-mode #play-btn { width: 32px; height: 32px; font-size: 11px; }
-/* The volume row stays as in the normal mode: a box on each side of the slider. In the places of LOOP and SHUFFLE there are
-   MUTE (left, radio.js) and VOLUME UP (right, 100%). They look like the other small buttons (also in the RETRO and SOFT styles). */
-#radio-mute-btn,
-#radio-loud-btn {
-    display: none;
+.radio-mode .main-btns { justify-content: center; gap: 18px; }
+/* The speaker left of the volume slider (radio.js): mute. It looks like the other small buttons. */
+#radio-mute-btn {
+    display: flex;
     flex: none;
     width: 32px;
-    height: 31px;
+    height: 28px;
     align-items: center;
     justify-content: center;
     background: var(--light-bg);
-    border: var(--b2) solid var(--border-color);
-    border-radius: 6px;
-    padding: 5px;
+    border: none;
+    border-radius: 14px;
+    padding: 0;
     color: var(--text-color);
     cursor: pointer;
     -webkit-app-region: no-drag;
 }
 
-#radio-mute-btn svg,
-#radio-loud-btn svg {
+#radio-mute-btn svg {
     display: block;
     width: 16px;
     height: 16px;
 }
 
 #radio-mute-btn.muted { color: var(--heart-color); }
-.radio-mode #radio-mute-btn,
-.radio-mode #radio-loud-btn { display: flex; }
 
-/* The full bar only says LIVE: it cannot be moved. */
+/* A live station cannot be moved in, so there is no bar. Its room stays (the live spectrum is drawn there). */
 .radio-mode #progress-wrap,
 .radio-mode #pip-progress-bar {
-    pointer-events: none;
+    visibility: hidden;
 }
 
-/* A red dot that blinks in front of LIVE (main player and Mini Player). */
-.radio-mode #current-time::before,
-.radio-mode #pip-current-time::before {
-    content: '';
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-right: 4px;
-    vertical-align: 1px;
-    border-radius: 50%;
-    background: #ff4757;
-    animation: live-blink 1.2s ease-in-out infinite;
+/* A station has no time. The row keeps its room, so nothing jumps. */
+.radio-mode .time-row,
+.radio-mode .pip-time-row {
+    visibility: hidden;
 }
 
-@keyframes live-blink {
-    50% { opacity: 0.25; }
-}
-
-/* The station does not play: the red dot and the bars in the list freeze, the live spectrum and the waves of the pixel radio go away. */
-body:not(.radio-playing) #current-time::before,
-body:not(.radio-playing) #pip-current-time::before,
-body:not(.radio-playing) .radio-bars i {
-    animation-play-state: paused;
-}
+/* The station does not play: the live spectrum and the waves of the radio picture go away. */
 body:not(.radio-playing) .radio-spectrum,
 body:not(.radio-playing) .radio-wave {
     visibility: hidden;
 }
 
-/* The live spectrum (radio.js) takes the place of the wave picture while a station plays. */
+/* The live spectrum (radio.js): moving bars in the place of the progress bar while a station plays. */
 .radio-spectrum {
     display: none;
     position: absolute;
@@ -385,12 +372,11 @@ body:not(.radio-playing) .radio-wave {
     pointer-events: none;
 }
 
-[data-wave="on"] .radio-mode .radio-spectrum,
-[data-buttons="soft"] .radio-mode .radio-spectrum {
+/* "visible" is needed: the box around it is hidden in radio mode. */
+.radio-mode .radio-spectrum {
     display: block;
 }
 
-[data-wave="on"] .radio-mode .progress-wave,
-[data-buttons="soft"] .radio-mode .progress-wave {
-    display: none;
+body.radio-mode.radio-playing .radio-spectrum {
+    visibility: visible;
 }
