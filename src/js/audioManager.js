@@ -112,6 +112,8 @@ class AudioManager {
         this.gainNode.connect(this.outGain);
         this.outGain.connect(this.ctx.destination);
         this.tape = null; // for the scratch, see setScratch
+        this.tapeWanted = false;
+        this.held = false;
 
         // Reverb path (side path, comes after the equalizer and the retro mode):
         // retro shaper -> convolver -> reverbGain -> main volume
@@ -213,10 +215,12 @@ class AudioManager {
             if (!isActive()) return;
             // The noise of a retro mode runs only while the music plays.
             this._setNoiseOn(true);
+            this._tapeSend({ playing: true });
         });
         ['pause', 'ended'].forEach(name => audio.addEventListener(name, () => {
             if (!isActive()) return;
             this._setNoiseOn(false);
+            this._tapeSend({ playing: false });
             this._suspendSoon();
         }));
 
@@ -600,84 +604,53 @@ class AudioManager {
     // ---- Scratch (the record of the BASIC view, views.js) ----
     // The last seconds of the sound are kept. While the record is held, they are played back and forth with the speed
     // of the hand, with some crackle, in place of the song. ON only while the record can be seen.
+    // The sound work is done by TapeProcessor (end of this file) on the audio thread.
+    // Do not use createScriptProcessor for it: in this Electron it sometimes crashes the page.
     setScratch(on) {
-        if (on === !!this.tape) return;
+        if (on === this.tapeWanted) return;
+        this.tapeWanted = on;
         if (!on) {
             this.scratchRelease();
-            this.gainNode.disconnect(this.tape.node);
-            this.tape.node.disconnect();
-            this.tape.node.onaudioprocess = null;
+            if (!this.tape) return;
+            this._tapeSend({ stop: true });
+            this.gainNode.disconnect(this.tape);
+            this.tape.disconnect();
             this.tape = null;
             return;
         }
-        // ScriptProcessor is old, but it needs no extra file and it is light enough for this.
-        const node = this.ctx.createScriptProcessor(1024, 2, 2);
-        const size = Math.round(this.ctx.sampleRate * 6);
-        this.tape = { node, left: new Float32Array(size), right: new Float32Array(size), write: 0, held: false, start: 0, pos: 0, target: 0 };
-        node.onaudioprocess = (e) => this._runTape(e);
-        this.gainNode.connect(node);
-        node.connect(this.ctx.destination);
+        // The audio thread loads this same file, only once.
+        this.tapeReady = this.tapeReady || this.ctx.audioWorklet.addModule('src/js/audioManager.js');
+        this.tapeReady.then(() => {
+            if (!this.tapeWanted || this.tape) return;
+            this.tape = new AudioWorkletNode(this.ctx, 'tape', { outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' });
+            this.gainNode.connect(this.tape);
+            this.tape.connect(this.ctx.destination);
+            this._tapeSend({ playing: !this.audio.paused });
+        }).catch(error => console.error('Scratch:', error));
     }
 
-    _runTape(e) {
-        const t = this.tape;
-        if (!t) return;
-        const inLeft = e.inputBuffer.getChannelData(0);
-        const inRight = e.inputBuffer.getChannelData(1);
-        const outLeft = e.outputBuffer.getChannelData(0);
-        const outRight = e.outputBuffer.getChannelData(1);
-        const size = t.left.length;
-        if (!t.held) {
-            outLeft.fill(0);
-            outRight.fill(0);
-            if (this.audio.paused) return; // silence must not push the song out of the memory
-            for (let i = 0; i < inLeft.length; i++) {
-                t.left[t.write % size] = inLeft[i];
-                t.right[t.write % size] = inRight[i];
-                t.write++;
-            }
-            return;
-        }
-        const volume = this.gainNode.gain.value;
-        for (let i = 0; i < outLeft.length; i++) {
-            const step = (t.target - t.pos) * 0.0009; // follows the hand, without jumps
-            t.pos += step;
-            const speed = Math.abs(step); // 1 = the normal speed of the song
-            const whole = Math.floor(t.pos);
-            const part = t.pos - whole;
-            const a = whole % size;
-            const b = (whole + 1) % size;
-            const level = Math.min(1, speed * 2); // a record that does not move is silent
-            const tick = Math.random() < 0.002 ? 0.3 : 0.02; // crackle: a soft hiss and some sharp ticks
-            const crackle = (Math.random() * 2 - 1) * tick * Math.min(1, speed) * volume;
-            outLeft[i] = (t.left[a] + (t.left[b] - t.left[a]) * part) * level + crackle;
-            outRight[i] = (t.right[a] + (t.right[b] - t.right[a]) * part) * level + crackle;
-        }
+    _tapeSend(message) {
+        if (this.tape) this.tape.port.postMessage(message);
     }
 
     scratchGrab() {
-        const t = this.tape;
-        if (!t || t.held) return;
+        if (!this.tape || this.held) return;
+        this.held = true;
         clearTimeout(this.suspendTimeout);
         this.ctx.resume().catch(() => {});
-        // Start one second back, so the hand can also go forward.
-        t.start = t.pos = t.target = Math.max(0, t.write - this.ctx.sampleRate);
-        t.held = true;
+        this._tapeSend({ grab: true, volume: this.gainNode.gain.value });
         this.outGain.gain.value = 0;
     }
 
     // seconds = how far the record was turned since it was grabbed (minus = back).
     scratchMove(seconds) {
-        const t = this.tape;
-        if (!t || !t.held) return;
-        const oldest = Math.max(0, t.write - t.left.length + 1);
-        const newest = Math.max(oldest, t.write - 2);
-        t.target = Math.min(newest, Math.max(oldest, t.start + seconds * this.ctx.sampleRate));
+        if (this.held) this._tapeSend({ move: seconds, volume: this.gainNode.gain.value });
     }
 
     scratchRelease() {
-        if (!this.tape || !this.tape.held) return;
-        this.tape.held = false;
+        if (!this.held) return;
+        this.held = false;
+        this._tapeSend({ release: true });
         this.outGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.02);
         if (this.audio.paused) this._suspendSoon();
     }
@@ -750,4 +723,70 @@ class AudioManager {
     }
 }
 
-module.exports = AudioManager;
+// The audio thread also loads this file (see setScratch), there registerProcessor exists.
+if (typeof registerProcessor === 'function') {
+    // Keeps the last 6 seconds of the sound and plays them with the speed of the hand.
+    class TapeProcessor extends AudioWorkletProcessor {
+        constructor() {
+            super();
+            this.left = new Float32Array(sampleRate * 6);
+            this.right = new Float32Array(sampleRate * 6);
+            this.write = 0;
+            this.alive = true;
+            this.playing = false;
+            this.held = false;
+            this.port.onmessage = ({ data }) => {
+                if ('playing' in data) this.playing = data.playing;
+                if ('volume' in data) this.volume = data.volume;
+                if (data.stop) this.alive = false;
+                if (data.release) this.held = false;
+                if (data.grab) {
+                    // Start one second back, so the hand can also go forward.
+                    this.start = this.pos = this.target = Math.max(0, this.write - sampleRate);
+                    this.held = true;
+                }
+                if ('move' in data && this.held) {
+                    const oldest = Math.max(0, this.write - this.left.length + 1);
+                    const newest = Math.max(oldest, this.write - 2);
+                    this.target = Math.min(newest, Math.max(oldest, this.start + data.move * sampleRate));
+                }
+            };
+        }
+
+        // Called for every 128 samples. The output is silent until the record is held.
+        process([input], [output]) {
+            const size = this.left.length;
+            if (!this.held) {
+                // Silence of a paused song must not push the song out of the memory.
+                if (this.playing && input.length) {
+                    const right = input[1] || input[0];
+                    for (let i = 0; i < right.length; i++) {
+                        this.left[this.write % size] = input[0][i];
+                        this.right[this.write % size] = right[i];
+                        this.write++;
+                    }
+                }
+                return this.alive;
+            }
+            const [outLeft, outRight] = output;
+            for (let i = 0; i < outLeft.length; i++) {
+                const step = (this.target - this.pos) * 0.0009; // follows the hand, without jumps
+                this.pos += step;
+                const speed = Math.abs(step); // 1 = the normal speed of the song
+                const whole = Math.floor(this.pos);
+                const part = this.pos - whole;
+                const a = whole % size;
+                const b = (whole + 1) % size;
+                const level = Math.min(1, speed * 2); // a record that does not move is silent
+                const tick = Math.random() < 0.002 ? 0.3 : 0.02; // crackle: a soft hiss and some sharp ticks
+                const crackle = (Math.random() * 2 - 1) * tick * Math.min(1, speed) * this.volume;
+                outLeft[i] = (this.left[a] + (this.left[b] - this.left[a]) * part) * level + crackle;
+                outRight[i] = (this.right[a] + (this.right[b] - this.right[a]) * part) * level + crackle;
+            }
+            return this.alive;
+        }
+    }
+    registerProcessor('tape', TapeProcessor);
+} else {
+    module.exports = AudioManager;
+}
