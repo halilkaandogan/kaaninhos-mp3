@@ -99,7 +99,7 @@ async function syncPipTrackInfo(track) {
     el.pipAmbientGlow.onerror = () => fallbackYtThumb(el.pipAmbientGlow);
     el.pipAmbientGlow.src = coverUrl;
     el.pipSongTitle.innerText = track.title || "kaaninho's mp3";
-    el.pipSongArtist.innerText = (track.type === 'youtube' ? 'YouTube Music' : track.type === 'radio' ? 'Live Radio' : 'Local Audio');
+    el.pipSongArtist.innerText = (track.type === 'youtube' ? 'YouTube Music' : track.type === 'radio' ? radioSong || 'Live Radio' : 'Local Audio');
     updatePipPlayIcon(player.isPlaying);
     checkFavStatus();
     syncPipFxStatus();
