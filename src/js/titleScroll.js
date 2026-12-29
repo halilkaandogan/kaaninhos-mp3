@@ -1,20 +1,20 @@
 // titleScroll.js = a name that does not fit slides to the left and comes again from the right.
-// Always: the title and the name of the open playlist. Only under the mouse: the Mini Player name (it stays
-// on top of other apps, so it should cost no CPU there) and list rows and cards. SONG NAME SCROLL = NO cuts
-// every name with "...".
+// Always: the title, the song name of a radio station and the name of the open playlist (while its panel is
+// open). Only under the mouse: the Mini Player name (it stays on top of other apps, so it should cost no CPU
+// there) and list rows and cards. SONG NAME SCROLL = OFF cuts every name with "...".
 // The other files only change the text, this file sees it by itself.
 
 const SCROLL_SPEED = 30; // pixels per second
 const SCROLL_STORAGE_KEY = 'pixel_title_scroll';
 
 // The names that are watched for a new text or size.
-const scrollTitles = ['song-title', 'pip-song-title', 'current-playlist-title'].map(id => document.getElementById(id));
+const scrollTitles = ['song-title', 'song-artist', 'pip-song-title', 'current-playlist-title'].map(id => document.getElementById(id));
 // Rows and cards of the lists, and the name inside them.
 const SCROLL_ROWS = '.fav-item, .yt-item, .playlist-card, .import-log-item';
 const SCROLL_ROW_NAMES = '.row-title, .yt-meta-title, .playlist-card-title, .import-log-name';
 
 const scrollButtons = document.querySelectorAll('#title-scroll-choice button');
-let scrollOn = localStorage.getItem(SCROLL_STORAGE_KEY) !== 'off'; // YES at the first start
+let scrollOn = localStorage.getItem(SCROLL_STORAGE_KEY) !== 'off'; // ON at the first start
 let hoveredName = null; // the name of the list row under the mouse
 
 function stopScroll(title) {
@@ -34,6 +34,8 @@ function startScroll(title) {
     const text = title.scrollWidth;
     if (!scrollOn || !box || text <= box) return;
     if (title === pipTitle && !miniPlayer.matches(':hover')) return;
+    if (title.id === 'song-artist' && !isRadio()) return; // only the song name of a station slides there
+    if (title.id === 'current-playlist-title' && !listPanel.classList.contains('active')) return; // panel closed
 
     // A second copy of the name follows the first one after a gap (CSS: [data-loop]::after). When the copy is where
     // the name was at the start, the animation begins again, so no jump is seen.
@@ -49,6 +51,11 @@ function startScroll(title) {
     });
     if (title === songTitle && clearShown()) title.scrollAnimation.pause();
 }
+
+// The name of the open list only slides while its panel is open, so a closed panel costs no CPU.
+const listPanel = document.getElementById('playlist-sidebar');
+new MutationObserver(() => startScroll(document.getElementById('current-playlist-title')))
+    .observe(listPanel, { attributeFilter: ['class'] });
 
 // The main title stands still while the × (clear the song) is shown: the mouse is over the title box.
 const songTitle = document.getElementById('song-title');
