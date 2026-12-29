@@ -1,0 +1,8 @@
+kaaninho's mp3 includes yt-dlp.exe, version 2026.08.19.233000 (https://github.com/yt-dlp/yt-dlp).
+
+The code of yt-dlp is under the Unlicense. The .exe file has code from other projects in it,
+so the file as a whole is under the GNU General Public License, version 3 or later.
+
+The license text:            GPL-3.0.txt
+The parts inside the file:   yt-dlp-third-party.txt
+The source of this version:  https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/tag/2026.08.19.233000
