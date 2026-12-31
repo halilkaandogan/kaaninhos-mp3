@@ -16,10 +16,11 @@
 
 ## Why should you use kaaninho's mp3?
 
-**No ads. No account. No login.**
-**Just open the app and listen to your songs.**
-
-kaaninho's mp3 is a small music player for YouTube, live radio and your own MP3 files. It takes little room on the screen, and its Mini Player can stay on top of your game or your work.
+- **No ads, no account, no login.** Just open the app and listen to your songs.
+- **Everything in one place:** YouTube, live radio and your own MP3 files.
+- **Bring your playlists:** paste a Spotify or YouTube Music link.
+- **Make it sound your way:** Slowed, Reverb, Bass, 8D and an equalizer.
+- **Stays out of your way:** a small window, media keys, and a Mini Player that can stay on top of your game or your work.
 
 ## Features
 
@@ -176,10 +177,6 @@ A red dot tells you when there is a new version of the app.
 
 </details>
 
-### What you will not find
-
-No ads · No account · No login
-
 ## Download
 
 There is nothing to install. Download the `.exe` file from the **[Releases](https://github.com/halilkaandogan/kaaninhos-mp3/releases/latest)** page and double-click it. The ready-made app works on Windows.
@@ -245,32 +242,24 @@ The app saves everything on your computer, in `%APPDATA%\kaaninhos-mp3`: `playli
 
 ## FAQ
 
-**Is it free? Can I use it?**
-Yes. It is free and open source (MIT). It is one `.exe` for Windows, with nothing to install and no account.
-
-**Why not just use a browser tab?**
-It is a small player that stays out of your way: a Mini Player, a taskbar widget, media keys, your own playlists and effects.
-
-**How do I pause the music while I play a game?**
-Press `Alt + P`, you do not have to leave the game. `Alt + Left` and `Alt + Right` change the song, `Alt + +` and `Alt + -` change the volume.
-
-**Can I bring my Spotify playlists?**
-Yes, paste the link of a public playlist. The songs play from their closest match on YouTube, not from Spotify.
-
-**Does it have Slowed and Reverb?**
-Yes, and also Speed Up, Bass, 8D, Muffled, Vinyl, Radio and Club. You can set how strong each effect is and use the equalizer. You can even start a party: turn on Club and Bass.
-
-**Does it work without internet?**
-Songs from your computer do. YouTube and the radio need internet.
-
-**Can it download songs?**
-No. It only plays them.
-
-**What comes next?**
-There is no fixed plan. A mobile version may come one day, but it is not a promise. Your ideas and bug reports help to choose, and a red dot in the app tells you when a new version is out.
-
-**Where can I send an idea or report a bug?**
-[Open an issue](https://github.com/halilkaandogan/kaaninhos-mp3/issues) or write to halilkaandogan@hotmail.com.
+- **Is it free? Can I use it?**<br>
+  Yes. It is free and open source (MIT). It is one `.exe` for Windows, with nothing to install and no account.
+- **Why not just use a browser tab?**<br>
+  It is a small player that stays out of your way: a Mini Player, a taskbar widget, media keys, your own playlists and effects.
+- **How do I pause the music while I play a game?**<br>
+  Press `Alt + P`, you do not have to leave the game. `Alt + Left` and `Alt + Right` change the song, `Alt + +` and `Alt + -` change the volume.
+- **Can I bring my Spotify playlists?**<br>
+  Yes, paste the link of a public playlist. The songs play from their closest match on YouTube, not from Spotify.
+- **Does it have Slowed and Reverb?**<br>
+  Yes, and also Speed Up, Bass, 8D, Muffled, Vinyl, Radio and Club. You can set how strong each effect is and use the equalizer. You can even start a party: turn on Club and Bass.
+- **Does it work without internet?**<br>
+  Songs from your computer do. YouTube and the radio need internet.
+- **Can it download songs?**<br>
+  No. It only plays them.
+- **What comes next?**<br>
+  There is no fixed plan. A mobile version may come one day, but it is not a promise. Your ideas and bug reports help to choose, and a red dot in the app tells you when a new version is out.
+- **Where can I send an idea or report a bug?**<br>
+  [Open an issue](https://github.com/halilkaandogan/kaaninhos-mp3/issues) or write to halilkaandogan@hotmail.com.
 
 ## Notice
 
