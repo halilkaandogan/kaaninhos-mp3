@@ -627,6 +627,9 @@ function sendDiscordSong() {
   const page = 'https://github.com/' + REPO;
   const activity = song ? {
     type: 2, // 2 = "Listening to"
+    // The member list shows the song name, not the app name: it is the first line (2), but the second one (1)
+    // for a radio song, because a station sends "Artist - Song".
+    status_display_type: song.songBelow ? 1 : 2,
     details: song.details.slice(0, 128).padEnd(2, '\u200b'), // Discord wants 2 letters or more
     state: song.state ? song.state.slice(0, 128).padEnd(2, '\u200b') : undefined,
     // start + end = a time bar. Radio has only a start: how long the app is open.
@@ -664,6 +667,7 @@ function setDiscordSong(state) {
     song = {
       details: cut > 0 ? name.slice(0, cut) : name,
       state: cut > 0 ? name.slice(cut + 3) : radio ? '📻 Live radio' : '',
+      songBelow: radio && cut > 0, // a station sends "Artist - Song"
       station,
       radio,
       image: discordImage(state.art),
