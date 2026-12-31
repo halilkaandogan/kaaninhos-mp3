@@ -2,7 +2,7 @@
   <img src="assets/icon.png" alt="kaaninho's mp3 logo" width="110" style="border-radius: 22px;">
 
   <h1>kaaninho's mp3</h1>
-  <p><b>Your music in one tiny player: a record, or a click wheel.</b></p>
+  <p><b>Your music in one tiny player: YouTube, radio and your own files.</b></p>
 
   [![Download](https://img.shields.io/badge/Download-.exe-success?style=for-the-badge&logo=windows)](https://github.com/halilkaandogan/kaaninhos-mp3/releases/latest)
   ![Electron](https://img.shields.io/badge/Electron-191970?style=for-the-badge&logo=Electron&logoColor=white)
@@ -68,7 +68,7 @@ A small music player with a screen and a round wheel.
 - Put songs in the queue (UP NEXT). You can save the queue as a new playlist.
 - Search inside a playlist, shuffle it, and repeat one song one more time or again and again.
 - Every playlist is a cover card: a collage of its songs, or a picture you choose.
-- Import a playlist from Spotify or YouTube Music. A Spotify link takes the first 100 songs.
+- Import a playlist from Spotify or YouTube Music. It runs in the background: you can keep listening, pause it, or paste more links.
 - The app remembers your last song. Without internet, a song from your computer plays.
 
 <div align="center">
@@ -146,6 +146,16 @@ These keys also work while another app or a game is open.
 <br>
 
 Turn on DISCORD STATUS (settings > APP) and your profile says "Listening to kaaninho's mp3", with the song, its cover and a time bar. It is off at the start. When it is on, other people can see which song you play. It works while the Discord desktop app is open.
+
+The card on your profile looks like Spotify's: the song name with the artist under it. The member list shows the song name.
+
+> **Tip:** name your songs `Song name - Artist` to get this. Songs imported from Spotify already are. You can rename a song with the pencil button in a playlist.
+
+> **Fun fact:** you can rename a song to anything you like, and Discord shows it. What you write there is your own responsibility, and Discord's rules apply.
+
+<div align="center">
+  <img src="assets/features/discord.png" alt="Discord profile card and member list while a song plays" width="800">
+</div>
 
 </details>
 
@@ -233,15 +243,40 @@ The app saves everything on your computer, in `%APPDATA%\kaaninhos-mp3`: `playli
 
 </details>
 
+## FAQ
+
+**Is it free? Can I use it?**
+Yes. It is free and open source (MIT). It is one `.exe` for Windows, with nothing to install and no account.
+
+**Why not just use a browser tab?**
+It is a small player that stays out of your way: a Mini Player, a taskbar widget, media keys, your own playlists and effects.
+
+**How do I pause the music while I play a game?**
+Press `Alt + P`, you do not have to leave the game. `Alt + Left` and `Alt + Right` change the song, `Alt + +` and `Alt + -` change the volume.
+
+**Can I bring my Spotify playlists?**
+Yes, paste the link of a public playlist. The songs play from their closest match on YouTube, not from Spotify.
+
+**Does it have Slowed and Reverb?**
+Yes, and also Speed Up, Bass, 8D, Muffled, Vinyl, Radio and Club. You can set how strong each effect is and use the equalizer. You can even start a party: turn on Club and Bass.
+
+**Does it work without internet?**
+Songs from your computer do. YouTube and the radio need internet.
+
+**Can it download songs?**
+No. It only plays them.
+
+**What comes next?**
+There is no fixed plan. A mobile version may come one day, but it is not a promise. Your ideas and bug reports help to choose, and a red dot in the app tells you when a new version is out.
+
+**Where can I send an idea or report a bug?**
+[Open an issue](https://github.com/halilkaandogan/kaaninhos-mp3/issues) or write to halilkaandogan@hotmail.com.
+
 ## Notice
 
-kaaninho's mp3 is a hobby project. It is not affiliated with or endorsed by Spotify, YouTube, YouTube Music or Discord. These names belong to their owners. The app does not host, store or sell any music.
+kaaninho's mp3 is a hobby project. It is not affiliated with or endorsed by Spotify, YouTube or Discord, and these names belong to their owners. It does not host, store or sell any music: YouTube songs are played with yt-dlp, and the radio plays public live streams (some are run by third parties). The terms of YouTube and your local copyright laws may limit this, so play only what you are allowed to. You are responsible for how you use the app.
 
-The radio list only has links to public live streams that the stations offer for free. The app plays them directly from the station, it does not record, copy or re-send them. Some of the streams are run by third parties, not by the owners of the music or the brands they play. The names belong to their owners.
-
-The app gets the audio of YouTube songs with yt-dlp. The Terms of Service of YouTube limit how its content may be used, and copyright laws are not the same in every country. Use the app only for music that you are allowed to play this way. You are responsible for how you use it.
-
-**Copyright requests:** if you own a station, a song or any other right, and you want something removed from this project, please open an issue or write to halilkaandogan@hotmail.com.
+**Copyright requests:** to have something removed, open an issue or write to halilkaandogan@hotmail.com.
 
 ## Third-party software
 
