@@ -184,9 +184,9 @@ const mp3VolumeOpen = () => !mp3VolumeBox.classList.contains('hidden');
 const songCount = list => list.length + (list.length === 1 ? ' song' : ' songs');
 
 // A song name is usually "Name - Artist": two lines, like on a small player.
-function songEntry(track, play) {
+function songEntry(track, list, play) {
     const at = track.title.indexOf(' - ');
-    const playing = !!currentTrackData && currentTrackData.url === track.url;
+    const playing = isPlayingTrack(track, list);
     return {
         name: at === -1 ? track.title : track.title.slice(0, at),
         sub: at === -1 ? '' : track.title.slice(at + 3),
@@ -244,8 +244,8 @@ function openMp3Add(track) {
     showMp3Screen('add');
 }
 
-function addFromMp3(playlistId) {
-    playlistMgr.addTo(playlistId, { ...mp3AddTrack }); // a copy: a rename in one list does not rename it in the others
+function addFromMp3(playlistId, again = false) {
+    playlistMgr.addTo(playlistId, { ...mp3AddTrack }, true, again); // a copy: a rename in one list does not rename it in the others
     checkFavStatus();
     drawMp3Menu(); // the ✓ shows that it is there
 }
@@ -261,10 +261,13 @@ function mp3Entries() {
         return rows;
     }
     if (mp3Screen === 'add') {
-        const rows = playlistMgr.getAllPlaylists().map(p => ({
-            name: p.name, sub: songCount(p.tracks), mark: p.tracks.some(t => t.url === mp3AddTrack.url) ? '✓' : '+',
-            pick: () => { if (!p.tracks.some(t => t.url === mp3AddTrack.url)) askToAdd("Add to '" + p.name + "'?", () => addFromMp3(p.id)); }
-        }));
+        const rows = playlistMgr.getAllPlaylists().map(p => {
+            const there = p.tracks.some(t => t.url === mp3AddTrack.url);
+            return {
+                name: p.name, sub: songCount(p.tracks), mark: there ? '✓' : '+',
+                pick: () => askForList(p.name, there, () => addFromMp3(p.id, there))
+            };
+        });
         rows.push({
             name: 'New Playlist', mark: '+',
             pick: () => askToAdd('Add to a new playlist?', () => addFromMp3(playlistMgr.createPlaylist('My List ' + (playlistMgr.getAllPlaylists().length + 1))))
@@ -272,13 +275,14 @@ function mp3Entries() {
         return rows;
     }
     if (mp3Screen === 'songs') {
-        return (playlistMgr.getPlaylist(mp3ListId) || { tracks: [] }).tracks.map(track => songEntry(track, () => playTrack(track, mp3ListId)));
+        const list = (playlistMgr.getPlaylist(mp3ListId) || { tracks: [] }).tracks;
+        return list.map(track => songEntry(track, list, () => playTrack(track, mp3ListId)));
     }
     if (mp3Screen === 'queue') {
-        return queue.map((track, i) => songEntry(track, () => { queue.splice(i, 1); renderQueue(); playTrack(track, null, true); }));
+        return queue.map((track, i) => songEntry(track, queue, () => { queue.splice(i, 1); renderQueue(); playTrack(track, null, true); }));
     }
     if (mp3Screen === 'stations') {
-        const rows = loadStations().map(station => songEntry({ title: station.name, url: station.url }, () => playStation(station)));
+        const rows = loadStations().map(station => songEntry({ title: station.name, url: station.url }, [], () => playStation(station)));
         rows.push({ name: 'Edit Stations', mark: '›', pick: () => openMp3Panel('radio-toggle-btn') });
         return rows;
     }

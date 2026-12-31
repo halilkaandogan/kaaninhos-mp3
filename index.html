@@ -579,42 +579,52 @@ and the width of progress bars.
         <div class="custom-modal-content import-modal-content">
             <div class="import-modal-header">
                 <span class="import-modal-title">IMPORT PLAYLIST</span>
-                <button id="import-close-btn" class="import-close-x">&times;</button>
+                <button id="import-min-btn" class="import-close-x" title="Keep importing in the background" style="display: none;">&minus;</button>
+                <button id="import-close-btn" class="import-close-x" title="Stop and close">&times;</button>
             </div>
 
             <!-- Step 1: platform badges, link input, error text and the IMPORT button. -->
             <div id="import-step-1" class="import-step">
                 <div class="import-platform-icons">
-                    <div class="import-platform-badge">
+                    <button class="import-platform-badge" data-platform="spotify" title="How it works">
                         <span class="import-platform-icon">🟢</span>
                         <span>SPOTIFY</span>
-                    </div>
-                    <div class="import-platform-badge">
+                    </button>
+                    <button class="import-platform-badge" data-platform="youtube" title="How it works">
                         <span class="import-platform-icon">🔴</span>
                         <span>YT MUSIC</span>
-                    </div>
+                    </button>
                 </div>
+                <div id="import-info" class="import-info" style="display: none;"></div>
                 <input type="text" id="import-url-input" class="import-url-input" placeholder="PASTE PLAYLIST LINK" spellcheck="false" />
-                <div class="import-note">SPOTIFY LINK: FIRST 100 SONGS.</div>
                 <div id="import-error-msg" class="import-error-msg" style="display: none;"></div>
                 <button id="import-start-btn" class="import-action-btn">IMPORT</button>
             </div>
 
-            <!-- Step 2: progress text, bar, stats and log. CANCEL shows while importing, DONE shows when finished. -->
+            <!-- Step 2: progress text, bar, stats and log. At the end: the missing songs (if any) and DONE. -->
             <div id="import-step-2" class="import-step" style="display: none;">
                 <div class="import-status-area">
+                    <!-- One tab for every pasted link, and + to paste one more. -->
+                    <div class="import-tab-row">
+                        <div class="import-tabs" id="import-tabs"></div>
+                        <button id="import-more-btn" class="import-add-tab" title="Add another link">+</button>
+                    </div>
                     <div class="import-progress-label" id="import-progress-label">Fetching playlist...</div>
                     <div class="import-progress-bar-wrap">
                         <div class="import-progress-bar-fill" id="import-progress-fill" style="width: 0%"></div>
                     </div>
-                    <div class="import-stats" id="import-stats"></div>
+                    <div class="import-stats">
+                        <button id="import-all-btn" class="import-filter" style="display: none;"></button>
+                        <button id="import-failed-btn" class="import-filter" style="display: none;"></button>
+                        <span id="import-stats"></span>
+                    </div>
                     <div class="import-log" id="import-log"></div>
                 </div>
                 <div class="import-buttons">
                     <button id="import-pause-btn" class="import-action-btn" style="display: none;">PAUSE</button>
-                    <button id="import-cancel-btn" class="import-action-btn import-cancel-btn" style="display: none;">CANCEL</button>
+                    <button id="import-stop-btn" class="import-action-btn import-stop-btn" style="display: none;">FINISH</button>
+                    <button id="import-done-btn" class="import-action-btn" style="display: none;">DONE</button>
                 </div>
-                <button id="import-done-btn" class="import-action-btn" style="display: none;">DONE</button>
             </div>
         </div>
     </div>

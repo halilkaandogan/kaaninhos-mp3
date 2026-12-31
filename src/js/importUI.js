@@ -1,47 +1,162 @@
 // importUI.js = the IMPORT popup (Spotify / YouTube Music), opened from the playlist grid.
 // main.js and playlistImporter.js do the real work. Loaded after renderer.js and uses its names.
+// Every pasted link is a 'job' with its own tab: one runs, the next ones wait. A job can be paused,
+// then the next one runs. RESUME on a job pauses the one that runs.
+// An import goes on while the popup is hidden (−, or a click outside). × stops everything.
+// importPercent (playlistsUI.js) is not null while a job runs.
 
-// importCancelled = user pressed cancel/close. The loops below check it and stop.
-let importCancelled = false;
+// The links of this round: { url, platform, state: 'waiting' | 'running' | 'paused' | 'done', started,
+// stopped, listId, name, label, percent, stats, added, failed, onlyFailed, log }
+// The loops of a stopped job (FINISH, REMOVE, ×) leave without a word.
+// failed = songs that were not found.
+let importJobs = [];
+let importShown = null; // the job whose tab is open
 
-// PAUSE: no new song is searched or added until RESUME (or CANCEL).
-const importPauseBtn = document.getElementById('import-pause-btn');
-let importPaused = false;
-let labelBeforePause = '';
+const runningImport = () => importJobs.find(job => job.state === 'running');
+const importsOpen = () => importJobs.some(job => job.state !== 'done'); // something is not over
 
-async function waitWhilePaused() {
-    while (importPaused && !importCancelled) await new Promise(r => setTimeout(r, 200));
-}
-
-importPauseBtn.onclick = () => {
-    importPaused = !importPaused;
-    importPauseBtn.innerText = importPaused ? 'RESUME' : 'PAUSE';
-    if (importPaused) labelBeforePause = el.importProgressLabel.innerText;
-    el.importProgressLabel.innerText = importPaused ? 'Paused.' : labelBeforePause;
+// ---- The popup ----
+// What happens with a link of each service.
+const IMPORT_INFO = {
+    spotify: 'Spotify gives no music.\nThe closest match on YouTube is added.\nSome songs can be another version.\nThe playlist must be public.',
+    youtube: 'Paste a public or unlisted playlist link.'
 };
+const importBadges = [...document.querySelectorAll('.import-platform-badge')];
 
-function openImportModal() {
-    el.importModal.classList.remove('hidden');
+// platform = null closes the box.
+function showImportInfo(platform) {
+    el.importInfo.innerText = IMPORT_INFO[platform] || '';
+    el.importInfo.style.display = platform ? '' : 'none';
+    importBadges.forEach(badge => badge.classList.toggle('selected', badge.dataset.platform === platform));
+}
+// A second click on the same one closes it.
+importBadges.forEach(badge => {
+    badge.onclick = () => showImportInfo(badge.classList.contains('selected') ? null : badge.dataset.platform);
+});
+
+// Step 1 (paste a link). While a job runs, the link goes to the waiting line.
+function showImportLink() {
+    const running = importsOpen();
     el.importStep1.style.display = 'flex';
     el.importStep2.style.display = 'none';
+    el.importMinBtn.style.display = running ? '' : 'none';
+    el.importStartBtn.innerText = running ? 'ADD TO QUEUE' : 'IMPORT';
     if (el.importErrorMsg) {
         el.importErrorMsg.style.display = 'none';
         el.importErrorMsg.innerText = '';
     }
     el.importUrlInput.value = '';
+    showImportInfo(null);
     el.importUrlInput.focus();
 }
 
-function closeImportModal() {
-    el.importModal.classList.add('hidden');
-    importCancelled = true;
-    ipcRenderer.send('import-cancel');
+// Step 2 (progress and results).
+function showImportProgress() {
+    el.importStep1.style.display = 'none';
+    el.importStep2.style.display = 'flex';
+    drawImport();
+    el.importLog.scrollTop = el.importLog.scrollHeight; // a hidden box does not scroll
 }
 
+// Only real changes are written: a text that is replaced under the mouse can eat the click.
+const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
+function drawImportTabs() {
+    const tabs = el.importTabs;
+    while (tabs.children.length < importJobs.length) {
+        const tab = document.createElement('button');
+        tab.className = 'import-tab';
+        tab.append(document.createElement('b'), document.createElement('small'));
+        tabs.appendChild(tab);
+    }
+    while (tabs.children.length > importJobs.length) tabs.lastChild.remove();
+    importJobs.forEach((job, i) => {
+        const tab = tabs.children[i];
+        const state = { waiting: 'waiting', running: job.percent + '%', paused: 'paused', done: job.listId ? '✓' : '✗' }[job.state];
+        setText(tab.children[0], job.name || '#' + (i + 1));
+        setText(tab.children[1], state);
+        tab.classList.toggle('selected', job === importShown);
+        tab.onclick = () => { importShown = job; drawImport(); };
+    });
+}
+
+// Step 2 shows the job of the open tab.
+function drawImport() {
+    const job = importShown;
+    if (!job) return;
+    drawImportTabs();
+    const open = importsOpen();
+    const paused = job.state === 'paused';
+    setText(el.importProgressLabel, paused ? 'Paused.' : job.label);
+    el.importProgressFill.style.width = job.percent + '%';
+    // 'N added' and 'N failed' are buttons: the whole log, or only the songs that did not get in.
+    const onlyFailed = job.onlyFailed && job.failed > 0;
+    const stats = paused ? job.stats.split(' \u00B7 ')[0] : job.stats; // no time left while it stands
+    el.importStats.innerText = [stats, onlyFailed ? 'click a song to search it' : ''].filter(Boolean).join('\n');
+    el.importAllBtn.style.display = el.importFailedBtn.style.display = job.listId ? '' : 'none';
+    setText(el.importAllBtn, job.added + ' added');
+    setText(el.importFailedBtn, job.failed + ' failed');
+    el.importFailedBtn.disabled = !job.failed;
+    el.importAllBtn.classList.toggle('selected', !onlyFailed);
+    el.importFailedBtn.classList.toggle('selected', onlyFailed);
+    if (el.importLog.firstChild !== job.log) {
+        el.importLog.replaceChildren(job.log);
+        el.importLog.scrollTop = el.importLog.scrollHeight;
+    }
+    el.importLog.classList.toggle('only-failed', onlyFailed);
+    // A finished tab can be closed when there are others (one alone has DONE).
+    const finished = job.state === 'done';
+    el.importPauseBtn.style.display = finished ? 'none' : '';
+    el.importStopBtn.style.display = finished && importJobs.length < 2 ? 'none' : '';
+    setText(el.importPauseBtn, paused ? 'RESUME' : 'PAUSE');
+    setText(el.importStopBtn, finished ? 'CLOSE TAB' : job.listId ? 'FINISH' : 'REMOVE');
+    el.importStopBtn.classList.toggle('import-stop-btn', !finished); // red only when it stops something
+    // Tabs with + (one more link). Nothing of this is needed for one finished link.
+    el.importTabs.parentElement.style.display = open || importJobs.length > 1 ? '' : 'none';
+    el.importMoreBtn.style.display = open ? '' : 'none';
+    el.importDoneBtn.style.display = open ? 'none' : '';
+    el.importMinBtn.style.display = open ? '' : 'none';
+}
+
+// Something of this job changed.
+function updateImport(job) {
+    if (job === importShown) drawImport();
+    else drawImportTabs();
+}
+
+function openImportModal() {
+    el.importModal.classList.remove('hidden');
+    // A round that is not over, or one with missing songs, is shown again (until DONE or ×).
+    if (importsOpen() || importJobs.some(job => job.failed)) return showImportProgress();
+    importJobs = [];
+    importShown = null;
+    showImportLink();
+}
+
+// × and DONE: stops everything and forgets the round. The songs that are already in a list stay.
+// From the 'add link' step × only goes back to the progress.
+function closeImportModal() {
+    const open = importsOpen();
+    if (open && el.importStep1.style.display !== 'none') return showImportProgress();
+    el.importModal.classList.add('hidden');
+    importJobs.forEach(job => { job.stopped = true; });
+    importJobs = [];
+    importShown = null;
+    if (!open) return;
+    importPercent = null;
+    ipcRenderer.send('import-cancel');
+    playlistMgr.save();
+    renderPlaylistsGrid();
+}
+
+el.importMoreBtn.onclick = showImportLink;
 el.importCloseBtn.onclick = closeImportModal;
+el.importMinBtn.onclick = () => el.importModal.classList.add('hidden');
 
 el.importUrlInput.oninput = () => {
     if (el.importErrorMsg) el.importErrorMsg.style.display = 'none';
+    // A Spotify link is pasted: say at once that the songs come from YouTube.
+    if (/open\.spotify\.com/i.test(el.importUrlInput.value)) showImportInfo('spotify');
 };
 
 el.importUrlInput.onkeydown = (e) => {
@@ -54,25 +169,66 @@ el.importDoneBtn.onclick = () => {
     renderPlaylistsGrid();
 };
 
-el.importCancelBtn.onclick = () => {
-    importCancelled = true;
-    el.importCancelBtn.style.display = 'none';
-    importPauseBtn.style.display = 'none';
-    ipcRenderer.send('import-cancel');
+// FINISH: this job ends with the songs it has. REMOVE: a link without a list is taken out.
+// CLOSE TAB: a finished one leaves the popup.
+el.importStopBtn.onclick = () => {
+    const job = importShown;
+    if (!job) return;
+    job.stopped = true;
+    if (job.listId && job.state !== 'done') {
+        endImport(job, 'Finished early.', ''); // the tab stays open, so the numbers can be read
+        return;
+    }
+    const at = importJobs.indexOf(job);
+    importJobs.splice(at, 1);
+    importShown = runningImport() || importJobs[Math.max(0, at - 1)] || null;
+    startWaitingImport();
+    if (importShown) drawImport();
+    else closeImportModal();
+    renderPlaylistsGrid();
 };
 
-// Add one line to the import log. status: 'ok' = ✓, 'fail' = ✗, anything else ('skip') = ⊘ (already in the playlist).
-function importLogAdd(text, status) {
-    const item = document.createElement('div');
-    item.className = 'import-log-item';
-    const label = status === 'ok' ? '✓' : (status === 'fail' ? '✗' : '⊘');
-    const cls = status === 'ok' ? 'import-log-ok' : (status === 'fail' ? 'import-log-fail' : 'import-log-skip');
-    item.innerHTML = '<span class="import-log-name">' + escapeHtml(text) + '</span><span class="' + cls + '">' + label + '</span>';
-    el.importLog.appendChild(item);
-    el.importLog.scrollTop = el.importLog.scrollHeight;
+el.importPauseBtn.onclick = () => {
+    const job = importShown;
+    if (!job || job.state === 'done') return;
+    if (job.state === 'paused') {
+        resumeImport(job);
+    } else {
+        job.state = 'paused';
+        playlistMgr.save();
+        startWaitingImport();
+    }
+    drawImport();
+    renderPlaylistsGrid();
+};
+
+function showImportSongs(onlyFailed) {
+    if (!importShown) return;
+    importShown.onlyFailed = onlyFailed;
+    drawImport();
+    el.importLog.scrollTop = 0;
+}
+el.importAllBtn.onclick = () => showImportSongs(false);
+el.importFailedBtn.onclick = () => showImportSongs(true);
+
+// A missing song is searched by hand: the popup hides (a running import goes on) and the YouTube box
+// opens with its name. The IMPORT card brings the popup back.
+function searchMissingSong(name) {
+    el.importModal.classList.add('hidden');
+    if (isMp3()) openMp3Panel('yt-toggle-btn');
+    else el.ytPanel.classList.remove('hidden');
+    // The short name finds more: no "(feat. ...)", no "- Remastered", the first artist only.
+    const at = name.lastIndexOf(' - ');
+    const title = (at > 0 ? name.slice(0, at) : name).replace(/\s*[([][^)\]]*[)\]]/g, '').split(' - ')[0];
+    const artist = at > 0 ? name.slice(at + 3).split(',')[0] : '';
+    el.ytInput.value = `${title} ${artist}`.trim().slice(0, 200) || name.slice(0, 200);
+    el.ytSearchBtn.click();
 }
 
+let importChecking = false; // a second Enter while the link is checked does nothing
+
 el.importStartBtn.onclick = async () => {
+    if (importChecking) return;
     const url = el.importUrlInput.value.trim();
     if (!url) {
         if (el.importErrorMsg) {
@@ -82,7 +238,9 @@ el.importStartBtn.onclick = async () => {
         return;
     }
 
+    importChecking = true;
     const platform = await ipcRenderer.invoke('import-detect-platform', url);
+    importChecking = false;
     if (!platform) {
         if (el.importErrorMsg) {
             el.importErrorMsg.innerText = 'Invalid link. Paste a Spotify or YouTube Music playlist URL.';
@@ -91,137 +249,213 @@ el.importStartBtn.onclick = async () => {
         return;
     }
 
-    importCancelled = false;
-    el.importStep1.style.display = 'none';
-    el.importStep2.style.display = 'flex';
-    el.importLog.innerHTML = '';
-    el.importProgressFill.style.width = '0%';
-    el.importStats.innerText = '';
-    el.importDoneBtn.style.display = 'none';
-    el.importCancelBtn.style.display = 'block';
-    importPaused = false;
-    importPauseBtn.innerText = 'PAUSE';
-    importPauseBtn.style.display = 'block';
-
-    if (platform === 'youtube') {
-        await importYouTubePlaylist(url);
-    } else {
-        await importSpotifyPlaylist(url);
-    }
-    importPauseBtn.style.display = 'none'; // the import is over
+    const job = {
+        url, platform, state: 'waiting', started: false, stopped: false, listId: null, name: '', label: 'Waiting for the one before it.',
+        percent: 0, stats: '', added: 0, failed: 0, onlyFailed: false, log: document.createElement('div')
+    };
+    if (!importsOpen()) importJobs = []; // a new round
+    importJobs.push(job);
+    const running = runningImport(); // paused jobs do not hold the new one back
+    importShown = running || job;
+    if (!running) startImport(job);
+    showImportProgress();
+    renderPlaylistsGrid();
 };
 
-// YouTube: main.js reads the whole playlist first, then the songs are added one by one (doubles are
-// skipped). main.js sends no title here, so the playlist is always called 'YT Music'.
-async function importYouTubePlaylist(url) {
-    el.importProgressLabel.innerText = 'Fetching YouTube playlist...';
-    el.importProgressFill.style.width = '10%';
-    el.importStats.innerText = '';
+// ---- The jobs ----
+// Does not touch which step is on the screen: the user can be typing the next link.
+function startImport(job) {
+    job.state = 'running';
+    job.started = true;
+    job.label = 'Starting...';
+    importPercent = 0;
+    if (job.platform === 'youtube') importYouTubePlaylist(job);
+    else importSpotifyPlaylist(job);
+}
 
-    const result = await ipcRenderer.invoke('import-youtube-tracks', url);
+// Nothing runs: the next waiting link starts. Paused jobs stay paused.
+function startWaitingImport() {
+    if (runningImport()) return null;
+    const next = importJobs.find(job => job.state === 'waiting');
+    if (next) startImport(next);
+    else importPercent = importsOpen() ? 'paused' : null;
+    return next;
+}
+
+// Only one job runs: the one that ran is paused.
+function resumeImport(job) {
+    const running = runningImport();
+    if (running) running.state = 'paused';
+    if (!job.started) return startImport(job);
+    job.state = 'running';
+    importPercent = job.percent;
+}
+
+// The loops of a job stop here while it is paused. false = the job was stopped, leave at once.
+async function importTurn(job) {
+    while (job.state === 'paused' && !job.stopped) await new Promise(r => setTimeout(r, 200));
+    return !job.stopped;
+}
+
+// A job is over (finished, failed or stopped). follow = its open tab moves on to the next job.
+function endImport(job, label, stats, follow) {
+    job.state = 'done';
+    job.label = label;
+    job.stats = stats;
+    playlistMgr.save();
+    const next = startWaitingImport();
+    if (next && follow && importShown === job) importShown = next;
+    drawImport();
+    // All done with songs missing: a hidden popup comes back to show them, but not over a YouTube search.
+    const withMissing = !importsOpen() && importJobs.find(other => other.failed);
+    if (withMissing && el.importModal.classList.contains('hidden') && el.ytPanel.classList.contains('hidden')) {
+        importShown = withMissing;
+        el.importModal.classList.remove('hidden');
+        showImportProgress();
+    }
+    renderPlaylistsGrid();
+    if (job.listId) showImportedSongs(job.listId);
+}
+
+function setImportProgress(job, percent) {
+    job.percent = Math.round(percent);
+    if (job.state === 'running') importPercent = job.percent; // a paused one does not take the card
+}
+
+const SEARCH_ICON = '<svg class="import-log-search" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="5" r="3.6"/><path d="M7.8 7.8L11 11"/></svg>';
+
+// Add one line to the log of a job. status: 'ok' = ✓, 'fail' = ✗ (not found). A click on a missing song searches it, search = false when its name is not known.
+function importLogAdd(job, text, status, search = true) {
+    const item = document.createElement('div');
+    item.className = 'import-log-item' + (status === 'ok' ? '' : ' is-missing');
+    const label = status === 'ok' ? '✓' : '✗';
+    const canSearch = status !== 'ok' && search;
+    item.innerHTML = '<span class="import-log-name">' + escapeHtml(text) + '</span>' + (canSearch ? SEARCH_ICON : '')
+        + '<span class="import-log-' + status + '">' + label + '</span>';
+    if (canSearch) {
+        item.title = 'Search on YouTube';
+        item.onclick = () => searchMissingSong(text);
+    }
+    job.log.appendChild(item);
+    if (job === importShown) el.importLog.scrollTop = el.importLog.scrollHeight;
+}
+
+// The cards and the open list follow the import, at most twice a second.
+let importRefresh = null;
+function showImportSoon(listId) {
+    if (importRefresh) return;
+    importRefresh = setTimeout(() => {
+        importRefresh = null;
+        showImportedSongs(listId);
+    }, 500);
+}
+
+function newImportList(job, name) {
+    job.name = name.trim().substring(0, PLAYLIST_NAME_MAX);
+    // Not made the active list: the user can be inside another one.
+    job.listId = playlistMgr.createPlaylist(job.name);
+    renderPlaylistsGrid(); // the new card is there at once
+}
+
+// YouTube: main.js reads the whole playlist first, then the songs are added one by one (a song that is two
+// times in it is added two times). main.js sends no title here, so the playlist is always called 'YT Music'.
+async function importYouTubePlaylist(job) {
+    job.label = 'Fetching YouTube playlist...';
+    setImportProgress(job, 10);
+    updateImport(job);
+
+    const result = await ipcRenderer.invoke('import-youtube-tracks', job.url);
     const tracks = (result && result.tracks && Array.isArray(result.tracks)) ? result.tracks : [];
 
-    if (importCancelled) {
-        el.importProgressLabel.innerText = 'Import cancelled.';
-        el.importStats.innerText = '';
-        el.importCancelBtn.style.display = 'none';
-        el.importDoneBtn.style.display = 'block';
-        return;
-    }
+    if (!await importTurn(job)) return;
     if (!result.success || tracks.length === 0) {
-        el.importProgressLabel.innerText = 'Failed to load playlist.';
-        el.importStats.innerText = result.error || 'No tracks found.';
-        el.importCancelBtn.style.display = 'none';
-        el.importDoneBtn.style.display = 'block';
+        endImport(job, 'Failed to load playlist.', result.error || 'No tracks found.', true);
         return;
     }
 
-    const rawName = result.title || 'YT Music';
-    const playlistName = rawName.trim().substring(0, PLAYLIST_NAME_MAX);
-    const newId = playlistMgr.createPlaylist(playlistName);
-    playlistMgr.setActive(newId);
+    newImportList(job, result.title || 'YT Music');
 
-    let added = 0;
-    let failed = 0;
     // Small wait after every song, so you can see the list filling. Short lists use 45 ms per song,
     // long lists wait less, so the whole animation takes only about 4 seconds (min 8 ms per song).
     const stepDelay = Math.max(8, Math.min(45, Math.round(4000 / tracks.length)));
 
-    for (let i = 0; i < tracks.length; i++) {
-        await waitWhilePaused();
-        if (importCancelled) break;
-
+    // The list was deleted during the import = stop.
+    for (let i = 0; i < tracks.length && playlistMgr.getPlaylist(job.listId); i++) {
         const track = tracks[i];
-        const pct = Math.round(((i + 1) / tracks.length) * 100);
-        el.importProgressFill.style.width = pct + '%';
-        el.importProgressLabel.innerText = 'Imported tracks: ' + (i + 1) + '/' + tracks.length;
+        setImportProgress(job, ((i + 1) / tracks.length) * 100);
+        job.label = 'Imported tracks: ' + (i + 1) + '/' + tracks.length;
 
-        const wasAdded = playlistMgr.add({
+        // addTo, not add: the user can open another list during the import.
+        playlistMgr.addTo(job.listId, {
             title: track.title,
             url: track.url,
             thumbnail: track.thumbnail || 'assets/icon.png',
             type: 'youtube'
-        }, false);
+        }, false, true);
         // Save every 25 songs (not after every song), so a crash in a long import loses only a few songs.
         if (i % 25 === 24) playlistMgr.save();
 
-        if (wasAdded) {
-            added++;
-            importLogAdd(track.title, 'ok');
-        } else {
-            failed++;
-            importLogAdd(track.title, 'skip');
-        }
+        job.added++;
+        importLogAdd(job, track.title, 'ok');
 
-        el.importStats.innerText = added + ' added \u00B7 ' + failed + ' failed \u00B7 ' + (tracks.length - i - 1) + ' remaining';
+        job.stats = (tracks.length - i - 1) + ' remaining';
+        updateImport(job);
+        showImportSoon(job.listId);
         await new Promise(r => setTimeout(r, stepDelay));
+        if (!await importTurn(job)) return;
     }
-    playlistMgr.save();
 
-    el.importProgressLabel.innerText = importCancelled ? 'Import cancelled.' : 'Import completed!';
-    el.importProgressFill.style.width = '100%';
-    el.importStats.innerText = added + ' added \u00B7 ' + failed + ' failed';
-    el.importCancelBtn.style.display = 'none';
-    el.importDoneBtn.style.display = 'block';
-    renderPlaylistsGrid();
+    endImport(job, 'Import completed!', '', true);
+}
+
+// How long it still takes, from the measured speed of the searches that are done. The first ones say too little.
+function importTimeLeft(spent, done, total) {
+    if (done >= total) return '';
+    if (done < 10) return 'measuring time...';
+    const seconds = Math.round(spent / 1000 / done * (total - done));
+    return seconds < 60 ? seconds + ' sec left' : 'about ' + Math.ceil(seconds / 60) + ' min left'; // long waits stay calm
 }
 
 // Spotify: first the song names, then main.js looks for the best YouTube video of EACH song, so it is
-// slow. Not found = fail, already there = skip. The playlist gets the Spotify name.
-async function importSpotifyPlaylist(url) {
-    el.importProgressLabel.innerText = 'Fetching Spotify playlist...';
-    el.importProgressFill.style.width = '5%';
-    el.importStats.innerText = '';
+// slow. The playlist gets the Spotify name.
+async function importSpotifyPlaylist(job) {
+    job.label = 'Fetching Spotify playlist...';
+    setImportProgress(job, 5);
+    updateImport(job);
 
-    const result = await ipcRenderer.invoke('import-spotify-tracks', url);
+    const result = await ipcRenderer.invoke('import-spotify-tracks', job.url);
     const spotifyTracks = (result && result.tracks && Array.isArray(result.tracks)) ? result.tracks : (Array.isArray(result) ? result : []);
 
-    // Cancelled while the list was loading: do not make an empty playlist.
-    if (importCancelled) {
-        el.importProgressLabel.innerText = 'Import cancelled.';
-        el.importStats.innerText = '';
-        el.importCancelBtn.style.display = 'none';
-        el.importDoneBtn.style.display = 'block';
-        return;
-    }
-
+    // Stopped while the list was loading: do not make an empty playlist.
+    if (!await importTurn(job)) return;
     if (!result.success || spotifyTracks.length === 0) {
-        el.importProgressLabel.innerText = 'Failed to load playlist.';
-        el.importStats.innerText = result.error || 'No tracks found. Make sure the playlist is public.';
-        el.importCancelBtn.style.display = 'none';
-        el.importDoneBtn.style.display = 'block';
+        endImport(job, 'Failed to load playlist.', result.error || 'No tracks found. Make sure the playlist is public.', true);
         return;
     }
 
-    const rawName = result.title || 'Spotify';
-    const playlistName = rawName.trim().substring(0, PLAYLIST_NAME_MAX);
-    const newId = playlistMgr.createPlaylist(playlistName);
-    playlistMgr.setActive(newId);
+    newImportList(job, result.title || 'Spotify');
+    // Spotify changed something: say it, or a long list would end at 100 without a word.
+    if (result.onlyFirst) showCustomAlert('Only the first 100 songs\ncould be read.', 'Notice');
     // The picture of the Spotify playlist becomes the card cover (if the page has one).
-    if (result.cover) playlistMgr.setCoverFromUrl(newId, result.cover);
+    if (result.cover) playlistMgr.setCoverFromUrl(job.listId, result.cover);
 
-    let matched = 0;
-    let failed = 0;
+    let done = 0; // finished searches, also the ones that wait for their turn in the list
+    let shown = 0; // songs that are in the log
+    let spent = 0; // milliseconds this job ran (pauses do not count)
+    let since = Date.now();
+    const showStats = () => {
+        const now = Date.now();
+        if (job.state === 'running') spent += now - since;
+        since = now;
+        const time = importTimeLeft(spent, done, spotifyTracks.length);
+        job.stats = (spotifyTracks.length - shown) + ' remaining' + (time && ' \u00B7 ' + time);
+        updateImport(job);
+    };
+    // The time is counted again every second, also while a slow song holds the list.
+    const clock = setInterval(() => {
+        if (job.stopped || job.state === 'done') clearInterval(clock);
+        else showStats();
+    }, 1000);
 
     // Matching one song = one or two YouTube searches (about 1-2 seconds). SPOTIFY_PARALLEL searches run at the
     // same time, and as soon as ONE is ready the next song starts, so a slow song does not hold the others.
@@ -230,58 +464,61 @@ async function importSpotifyPlaylist(url) {
     const SPOTIFY_PARALLEL = 6;
     const pending = [];
     let next = 0; // the first song that is not started yet
+
+    // Songs after the first 100 come without a name. It is read some songs ahead, so the search does not wait.
+    const reads = [];
+    const readName = (k) => {
+        const song = spotifyTracks[k];
+        if (song && !song.title && !reads[k]) {
+            reads[k] = ipcRenderer.invoke('import-read-spotify', song.spotifyId)
+                .then(found => { if (found) spotifyTracks[k] = found; })
+                .catch(() => { });
+        }
+        return reads[k];
+    };
     const startNext = () => {
-        if (importCancelled || next >= spotifyTracks.length) return;
+        if (job.stopped || next >= spotifyTracks.length) return;
         const j = next++;
-        pending[j] = waitWhilePaused()
-            .then(() => importCancelled ? { success: false } : ipcRenderer.invoke('import-match-spotify', spotifyTracks[j]))
+        readName(j + SPOTIFY_PARALLEL);
+        pending[j] = Promise.resolve(readName(j))
+            .then(() => importTurn(job)) // paused = no new search is started
+            .then(go => go && spotifyTracks[j].title ? ipcRenderer.invoke('import-match-spotify', spotifyTracks[j]) : { success: false })
             .catch(() => ({ success: false }))
-            .finally(startNext);
+            .finally(() => { done++; startNext(); });
     };
     for (let k = 0; k < SPOTIFY_PARALLEL; k++) startNext();
 
-    for (let i = 0; i < spotifyTracks.length; i++) {
-        if (importCancelled) break;
-
-        const pct = Math.round(10 + ((i + 1) / spotifyTracks.length) * 90);
-        el.importProgressFill.style.width = pct + '%';
-        el.importProgressLabel.innerText = 'Matched tracks: ' + (i + 1) + '/' + spotifyTracks.length;
+    for (let i = 0; i < spotifyTracks.length && playlistMgr.getPlaylist(job.listId); i++) {
+        setImportProgress(job, 10 + ((i + 1) / spotifyTracks.length) * 90);
+        job.label = 'Matched tracks: ' + (i + 1) + '/' + spotifyTracks.length;
+        updateImport(job);
 
         const matchResult = await pending[i];
-        await waitWhilePaused();
+        if (!await importTurn(job)) return;
         pending[i] = null; // the answer is used, do not keep it in memory
-        if (importCancelled) break;
         const st = spotifyTracks[i];
-        const displayName = st.title + (st.artist ? ' - ' + st.artist : '');
+        const displayName = st.title ? st.title + (st.artist ? ' - ' + st.artist : '') : 'Song ' + (i + 1);
 
         if (matchResult.success && matchResult.track) {
-            const wasAdded = playlistMgr.add({
+            playlistMgr.addTo(job.listId, {
                 title: matchResult.track.title,
                 url: matchResult.track.url,
                 thumbnail: matchResult.track.thumbnail || 'assets/icon.png',
                 type: 'youtube'
-            }, false);
+            }, false, true);
             if (i % 25 === 24) playlistMgr.save();
-            if (wasAdded) {
-                matched++;
-                importLogAdd(displayName, 'ok');
-            } else {
-                failed++;
-                importLogAdd(displayName, 'skip');
-            }
+            job.added++;
+            importLogAdd(job, displayName, 'ok');
         } else {
-            failed++;
-            importLogAdd(displayName, 'fail');
+            job.failed++;
+            importLogAdd(job, displayName, 'fail', !!st.title);
         }
 
-        el.importStats.innerText = matched + ' added \u00B7 ' + failed + ' failed \u00B7 ' + (spotifyTracks.length - i - 1) + ' remaining';
+        shown = i + 1;
+        showStats();
+        showImportSoon(job.listId);
     }
-    playlistMgr.save();
 
-    el.importProgressLabel.innerText = importCancelled ? 'Import cancelled.' : 'Import completed!';
-    el.importProgressFill.style.width = '100%';
-    el.importStats.innerText = matched + ' added \u00B7 ' + failed + ' failed';
-    el.importCancelBtn.style.display = 'none';
-    el.importDoneBtn.style.display = 'block';
-    renderPlaylistsGrid();
+    clearInterval(clock);
+    endImport(job, 'Import completed!', '', true);
 }

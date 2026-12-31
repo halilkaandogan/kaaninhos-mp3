@@ -254,8 +254,8 @@ class PlaylistManager {
         }
     }
 
-    // Add a track to the ACTIVE playlist. Same url cannot be added two times.
-    // Returns true if added, false if it was already there.
+    // Add a track to the ACTIVE playlist. A url that is already there is added again only with again = true
+    // (the import, and when the user clicks ADD ANYWAY). Returns true if added.
     // shouldSave = false is used by the playlist import: it adds many songs and calls save() itself
     // only a few times, not after every song (every save writes the whole playlists.json).
     add(track, shouldSave = true) {
@@ -263,19 +263,19 @@ class PlaylistManager {
     }
 
     // Same as add(), but for any playlist (used by drag and drop onto a playlist card).
-    addTo(playlistId, track, shouldSave = true) {
+    addTo(playlistId, track, shouldSave = true, again = false) {
         const p = this.getPlaylist(playlistId);
         if (!p) return false;
-        if (p.tracks.some(t => t.url === track.url)) return false;
+        if (!again && p.tracks.some(t => t.url === track.url)) return false;
         p.tracks.push(track);
         if (shouldSave) this.save();
         return true;
     }
 
-    // The url is the id of a track.
-    remove(trackUrl) {
+    // Only this row: the same song can be in the list two times.
+    remove(track) {
         const p = this.getPlaylist(this.activeId);
-        p.tracks = p.tracks.filter(t => t.url !== trackUrl);
+        p.tracks = p.tracks.filter(t => t !== track);
         this.save();
     }
 

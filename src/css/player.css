@@ -545,6 +545,7 @@ body.scratching .record { cursor: grabbing; }
 
 /* ---- Messages and YES / NO: one width, bold text, buttons of one size. A red edge and title = an error. ---- */
 .custom-modal-content.notice { width: 244px; box-sizing: border-box; padding: 18px 16px 16px; text-align: center; }
+.notice-title, .notice-text { text-wrap: balance; }
 .notice-title { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: 0.5px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .notice-text { margin: 8px 0 0; font-size: 12px; font-weight: 700; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
 .notice .modal-actions { margin-top: 16px; }

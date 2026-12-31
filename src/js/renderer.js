@@ -174,8 +174,15 @@ const el = {
     importProgressLabel: document.getElementById('import-progress-label'),
     importProgressFill: document.getElementById('import-progress-fill'),
     importStats: document.getElementById('import-stats'),
+    importAllBtn: document.getElementById('import-all-btn'),
+    importFailedBtn: document.getElementById('import-failed-btn'),
     importLog: document.getElementById('import-log'),
-    importCancelBtn: document.getElementById('import-cancel-btn'),
+    importMinBtn: document.getElementById('import-min-btn'),
+    importMoreBtn: document.getElementById('import-more-btn'),
+    importInfo: document.getElementById('import-info'),
+    importTabs: document.getElementById('import-tabs'),
+    importStopBtn: document.getElementById('import-stop-btn'),
+    importPauseBtn: document.getElementById('import-pause-btn'),
     importDoneBtn: document.getElementById('import-done-btn'),
     importErrorMsg: document.getElementById('import-error-msg')
 };
@@ -265,8 +272,11 @@ el.promptInput.onkeydown = (e) => {
     if (e.key === 'Escape') hidePrompt();
 };
 
-// callback gets true (OK) or false (Cancel). safe = nothing is lost with YES, so it is not red.
-function showConfirm(title, callback, safe = false) {
+// callback gets true (OK) or false (Cancel). safe = nothing is lost with OK, so it is not red.
+// okText / cancelText = the words on the two buttons.
+function showConfirm(title, callback, safe = false, okText = 'YES', cancelText = 'NO') {
+    el.confirmOk.firstElementChild.textContent = okText;
+    el.confirmCancel.firstElementChild.textContent = cancelText;
     el.confirmOk.classList.toggle('modal-btn-danger', !safe);
     el.confirmOk.classList.toggle('modal-btn-ok', safe);
     el.confirmTitle.innerText = title;
@@ -344,6 +354,17 @@ function showStartedTrack(track) {
     preloadNextTrack();
     refreshSidebarLists();
     syncPipTrackInfo(track);
+}
+
+// The same song can be in a list two times, so the same object is looked for first, then the url.
+function trackIndex(list, track) {
+    const at = list.indexOf(track);
+    return at !== -1 ? at : list.findIndex(t => t.url === track.url);
+}
+// Is this row the song that plays? Of two same songs only the played one is marked.
+function isPlayingTrack(track, list) {
+    if (!currentTrackData || currentTrackData.url !== track.url) return false;
+    return track === currentTrackData || !list.includes(currentTrackData);
 }
 
 // The main function to play a song. A song from a playlist is remembered, so Next / Prev work.
@@ -557,7 +578,7 @@ async function playLocalInstead(track, requestId) {
     for (const id of ids) {
         const p = playlistMgr.getPlaylist(id);
         if (!p) continue;
-        const at = p.tracks.findIndex(t => t.url === track.url) + 1; // 0 when the song is not in this list
+        const at = trackIndex(p.tracks, track) + 1; // 0 when the song is not in this list
         for (const local of [...p.tracks.slice(at), ...p.tracks.slice(0, at)]) {
             if (local.type !== 'local') continue;
             const exists = await ipcRenderer.invoke('file-exists', local.url);
@@ -822,7 +843,7 @@ function preloadThenPrevious(nextTrack) {
         const p = playlistMgr.getPlaylist(getPlayingPlaylistId());
         const refTrack = lastPlaylistTrack || currentTrackData;
         if (!p || !refTrack) return;
-        const idx = p.tracks.findIndex(t => t.url === refTrack.url);
+        const idx = trackIndex(p.tracks, refTrack);
         if (idx !== -1) preloadLink(p.tracks[(idx + p.tracks.length - 1) % p.tracks.length]); // same order as playPrev
     });
 }
@@ -847,7 +868,7 @@ function preloadNextTrack() {
         const others = list.filter(t => t.url !== refTrack.url);
         nextTrack = others.length ? others[Math.floor(Math.random() * others.length)] : list[0];
     } else {
-        const idx = list.findIndex(t => t.url === refTrack.url);
+        const idx = trackIndex(list, refTrack);
         if (idx !== -1 && idx < list.length - 1) nextTrack = list[idx + 1];
         else if (idx === list.length - 1) nextTrack = list[0];
     }
@@ -870,7 +891,7 @@ function playNext() {
     if (!p || p.tracks.length === 0) return;
     const list = p.tracks;
 
-    if (preloadedNextTrackData && list.some(t => t.url === preloadedNextTrackData.url)) {
+    if (preloadedNextTrackData && list.includes(preloadedNextTrackData)) {
         playTrack(preloadedNextTrackData, pId, false);
     } else {
         if (isShuffleEnabled) {
@@ -879,7 +900,7 @@ function playNext() {
         } else {
             let refTrack = lastPlaylistTrack || currentTrackData;
             if (!refTrack) return;
-            const idx = list.findIndex(t => t.url === refTrack.url);
+            const idx = trackIndex(list, refTrack);
             if (idx !== -1 && idx < list.length - 1) playTrack(list[idx + 1], pId, false);
             else playTrack(list[0], pId, false);
         }
@@ -895,7 +916,7 @@ function playPrev() {
     const list = p.tracks;
     let refTrack = lastPlaylistTrack || currentTrackData;
     if (!refTrack) return;
-    const idx = list.findIndex(t => t.url === refTrack.url);
+    const idx = trackIndex(list, refTrack);
     if (idx > 0) playTrack(list[idx - 1], pId, false);
     else playTrack(list[list.length - 1], pId, false);
 }

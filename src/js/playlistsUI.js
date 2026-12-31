@@ -77,6 +77,11 @@ function openPlaylistEditor(p, afterSave, afterDelete) {
     });
 }
 
+// Set by importUI.js: how far the running import is (null = none, 'paused'). The IMPORT card shows it.
+let importPercent = null;
+const IMPORT_TITLE = 'IMPORT <svg class="import-icon" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M6 1v6.5M3 5l3 3 3-3M1.5 10.5h9"/></svg>';
+const importCardTitle = () => importPercent === null ? IMPORT_TITLE : importPercent === 'paused' ? 'IMPORT PAUSED' : 'IMPORT ' + importPercent + '%';
+
 // ---- Playlists grid ----
 // NEW LIST and IMPORT first, then one card for every playlist.
 // Files or a YouTube song can be dropped on a card. Names go through escapeHtml before innerHTML.
@@ -121,8 +126,8 @@ function renderPlaylistsGrid() {
     el.playlistsGrid.appendChild(addCard);
 
     const importCard = document.createElement('div');
-    importCard.className = 'playlist-card action';
-    importCard.innerHTML = '<div class="playlist-card-title">IMPORT <svg class="import-icon" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M6 1v6.5M3 5l3 3 3-3M1.5 10.5h9"/></svg></div>';
+    importCard.className = 'playlist-card action import-card';
+    importCard.innerHTML = '<div class="playlist-card-title">' + importCardTitle() + '</div>';
     importCard.onclick = () => {
         if (isPlaylistDragging) return;
         openImportModal();
@@ -134,6 +139,7 @@ function renderPlaylistsGrid() {
         const card = document.createElement('div');
         card.className = 'playlist-card tile';
         card.draggable = true;
+        card.dataset.id = p.id;
 
         card.innerHTML = `
             ${playlistCardIcon(p)}
@@ -213,12 +219,13 @@ el.playlistEditBtn.onclick = () => {
 // Each row: click = play, ➕ = add to queue, ✏️ = rename, ❌ = remove. Rows can be dragged to reorder.
 // Search box: only the songs whose name has the typed text are shown (the numbers stay the real place in the list).
 // While a search is active, the rows cannot be dragged, because the order you see is not the full list.
-function renderPlaylistDetail() {
+// from > 0 = the first rows are there already, only the songs after them are added.
+function renderPlaylistDetail(from = 0) {
     const activeP = playlistMgr.getPlaylist(playlistMgr.activeId);
     if (!activeP) return;
 
     el.currentPlaylistTitle.innerText = activeP.name;
-    el.favList.innerHTML = '';
+    if (!from) el.favList.innerHTML = '';
     // Width of the number column: as wide as the biggest number (3 songs = 1 digit, 120 songs = 3 digits).
     el.playlistDetailView.style.setProperty('--num-width', (String(activeP.tracks.length).length * 8) + 'px');
     const filter = el.playlistSearchInput.value.trim().toLowerCase();
@@ -233,14 +240,14 @@ function renderPlaylistDetail() {
     const rows = document.createDocumentFragment();
     let shown = 0;
     activeP.tracks.forEach((track, index) => {
-        if (filter && !String(track.title || '').toLowerCase().includes(filter)) return;
+        if (index < from || (filter && !String(track.title || '').toLowerCase().includes(filter))) return;
         shown++;
         const div = document.createElement('div');
         div.className = 'fav-item';
         div.draggable = !filter;
-        div.trackUrl = track.url; // used by markCurrentRow
+        div.track = track; // used by markCurrentRow
 
-        const isCurrent = (currentTrackData && currentTrackData.url === track.url);
+        const isCurrent = isPlayingTrack(track, activeP.tracks);
 
         div.innerHTML = `
             <div class="row-num">${index + 1}</div>
@@ -298,7 +305,7 @@ function renderPlaylistDetail() {
         delBtn.onclick = () => {
             showConfirm(`Remove from playlist?`, (confirmed) => {
                 if (confirmed) {
-                    playlistMgr.remove(track.url);
+                    playlistMgr.remove(track);
                     renderPlaylistDetail();
                     checkFavStatus();
                 }
@@ -314,17 +321,38 @@ function renderPlaylistDetail() {
         rows.appendChild(div);
     });
 
-    if (shown === 0) el.favList.innerHTML = '<p class="list-empty">NO MATCH</p>';
+    if (shown === 0 && !from) el.favList.innerHTML = '<p class="list-empty">NO MATCH</p>';
     else el.favList.appendChild(rows);
+}
+
+// Songs came into a list during an import: show them where that list is on the screen.
+function showImportedSongs(id) {
+    const card = el.playlistsGrid.querySelector('.import-card .playlist-card-title');
+    if (card) card.innerHTML = importCardTitle();
+    const p = playlistMgr.getPlaylist(id);
+    if (!p) return;
+    const count = el.playlistsGrid.querySelector('[data-id="' + id + '"] .playlist-card-count');
+    if (count) count.textContent = p.tracks.length + ' tracks';
+    if (el.playlistDetailView.style.display !== 'none' && playlistMgr.activeId === id) {
+        // Only the new rows are added, so the list does not jump. A search needs the whole list again.
+        const rows = el.playlistSearchInput.value.trim() ? 0 : el.favList.querySelectorAll('.fav-item').length;
+        renderPlaylistDetail(rows);
+    }
+    // The lists inside the MP3 display (views.js).
+    if (isMp3() && (mp3Screen === 'lists' || (mp3Screen === 'songs' && mp3ListId === id))) {
+        const top = mp3Menu.scrollTop;
+        drawMp3Menu();
+        mp3Menu.scrollTop = top;
+    }
 }
 
 // Song changed: move the 'current' class to the new song's row. Much faster than drawing the list again.
 function markCurrentRow() {
-    const url = currentTrackData ? currentTrackData.url : null;
+    const p = playlistMgr.getPlaylist(playlistMgr.activeId);
     for (const row of el.favList.children) {
-        if (!row.trackUrl) continue;
+        if (!row.track) continue;
         const title = row.querySelector('.row-title');
-        const isCurrent = row.trackUrl === url;
+        const isCurrent = isPlayingTrack(row.track, p ? p.tracks : []);
         if (title.classList.contains('current') !== isCurrent) title.classList.toggle('current', isCurrent);
     }
 }
@@ -369,10 +397,15 @@ el.favBtn.onclick = () => {
 };
 
 // Adding asks first: a click on the wrong list must not put the song there.
-const askToAdd = (question, add) => showConfirm(question, yes => { if (yes) add(); }, true);
+const askToAdd = (question, add, yes = 'YES', no = 'NO') => showConfirm(question, ok => { if (ok) add(); }, true, yes, no);
+const askAgain = (question, add) => askToAdd(question, add, 'ADD ANYWAY', 'CANCEL'); // the song is there already
+// The question of one list: a song that is in it gets its own words and button.
+const askForList = (name, there, add) => there
+    ? askAgain("Already in the playlist\n'" + name + "'.", add)
+    : askToAdd("Add to '" + name + "'?", add);
 
-// Popup: choose a playlist for the song (trackData). Does nothing if the song is already in that playlist.
-// After adding, refresh the playlist views if the side panel is open.
+// Popup: choose a playlist for the song (trackData). A song that is already in it is added again only with
+// ADD ANYWAY. After adding, refresh the playlist views if the side panel is open.
 function openAddTrackModal(trackData) {
     // The MP3 view shows the playlists inside its display (views.js).
     if (isMp3() && !document.body.classList.contains('pip-mode')) return openMp3Add(trackData);
@@ -382,9 +415,9 @@ function openAddTrackModal(trackData) {
         const card = document.createElement('div');
         card.className = 'playlist-card';
         card.innerHTML = `<div class="playlist-card-icon">🎵</div><div class="playlist-card-title">${escapeHtml(p.name)}</div>`;
-        const add = () => {
+        const add = (again) => {
             // A copy: a rename in one list does not rename it in the others.
-            if (playlistMgr.addTo(p.id, { ...trackData })) checkFavStatus();
+            if (playlistMgr.addTo(p.id, { ...trackData }, true, again)) checkFavStatus();
             el.addModal.classList.add('hidden');
 
             if (isPlaylistOpen) {
@@ -395,8 +428,8 @@ function openAddTrackModal(trackData) {
             }
         };
         card.onclick = () => {
-            if (p.tracks.some(t => t.url === trackData.url)) add(); // it is there: only close
-            else askToAdd("Add to '" + p.name + "'?", add);
+            const there = p.tracks.some(t => t.url === trackData.url);
+            askForList(p.name, there, () => add(there));
         };
         el.modalGrid.appendChild(card);
     });

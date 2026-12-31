@@ -21,14 +21,6 @@
     background: var(--border-color);
 }
 
-.import-note {
-    font-size: 10px;
-    line-height: 1.8;
-    text-align: center;
-    color: var(--text-color);
-    opacity: 0.7;
-}
-
 .import-modal-title {
     font-size: 11px;
     color: white;
@@ -50,6 +42,9 @@
 .import-close-x:hover {
     color: white;
 }
+
+/* − and × side by side. */
+.import-close-x + .import-close-x { margin-left: 12px; }
 
 .import-step {
     padding: 18px 16px;
@@ -75,6 +70,24 @@
     background: var(--light-bg);
     border: 1px solid var(--border-color);
     letter-spacing: 0.5px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.import-platform-badge:hover,
+.import-platform-badge.selected { border-color: var(--accent-color); }
+
+/* The small text about the service that was clicked (or whose link is in the box). */
+.import-info {
+    font-size: 10px;
+    line-height: 1.6;
+    text-align: center;
+    color: var(--text-color);
+    background: var(--light-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 8px 10px;
+    text-wrap: balance; /* a sentence that does not fit breaks into even lines */
 }
 
 .import-platform-icon {
@@ -117,12 +130,51 @@
     opacity: 0.85;
 }
 
-/* PAUSE and CANCEL side by side. */
-.import-buttons { display: flex; gap: 8px; }
-
-.import-cancel-btn {
-    background: var(--heart-color);
+/* One tab for every link: name and how far it is. */
+.import-tab-row { display: flex; gap: 5px; }
+.import-tabs { display: flex; gap: 5px; flex: 1; min-width: 0; }
+.import-add-tab {
+    flex: none;
+    width: 32px;
+    padding: 0;
+    font-family: inherit;
+    font-size: 17px;
+    line-height: 1;
+    color: var(--accent-color);
+    background: transparent;
+    border: 1px dashed var(--accent-color);
+    border-radius: 6px;
+    cursor: pointer;
 }
+.import-add-tab:hover { background: var(--accent-color); border-style: solid; color: white; }
+
+.import-tab {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 4px 3px;
+    font-family: inherit;
+    font-size: 10px;
+    color: var(--text-color);
+    background: var(--light-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.import-tab b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-tab small { font-size: 9px; opacity: 0.75; }
+.import-tab.selected { background: var(--accent-color); border-color: var(--accent-color); color: white; }
+
+/* The buttons under the log share one line, all the same size. */
+.import-buttons { display: flex; gap: 8px; }
+.import-buttons .import-action-btn { padding: 8px 4px; font-size: 11px; border: 1.5px solid transparent; }
+/* The main button is filled. CLOSE TAB is only a frame, FINISH and REMOVE (they stop something) a red one. */
+#import-stop-btn { background: transparent; color: var(--text-color); border-color: var(--border-color); }
+#import-stop-btn.import-stop-btn { color: var(--heart-color); border-color: var(--heart-color); }
+#import-stop-btn:hover { background: var(--light-bg); opacity: 1; }
 
 .import-status-area {
     display: flex;
@@ -159,6 +211,23 @@
     text-align: center;
     padding-top: 4px;
 }
+#import-stats { display: block; margin-top: 3px; }
+
+/* 'N added' and 'N failed': which songs the log shows. */
+.import-filter {
+    font-family: inherit;
+    font-size: 10px;
+    padding: 1px 8px;
+    margin: 0 2px;
+    color: var(--text-color);
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.import-filter.selected { background: var(--light-bg); border-color: var(--accent-color); font-weight: 700; }
+.import-filter:disabled { opacity: 0.45; cursor: default; }
 
 .import-log {
     max-height: 120px;
@@ -173,6 +242,23 @@
     flex-direction: column;
     gap: 3px;
 }
+
+/* One box of lines for every link, the box of the open tab is shown. */
+.import-log > div {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+/* 'N failed' was clicked. */
+.import-log.only-failed .import-log-item:not(.is-missing) { display: none; }
+
+/* A missing song: click = search it on YouTube. */
+.import-log-item.is-missing[title] { cursor: pointer; }
+.import-log-search { flex: none; margin: 0 7px; opacity: 0.6; }
+.import-log-item:hover .import-log-search { opacity: 1; color: var(--accent-color); }
+.import-log-item.is-missing[title]:hover .import-log-name { color: var(--accent-color); text-decoration: underline; }
 
 .import-log-item {
     display: flex;
@@ -193,7 +279,7 @@
     border-bottom: none;
 }
 
-/* Log colors: ok = added, fail = not found, skip = already in the playlist (importLogAdd). */
+/* Log colors: ok = added, fail = not found (importLogAdd). */
 .import-log-ok {
     color: #28c840;
     font-weight: bold;
@@ -201,11 +287,6 @@
 
 .import-log-fail {
     color: var(--heart-color);
-    font-weight: bold;
-}
-
-.import-log-skip {
-    color: #f39c12;
     font-weight: bold;
 }
 

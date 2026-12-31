@@ -2,7 +2,7 @@
 // Runs in the main process (it uses child_process, https, so not in the renderer).
 // This class imports playlists from other places:
 //   - YouTube / YouTube Music playlist -> uses yt-dlp.exe to read the video list
-//   - Spotify playlist -> reads the public embed page, then finds each song on YouTube
+//   - Spotify playlist -> reads the public embed pages, then finds each song on YouTube
 // Spotify does not give audio, so every Spotify song is matched with a YouTube video.
 // Used by: main.js (ipcMain handlers). The renderer asks main.js, main.js uses this class.
 
@@ -10,16 +10,20 @@ const { execFile } = require('child_process');
 const https = require('https');
 const http = require('http');
 
-// keepAlive = reuse the open connection for the next request (the Spotify import asks for one cover per song).
+// keepAlive = reuse the open connection for the next request (the Spotify import asks for one cover per song,
+// and for the name of every song after the first 100).
 const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 6 });
+
+// The Spotify embed page of a playlist shows only its first songs. Longer lists are read by their ids.
+const SPOTIFY_PAGE_SONGS = 100;
 
 class PlaylistImporter {
     // getYtDlpPath = a function from main.js that returns the path of yt-dlp.exe
     // (we use a function because the path can be different in dev and in the built app)
     constructor(getYtDlpPath) {
         this.getYtDlpPath = getYtDlpPath;
-        // The yt-dlp process of the YouTube import that runs now (null = none). cancelYouTubeImport() stops it.
-        this.youtubeChild = null;
+        // The yt-dlp processes of the YouTube imports that read a list now. cancelYouTubeImport() stops them.
+        this.youtubeChildren = new Set();
     }
 
     // Check the link and return 'spotify' | 'youtube' | null (null = not supported)
@@ -31,7 +35,8 @@ class PlaylistImporter {
 
     // Simple GET request. Returns the page text (html/json) as a Promise.
     // Follows redirects (3xx). Timeout = 15 seconds. Fake browser User-Agent so sites do not block us.
-    fetchPage(url, redirectCount = 0) {
+    // extraHeaders go to the first address only, never to a redirect.
+    fetchPage(url, redirectCount = 0, extraHeaders = {}) {
         return new Promise((resolve, reject) => {
             // Stop redirect loops (max 5) and allow only http(s) links.
             if (redirectCount > 5) { reject(new Error('Too many redirects')); return; }
@@ -41,7 +46,8 @@ class PlaylistImporter {
                 agent: client === https ? httpsAgent : undefined,
                 headers: {
                     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                    'Accept-Language': 'en-US,en;q=0.9'
+                    'Accept-Language': 'en-US,en;q=0.9',
+                    ...extraHeaders
                 },
                 timeout: 15000
             }, (res) => {
@@ -65,7 +71,8 @@ class PlaylistImporter {
     }
 
     // Read song names from a public Spotify playlist (no login, no API key).
-    // Returns { title, tracks: [{ title, artist, durationMs, spotifyId? }] }
+    // Returns { title, tracks: [{ title, artist, durationMs, spotifyId? }], cover, onlyFirst }
+    // onlyFirst = the list is longer (or may be), but only the songs of the page could be read.
     // We try 5 different ways, one after another. The first way that finds songs wins.
     // WARNING: this is scraping. If Spotify changes the embed page, these ways can break.
     async extractSpotifyTracks(url) {
@@ -85,12 +92,14 @@ class PlaylistImporter {
         const cover = coverMatch ? coverMatch[1].replace(/&amp;/g, '&') : '';
 
         let tracks = [];
+        let visitorKey = ''; // the page gives one to every visitor, no login
 
         // Way 1 (main way): JSON inside <script id="__NEXT_DATA__"> - has the full track list
         const scriptMatch = html.match(/<script\s+id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
         if (scriptMatch) {
             try {
                 const json = JSON.parse(scriptMatch[1]);
+                visitorKey = json?.props?.pageProps?.state?.settings?.session?.accessToken || '';
                 const entity = json?.props?.pageProps?.state?.data?.entity;
                 if (entity) {
                     if (entity.name || entity.title) playlistTitle = entity.name || entity.title;
@@ -163,7 +172,52 @@ class PlaylistImporter {
             }
         }
 
-        return { title: playlistTitle || 'Spotify', tracks, cover };
+        // A full page = the list is probably longer. The songs after it come with their id only,
+        // fetchSpotifyTrack() reads their names during the import.
+        const idMatch = url.match(/playlist\/([A-Za-z0-9]+)/);
+        let onlyFirst = false;
+        if (tracks.length >= SPOTIFY_PAGE_SONGS) {
+            const ids = visitorKey && idMatch ? await this.fetchSpotifyTrackIds(idMatch[1], visitorKey) : [];
+            onlyFirst = ids.length === 0;
+            if (ids.length > tracks.length) {
+                const known = new Map(tracks.map(t => [t.spotifyId, t]));
+                tracks = ids.map(id => known.get(id) || { title: '', artist: '', durationMs: 0, spotifyId: id });
+            }
+        }
+
+        return { title: playlistTitle || 'Spotify', tracks, cover, onlyFirst };
+    }
+
+    // All song ids of a playlist, in order. This is what the web player uses, not an official API:
+    // it can stop working. Returns [] then, and the import keeps the songs of the page.
+    async fetchSpotifyTrackIds(playlistId, visitorKey) {
+        try {
+            const raw = await this.fetchPage(`https://spclient.wg.spotify.com/playlist/v2/playlist/${playlistId}`, 0,
+                { Authorization: 'Bearer ' + visitorKey, Accept: 'application/json' });
+            const items = JSON.parse(raw).contents.items;
+            // Podcast episodes and local files have another kind of address, they are left out.
+            return items.map(item => /^spotify:track:([A-Za-z0-9]+)$/.exec(item.uri)).filter(Boolean).map(m => m[1]);
+        } catch (e) {
+            return [];
+        }
+    }
+
+    // Name, artist and length of one song, from its public embed page. Tries twice. null = not read.
+    async fetchSpotifyTrack(spotifyId) {
+        if (!/^[A-Za-z0-9]+$/.test(spotifyId || '')) return null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+            if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
+            try {
+                const html = await this.fetchPage(`https://open.spotify.com/embed/track/${spotifyId}`);
+                const json = JSON.parse(html.match(/<script\s+id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)[1]);
+                const song = json.props.pageProps.state.data.entity;
+                const title = song.name || song.title;
+                if (title) {
+                    return { title, artist: (song.artists || []).map(a => a.name).join(', '), durationMs: song.duration || 0, spotifyId };
+                }
+            } catch (e) { }
+        }
+        return null;
     }
 
     // Change ISO 8601 duration (example "PT3M45S") to seconds. Returns 0 if empty/wrong.
@@ -182,12 +236,10 @@ class PlaylistImporter {
         // execFile has no shell, so the URL cannot run extra commands (command injection).
         const args = ['--flat-playlist', '--dump-json', '--no-warnings', '--', url];
 
-        // Stop an older import that may still run.
-        this.cancelYouTubeImport();
         return new Promise((resolve, reject) => {
             // timeout 5 minutes = yt-dlp is stopped if it hangs (a very big playlist still fits in this time).
             const child = execFile(ytDlp, args, { maxBuffer: 1024 * 1024 * 50, windowsHide: true, timeout: 300000 }, (error, stdout) => {
-                if (this.youtubeChild === child) this.youtubeChild = null;
+                this.youtubeChildren.delete(child);
                 if (error) {
                     reject(new Error('yt-dlp playlist extraction failed'));
                     return;
@@ -209,16 +261,16 @@ class PlaylistImporter {
                 });
                 resolve(tracks);
             });
-            this.youtubeChild = child;
+            this.youtubeChildren.add(child);
         });
     }
 
-    // Stop the running YouTube import (the user pressed cancel or closed the popup).
+    // Stop the running YouTube imports (the user closed them).
     cancelYouTubeImport() {
-        if (this.youtubeChild) {
-            try { this.youtubeChild.kill(); } catch (e) { }
-            this.youtubeChild = null;
+        for (const child of this.youtubeChildren) {
+            try { child.kill(); } catch (e) { }
         }
+        this.youtubeChildren.clear();
     }
 
     // Search YouTube with the search function from main.js (ytSearchFn, searchYouTubeVideos of ytdlp.js).
@@ -238,6 +290,13 @@ class PlaylistImporter {
         if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
         if (parts.length === 2) return parts[0] * 60 + parts[1];
         return parts[0] || 0;
+    }
+
+    // "Song (feat. B) - Remastered 2011" by "A, B" -> "Song A"
+    shortQuery(track) {
+        const title = String(track.title || '').replace(/\s*[([][^)\]]*[)\]]/g, '').split(' - ')[0].trim();
+        const artist = String(track.artist || '').split(',')[0].trim();
+        return `${title || track.title} ${artist}`.trim();
     }
 
     // Is this YouTube video a "wrong version" (remix, live, cover, etc.)?
@@ -336,7 +395,8 @@ class PlaylistImporter {
     //   2) pick the best result
     //   3) if the best one is too long (+75 sec) or a wrong version, try again with "lyrics" added
     //      and accept the lyrics video only if its length is close to the real song
-    //   4) if still nothing, last try with "lyrics" search
+    //   4) if still nothing, search with "lyrics"
+    //   5) still nothing: wait a moment, last try with the short name (shortQuery)
     // Returns { title: "Song - Artist", url, thumbnail, type: 'youtube' } or null if not found.
     // Thumbnail: Spotify cover is preferred, YouTube thumbnail is the backup.
     async matchSpotifyTrackToYouTube(track, ytSearchFn) {
@@ -370,6 +430,14 @@ class PlaylistImporter {
         if (!chosen) {
             const fallbackResults = await this.searchYouTube(`${baseQuery} lyrics`, ytSearchFn);
             chosen = this._pickCleanBest(fallbackResults, track, spotifyDurationSec);
+        }
+
+        // Still nothing: the long name found no video, or YouTube refused the search. Wait a moment and ask
+        // with the short name, as one would type it by hand.
+        if (!chosen) {
+            await new Promise(r => setTimeout(r, 1500));
+            const shortResults = await this.searchYouTube(this.shortQuery(track), ytSearchFn);
+            chosen = this._pickCleanBest(shortResults, track, spotifyDurationSec);
         }
 
         if (chosen) {

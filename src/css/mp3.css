@@ -386,6 +386,7 @@
 /* They look like the display, and the short ones open over it. */
 [data-view="mp3"] .custom-modal-content :is(.modal-title, .modal-btn, .modal-input) { font-size: 11px; }
 [data-view="mp3"] .notice-title { font-size: 12px; }
+[data-view="mp3"] #custom-confirm-modal .modal-btn { font-size: 10px; letter-spacing: 0; } /* ADD ANYWAY stays on one line */
 [data-view="mp3"] .notice.error .notice-title { font-size: 13px; }
 [data-view="mp3"] .notice-text { font-size: 11px; }
 
@@ -425,7 +426,17 @@
 [data-view="mp3"] .import-step { flex: 1; min-height: 0; justify-content: center; gap: 8px; padding: 10px 12px; }
 [data-view="mp3"] .import-platform-badge { padding: 5px 9px; white-space: nowrap; }
 [data-view="mp3"] .import-status-area { flex: 1; min-height: 0; }
-[data-view="mp3"] .import-log { flex: 1; min-height: 0; max-height: none; }
+[data-view="mp3"] .import-log { flex: 1; min-height: 0; max-height: none; padding: 4px 8px; }
+/* The progress step has more in it: tighter, so the log keeps some room. */
+[data-view="mp3"] #import-step-2 { gap: 5px; padding: 7px 10px; }
+[data-view="mp3"] .import-status-area { gap: 4px; }
+[data-view="mp3"] .import-tab { flex-direction: row; justify-content: center; gap: 3px; padding: 2px 3px; }
+[data-view="mp3"] .import-add-tab { width: 24px; font-size: 14px; }
+[data-view="mp3"] .import-progress-bar-wrap { flex: none; height: 6px; }
+[data-view="mp3"] .import-stats { padding-top: 0; }
+[data-view="mp3"] #import-stats { margin-top: 1px; }
+[data-view="mp3"] .import-buttons { gap: 5px; }
+[data-view="mp3"] .import-buttons .import-action-btn { padding: 5px 1px; font-size: 9px; letter-spacing: 0; }
 
 /* ---- WHEEL ---- */
 /* M = menu / back, left and right = previous / next (in the menu: up / down), FX = effects, middle = play / select. */

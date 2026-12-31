@@ -70,17 +70,23 @@ async function addFilesToPlaylist(paths, playlistId, isNewPlaylist = false) {
         return;
     }
     let added = 0;
+    const there = []; // already in the list: added again only if the user wants
     for (const file of files) {
         const track = { title: path.basename(file, path.extname(file)), url: file, thumbnail: 'assets/icon.png', type: 'local' };
         if (playlistMgr.addTo(playlistId, track, false)) added++;
+        else there.push(track);
     }
     if (added > 0) playlistMgr.save();
     refreshAfterPlaylistChange(playlistId);
-    const skipped = files.length - added;
     let message = added + (added === 1 ? ' song was' : ' songs were') + " added to\n'" + p.name + "'.";
-    if (skipped > 0) message += '\n' + skipped + (skipped === 1 ? ' song was' : ' songs were') + ' already there.';
     if (files.length >= MAX_DROP_FILES) message += '\nOnly ' + MAX_DROP_FILES + ' files at one time.';
-    showCustomAlert(message, 'Added');
+    if (there.length === 0) return showCustomAlert(message, 'Added');
+    const already = there.length + (there.length === 1 ? ' song is' : ' songs are') + ' already in the playlist.';
+    askAgain((added ? message + '\n' : '') + already, () => {
+        there.forEach(track => playlistMgr.addTo(playlistId, track, false, true));
+        playlistMgr.save();
+        refreshAfterPlaylistChange(playlistId);
+    });
 }
 
 // Drop on a playlist (a card, or the open playlist). Returns true if it was files or a YouTube song
@@ -100,14 +106,13 @@ function handlePlaylistDrop(e, playlistId, isNewPlaylist = false) {
         try { data = JSON.parse(e.dataTransfer.getData(YT_DRAG_TYPE)); } catch (err) { }
         if (data && typeof data.url === 'string' && typeof data.title === 'string') {
             const p = playlistMgr.getPlaylist(playlistId);
-            const added = playlistMgr.addTo(playlistId, {
-                title: data.title,
-                url: data.url,
-                thumbnail: data.thumbnail || 'assets/icon.png',
-                type: 'youtube'
-            });
+            const track = { title: data.title, url: data.url, thumbnail: data.thumbnail || 'assets/icon.png', type: 'youtube' };
+            const added = playlistMgr.addTo(playlistId, track);
             refreshAfterPlaylistChange(playlistId);
-            if (!added && p) showCustomAlert("This song is already in\n'" + p.name + "'.", 'Notice');
+            if (!added && p) askForList(p.name, true, () => {
+                playlistMgr.addTo(playlistId, track, true, true);
+                refreshAfterPlaylistChange(playlistId);
+            });
         }
         return true;
     }

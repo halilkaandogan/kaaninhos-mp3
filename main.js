@@ -452,7 +452,7 @@ ipcMain.handle('import-spotify-tracks', async (event, url) => {
     if (Array.isArray(result)) {
       return { success: true, tracks: result, title: 'Spotify' };
     }
-    return { success: true, tracks: result.tracks || [], title: result.title || 'Spotify', cover: result.cover || '' };
+    return { success: true, tracks: result.tracks || [], title: result.title || 'Spotify', cover: result.cover || '', onlyFirst: !!result.onlyFirst };
   } catch (e) {
     return { success: false, error: e.message };
   }
@@ -473,6 +473,9 @@ ipcMain.handle('import-youtube-tracks', async (event, url) => {
 ipcMain.on('import-cancel', () => {
   importer.cancelYouTubeImport();
 });
+
+// Name of a Spotify song that came with its id only (null = not read).
+ipcMain.handle('import-read-spotify', (event, spotifyId) => importer.fetchSpotifyTrack(spotifyId));
 
 // The YouTube video of one Spotify song (track = null: not found).
 ipcMain.handle('import-match-spotify', async (event, spotifyTrack) => {
