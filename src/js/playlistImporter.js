@@ -22,8 +22,8 @@ class PlaylistImporter {
     // (we use a function because the path can be different in dev and in the built app)
     constructor(getYtDlpPath) {
         this.getYtDlpPath = getYtDlpPath;
-        // The yt-dlp processes of the YouTube imports that read a list now. cancelYouTubeImport() stops them.
-        this.youtubeChildren = new Set();
+        // The yt-dlp processes of the YouTube imports that read a list now (job number -> process).
+        this.youtubeChildren = new Map();
     }
 
     // Check the link and return 'spotify' | 'youtube' | null (null = not supported)
@@ -231,7 +231,7 @@ class PlaylistImporter {
     // Read a YouTube playlist with yt-dlp. Waits for yt-dlp to finish, then returns ALL tracks.
     // maxBuffer 50MB = for very big playlists.
     // Rejects with an error if yt-dlp fails.
-    async extractYouTubeTracks(url) {
+    async extractYouTubeTracks(url, jobId) {
         const ytDlp = this.getYtDlpPath();
         // execFile has no shell, so the URL cannot run extra commands (command injection).
         const args = ['--flat-playlist', '--dump-json', '--no-warnings', '--', url];
@@ -239,7 +239,7 @@ class PlaylistImporter {
         return new Promise((resolve, reject) => {
             // timeout 5 minutes = yt-dlp is stopped if it hangs (a very big playlist still fits in this time).
             const child = execFile(ytDlp, args, { maxBuffer: 1024 * 1024 * 50, windowsHide: true, timeout: 300000 }, (error, stdout) => {
-                this.youtubeChildren.delete(child);
+                this.youtubeChildren.delete(jobId);
                 if (error) {
                     reject(new Error('yt-dlp playlist extraction failed'));
                     return;
@@ -261,16 +261,17 @@ class PlaylistImporter {
                 });
                 resolve(tracks);
             });
-            this.youtubeChildren.add(child);
+            this.youtubeChildren.set(jobId, child);
         });
     }
 
-    // Stop the running YouTube imports (the user closed them).
-    cancelYouTubeImport() {
-        for (const child of this.youtubeChildren) {
+    // Stop the YouTube import of one job (REMOVE). No jobId = stop all (the popup is closed).
+    cancelYouTubeImport(jobId) {
+        for (const [id, child] of this.youtubeChildren) {
+            if (jobId !== undefined && id !== jobId) continue;
             try { child.kill(); } catch (e) { }
+            this.youtubeChildren.delete(id);
         }
-        this.youtubeChildren.clear();
     }
 
     // Search YouTube with the search function from main.js (ytSearchFn, searchYouTubeVideos of ytdlp.js).

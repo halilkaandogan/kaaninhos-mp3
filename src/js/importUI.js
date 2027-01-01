@@ -11,6 +11,7 @@
 // failed = songs that were not found.
 let importJobs = [];
 let importShown = null; // the job whose tab is open
+let importNumber = 0; // every job gets its own number
 
 const runningImport = () => importJobs.find(job => job.state === 'running');
 const importsOpen = () => importJobs.some(job => job.state !== 'done'); // something is not over
@@ -179,6 +180,7 @@ el.importStopBtn.onclick = () => {
         endImport(job, 'Finished early.', ''); // the tab stays open, so the numbers can be read
         return;
     }
+    if (!job.listId) ipcRenderer.send('import-cancel', job.id); // yt-dlp may still read its list
     const at = importJobs.indexOf(job);
     importJobs.splice(at, 1);
     importShown = runningImport() || importJobs[Math.max(0, at - 1)] || null;
@@ -250,7 +252,7 @@ el.importStartBtn.onclick = async () => {
     }
 
     const job = {
-        url, platform, state: 'waiting', started: false, stopped: false, listId: null, name: '', label: 'Waiting for the one before it.',
+        id: ++importNumber, url, platform, state: 'waiting', started: false, stopped: false, listId: null, name: '', label: 'Waiting for the one before it.',
         percent: 0, stats: '', added: 0, failed: 0, onlyFailed: false, log: document.createElement('div')
     };
     if (!importsOpen()) importJobs = []; // a new round
@@ -364,7 +366,7 @@ async function importYouTubePlaylist(job) {
     setImportProgress(job, 10);
     updateImport(job);
 
-    const result = await ipcRenderer.invoke('import-youtube-tracks', job.url);
+    const result = await ipcRenderer.invoke('import-youtube-tracks', job.url, job.id);
     const tracks = (result && result.tracks && Array.isArray(result.tracks)) ? result.tracks : [];
 
     if (!await importTurn(job)) return;
@@ -477,7 +479,8 @@ async function importSpotifyPlaylist(job) {
         return reads[k];
     };
     const startNext = () => {
-        if (job.stopped || next >= spotifyTracks.length) return;
+        // 'done' with songs left = the list was deleted, search no more.
+        if (job.stopped || job.state === 'done' || next >= spotifyTracks.length) return;
         const j = next++;
         readName(j + SPOTIFY_PARALLEL);
         pending[j] = Promise.resolve(readName(j))

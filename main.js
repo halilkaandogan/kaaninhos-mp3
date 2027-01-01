@@ -459,19 +459,19 @@ ipcMain.handle('import-spotify-tracks', async (event, url) => {
 });
 
 // Waits until yt-dlp has read the whole playlist.
-ipcMain.handle('import-youtube-tracks', async (event, url) => {
+ipcMain.handle('import-youtube-tracks', async (event, url, jobId) => {
   if (!isSafeHttpUrl(url)) return { success: false, error: 'Invalid URL' };
   try {
-    const tracks = await importer.extractYouTubeTracks(url);
+    const tracks = await importer.extractYouTubeTracks(url, jobId);
     return { success: true, tracks };
   } catch (e) {
     return { success: false, error: e.message };
   }
 });
 
-// The import was cancelled: stop yt-dlp too.
-ipcMain.on('import-cancel', () => {
-  importer.cancelYouTubeImport();
+// The import was cancelled: stop yt-dlp too (one job, or all without a jobId).
+ipcMain.on('import-cancel', (event, jobId) => {
+  importer.cancelYouTubeImport(jobId);
 });
 
 // Name of a Spotify song that came with its id only (null = not read).
